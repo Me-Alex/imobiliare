@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, type ElementType } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ElementType, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import {
   Activity,
@@ -18,7 +18,6 @@ import {
   Handshake,
   ImageOff,
   Inbox,
-  LayoutDashboard,
   ListTodo,
   Loader2,
   Mail,
@@ -46,7 +45,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { VirtualTourReviewPanel } from '@/components/admin/virtual-tour-review-panel'
 import { LegalCompliancePanel } from '@/components/features/documents/legal-compliance-panel'
@@ -142,18 +141,25 @@ type AdminTab =
   | 'virtual-tours'
   | 'audit'
 
-const ADMIN_SECTIONS: { value: AdminTab; label: string; icon: ElementType }[] = [
-  { value: 'home', label: 'Prezentare', icon: LayoutDashboard },
-  { value: 'tasks', label: 'De rezolvat', icon: ListTodo },
-  { value: 'properties', label: 'Proprietăți', icon: Building2 },
-  { value: 'people', label: 'Clienți și agenți', icon: Users },
-  { value: 'transactions', label: 'Tranzacții', icon: Handshake },
-  { value: 'settings', label: 'Setări', icon: Settings2 },
-  { value: 'inbox', label: 'Mesaje și abonamente', icon: Inbox },
-  { value: 'compliance', label: 'Conformitate juridică', icon: FileCheck2 },
-  { value: 'virtual-tours', label: 'Tururi virtuale', icon: Rotate3D },
-  { value: 'audit', label: 'Jurnal administrativ', icon: Activity },
+const ADMIN_SECTION_GROUPS = ['Activitate zilnică', 'Verificări', 'Organizare'] as const
+const ADMIN_SECTIONS: { value: AdminTab; label: string; group: typeof ADMIN_SECTION_GROUPS[number]; description: string }[] = [
+  { value: 'home', label: 'Prezentare', group: 'Activitate zilnică', description: 'Prioritățile și situația curentă a agenției.' },
+  { value: 'tasks', label: 'De rezolvat', group: 'Activitate zilnică', description: 'Acțiunile care necesită atenția ta, în ordinea priorității.' },
+  { value: 'properties', label: 'Proprietăți', group: 'Activitate zilnică', description: 'Anunțuri, publicare și repartizarea către agenți.' },
+  { value: 'people', label: 'Clienți și agenți', group: 'Activitate zilnică', description: 'Conturile utilizatorilor și drepturile lor de acces.' },
+  { value: 'transactions', label: 'Tranzacții', group: 'Activitate zilnică', description: 'Solicitări, vizionări, tranzacții și documentele aferente.' },
+  { value: 'settings', label: 'Setări', group: 'Organizare', description: 'Configurările și instrumentele agenției.' },
+  { value: 'inbox', label: 'Mesaje și abonamente', group: 'Organizare', description: 'Mesajele primite, abonamentele și alertele de preț.' },
+  { value: 'compliance', label: 'Conformitate juridică', group: 'Verificări', description: 'Datele agenției, informarea GDPR și avizele documentelor.' },
+  { value: 'virtual-tours', label: 'Tururi virtuale', group: 'Verificări', description: 'Verificarea tururilor virtuale asociate proprietăților.' },
+  { value: 'audit', label: 'Jurnal administrativ', group: 'Organizare', description: 'Istoricul acțiunilor administrative sensibile.' },
 ]
+
+function AdminSectionContent({ value, activeTab, className, children }: { value: AdminTab; activeTab: AdminTab; className?: string; children: ReactNode }) {
+  if (value !== activeTab) return null
+  return <section id="admin-section-panel" aria-label={ADMIN_SECTIONS.find(section => section.value === value)?.label} className={className}>{children}</section>
+}
+
 
 type WorkDestination = AdminOperationsDestination
 type PropertyQualityFilter = 'ALL' | 'NEEDS_OPTIMIZATION' | 'UNASSIGNED' | 'READY_TO_PUBLISH'
@@ -441,10 +447,11 @@ export function AdminPage() {
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Panoul administrativ nu a putut fi încărcat.')
       setData(payload)
+      toast.dismiss('admin-dashboard-load')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Eroare de conexiune.'
       setLoadError(message)
-      toast.error('Eroare la încărcarea panoului', { description: message })
+      toast.error('Eroare la încărcarea panoului', { id: 'admin-dashboard-load', description: message })
     } finally {
       setLoading(false)
     }
@@ -867,20 +874,21 @@ export function AdminPage() {
           ) : null}
         </div>
 
-        <Tabs value={activeTab} onValueChange={(value) => openTab(value as AdminTab)}>
-          <div className="mb-5 sm:hidden">
-            <label htmlFor="admin-section" className="mb-2 block text-sm font-medium">Secțiunea administrativă</label>
-            <select id="admin-section" value={activeTab} onChange={(event) => openTab(event.target.value as AdminTab)} className="h-12 w-full min-w-0 rounded-lg border bg-background px-3 text-base">
-              {ADMIN_SECTIONS.map((section) => <option key={section.value} value={section.value}>{section.label}{section.value === 'tasks' && pendingWorkCount > 0 ? ` (${pendingWorkCount})` : ''}</option>)}
-            </select>
-          </div>
-          <div className="mb-6 hidden overflow-x-auto border-b sm:block">
-            <TabsList aria-label="Secțiunile administrării" className="h-auto w-max justify-start gap-1 rounded-none bg-transparent p-0 pb-2">
-              {ADMIN_SECTIONS.map((section) => <TabsTrigger key={section.value} value={section.value} className="min-h-11 shrink-0 gap-2 px-3"><section.icon className="h-4 w-4" aria-hidden="true" />{section.label}{section.value === 'tasks' && pendingWorkCount > 0 ? <Badge variant="secondary">{pendingWorkCount}</Badge> : null}</TabsTrigger>)}
-            </TabsList>
-          </div>
+        <div className="space-y-6">
+          <nav aria-label="Secțiunile administrării" className="grid gap-3 border-b pb-5 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-end md:gap-6">
+            <div className="min-w-0">
+              <div className="mb-2 flex items-baseline justify-between gap-3">
+                <label htmlFor="admin-section" className="text-sm font-medium">Secțiunea administrativă</label>
+                <span className="shrink-0 text-xs text-muted-foreground">{ADMIN_SECTIONS.length} secțiuni</span>
+              </div>
+              <select id="admin-section" value={activeTab} onChange={event => openTab(event.target.value as AdminTab)} aria-controls="admin-section-panel" aria-describedby="admin-section-description" className="h-12 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50">
+                {ADMIN_SECTION_GROUPS.map(group => <optgroup key={group} label={group}>{ADMIN_SECTIONS.filter(section => section.group === group).map(section => <option key={section.value} value={section.value}>{section.label}{section.value === 'tasks' && pendingWorkCount > 0 ? ` (${pendingWorkCount})` : ''}</option>)}</optgroup>)}
+              </select>
+            </div>
+            <p id="admin-section-description" className="max-w-prose text-sm leading-relaxed text-muted-foreground md:pb-3">{ADMIN_SECTIONS.find(section => section.value === activeTab)?.description}</p>
+          </nav>
 
-          <TabsContent value="home" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="home" className="space-y-6">
             <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
               <Card className={cn(workItems[0]?.priority === 'urgent' && 'border-amber-300/70 bg-amber-50/30 dark:bg-amber-950/10')}>
                 <CardHeader>
@@ -934,9 +942,9 @@ export function AdminPage() {
 
               </div>
             </details>
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="tasks" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="tasks" className="space-y-6">
             <SectionHeader icon={ListTodo} title="De rezolvat" description="O singură listă cu tot ce necesită o decizie sau o acțiune administrativă." />
             <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
               <div className="space-y-3">
@@ -962,9 +970,9 @@ export function AdminPage() {
                 </CardContent>
               </Card>
             </div>
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="people" className="space-y-5">
+          <AdminSectionContent activeTab={activeTab} value="people" className="space-y-5">
             <SectionHeader icon={Users} title="Utilizatori și roluri" description="Controlează accesul fără a modifica datele de autentificare sau parolele." />
             <div className="flex flex-wrap gap-3">
               <div className="relative min-w-64 flex-1">
@@ -1038,9 +1046,9 @@ export function AdminPage() {
               </div>
               {filteredUsers.length === 0 ? <EmptyState icon={Users} title="Niciun utilizator găsit" description="Modifică filtrul sau termenul de căutare." /> : null}
             </div>
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="properties" className="space-y-5">
+          <AdminSectionContent activeTab={activeTab} value="properties" className="space-y-5">
             <SectionHeader
               icon={Building2}
               title="Moderare proprietăți"
@@ -1149,9 +1157,9 @@ export function AdminPage() {
               })}
             </div>
             {filteredProperties.length === 0 ? <EmptyState icon={Building2} title="Nicio proprietate găsită" description="Modifică filtrul sau publică o proprietate nouă." /> : null}
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="transactions" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="transactions" className="space-y-6">
             {focusedRecordId ? <div id="admin-search-target" tabIndex={-1} className="space-y-2 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"><h2 className="text-xl font-semibold">Rezultatul căutării</h2><Button variant="outline" className="min-h-11" onClick={() => openTab('transactions')}>Toate operațiunile</Button></div> : <SectionHeader icon={Activity} title="Operațiuni în desfășurare" description="Solicitări, vizionări, tranzacții, documente și recompense." />}
             <div className="grid gap-5 xl:grid-cols-2">
               {(!focusedRecordId || focusedRecordId.startsWith('lead-')) && <Card className="min-w-0">
@@ -1191,9 +1199,9 @@ export function AdminPage() {
               </Card>}
             </div>
 
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="settings" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="settings" className="space-y-6">
             <SectionHeader icon={Settings2} title="Setări și instrumente avansate" description="Configurările folosite ocazional sunt grupate aici, separat de activitatea zilnică." />
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {[
@@ -1218,18 +1226,18 @@ export function AdminPage() {
                 {data.health.warnings.length > 0 ? <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-300"><AlertTriangle className="mr-1.5 h-3.5 w-3.5" />{data.health.warnings.length} avertismente</Badge> : null}
               </CardContent>
             </Card>
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="inbox" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="inbox" className="space-y-6">
             <SectionHeader icon={Inbox} title="Mesaje și abonamente" description="Citește solicitările și gestionează abonamentele și alertele de preț." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
             <div className="grid gap-5 xl:grid-cols-3">
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><MessageSquare className="h-5 w-5 text-primary" /> Contacte <Badge variant="secondary">{data.contacts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-3">{data.contacts.slice(0, 30).map((contact) => <div key={contact.id} className="rounded-xl border p-3"><div className="flex justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{contact.name}</p><a href={`mailto:${contact.email}`} className="truncate text-xs text-primary hover:underline">{contact.email}</a>{contact.propertyTitle ? <div className="mt-2"><Badge variant="outline" className="max-w-full truncate">{contact.propertyTitle}</Badge></div> : null}</div><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge mesajul', description: 'Mesajul va fi eliminat definitiv din D1.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`contact:${contact.id}`, { action: 'DELETE_LEGACY', entity: 'CONTACT', id: contact.id }, 'Mesajul a fost șters.') })}>Șterge</Button></div><p className="mt-2 line-clamp-3 text-xs text-muted-foreground">{contact.message}</p><p className="mt-2 text-[11px] text-muted-foreground">{formatDate(contact.createdAt)}</p></div>)}{data.contacts.length === 0 ? <EmptyState icon={MessageSquare} title="Fără mesaje" description="Cererile de contact vor apărea aici." /> : null}</CardContent></Card>
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Mail className="h-5 w-5 text-primary" /> Newsletter <Badge variant="secondary">{data.newsletters.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{data.newsletters.slice(0, 40).map((subscriber) => <div key={subscriber.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{subscriber.email}</p><p className="text-[11px] text-muted-foreground">{formatDate(subscriber.createdAt)}</p></div><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Dezabonează adresa', description: 'Adresa va fi eliminată din lista newsletter.', confirmLabel: 'Dezabonează', destructive: true, run: () => runAction(`newsletter:${subscriber.id}`, { action: 'DELETE_LEGACY', entity: 'NEWSLETTER', id: subscriber.id }, 'Adresa a fost dezabonată.') })}>Elimină</Button></div>)}{data.newsletters.length === 0 ? <EmptyState icon={Mail} title="Fără abonați" description="Abonările noi vor apărea aici." /> : null}</CardContent></Card>
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-5 w-5 text-primary" /> Alerte preț <Badge variant="secondary">{data.alerts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{data.alerts.slice(0, 40).map((alert) => <div key={alert.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{alert.email}</p><p className="truncate text-xs text-muted-foreground">{[alert.zone, alert.propertyType].filter(Boolean).join(' · ') || 'Toate proprietățile'}</p></div><StatusBadge status={alert.active ? 'ACTIVE' : 'ARCHIVED'} /></div><div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void runAction(`alert:${alert.id}`, { action: 'TOGGLE_ALERT', id: alert.id, active: !alert.active }, alert.active ? 'Alerta a fost dezactivată.' : 'Alerta a fost activată.')}>{alert.active ? 'Dezactivează' : 'Activează'}</Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge alerta', description: 'Alerta va fi eliminată definitiv.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`alert:${alert.id}`, { action: 'DELETE_LEGACY', entity: 'ALERT', id: alert.id }, 'Alerta a fost ștearsă.') })}>Șterge</Button></div></div>)}{data.alerts.length === 0 ? <EmptyState icon={Bell} title="Fără alerte" description="Alertele active ale clienților vor apărea aici." /> : null}</CardContent></Card>
             </div>
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="compliance" className="space-y-6">
+          <AdminSectionContent activeTab={activeTab} value="compliance" className="space-y-6">
             <SectionHeader icon={FileCheck2} title="Conformitate juridică și documente" description="Starea profilului agenției, informarea GDPR și avizele nominale ale șabloanelor." action={<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button><Button variant="outline" onClick={() => navigateTo('documente')}><FileCheck2 className="mr-2 h-4 w-4" /> Deschide documentele</Button></div>} />
             <LegalCompliancePanel userId={user?.id || ''} />
             <div className="grid gap-5 lg:grid-cols-3">
@@ -1237,14 +1245,14 @@ export function AdminPage() {
               <Card className="min-w-0 lg:col-span-2"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="text-base">Șabloane contractuale</CardTitle><CardDescription>Avizul trebuie să identifice nominal juristul sau avocatul.</CardDescription></div><Badge variant={stats.templatesPendingReview ? 'destructive' : 'default'}>{stats.templatesApproved} aprobate · {stats.templatesPendingReview} blocate</Badge></div></CardHeader><CardContent className="space-y-2">{data.templates.map((template) => <div key={template.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{template.name}</p><p className="text-xs text-muted-foreground">{template.type} · v{template.version} · versiune legală {template.legal_version || 'nespecificată'}</p>{template.legal_reviewer_name ? <p className="mt-1 text-xs text-muted-foreground">Revizuit de {template.legal_reviewer_name} · {formatDate(template.legal_reviewed_at)}</p> : null}</div><StatusBadge status={template.legal_review_status} /></div>)}{data.templates.length === 0 ? <EmptyState icon={FileCheck2} title="Fără șabloane" description="Adaugă șabloanele juridice înainte de generarea documentelor." /> : null}</CardContent></Card>
             </div>
             {stats.templatesPendingReview > 0 ? <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50/50 p-4 text-rose-800 dark:bg-rose-950/20 dark:text-rose-200"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Generarea documentelor finale rămâne blocată</p><p className="mt-1 text-sm">Administratorul poate pregăti ciornele, însă numai un profesionist juridic identificat nominal poate acorda avizul șablonului.</p></div></div> : <div className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/50 p-4 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Șabloanele juridice sunt aprobate</p><p className="mt-1 text-sm">Verifică periodic termenele de valabilitate și versiunile informărilor.</p></div></div>}
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="virtual-tours" className="space-y-5">
+          <AdminSectionContent activeTab={activeTab} value="virtual-tours" className="space-y-5">
             <div><Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button></div>
             <VirtualTourReviewPanel accessToken={session?.access_token || ''} />
-          </TabsContent>
+          </AdminSectionContent>
 
-          <TabsContent value="audit" className="space-y-5">
+          <AdminSectionContent activeTab={activeTab} value="audit" className="space-y-5">
             <SectionHeader icon={Activity} title="Jurnal administrativ" description="Ultimele acțiuni sensibile realizate din centrul de administrare." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
             <Card>
               <CardContent className="space-y-2 p-4 sm:p-6">
@@ -1252,8 +1260,8 @@ export function AdminPage() {
                 {data.audit.length === 0 ? <EmptyState icon={Activity} title="Jurnal gol" description="Prima acțiune administrativă va crea o înregistrare." /> : null}
               </CardContent>
             </Card>
-          </TabsContent>
-        </Tabs>
+          </AdminSectionContent>
+        </div>
       </main>
 
       <Dialog open={Boolean(confirmation)} onOpenChange={(open) => { if (!open && !busyKey) setConfirmation(null) }}>

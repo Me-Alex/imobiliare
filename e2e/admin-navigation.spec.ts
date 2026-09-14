@@ -41,7 +41,7 @@ test('admin navigation exposes every section and global search opens the exact r
   await header.getByRole('button', { name: 'Actualizează', exact: true }).click()
   await expect(header.getByRole('alert')).toContainText('ultimele date încărcate')
   await expect(header.locator('time')).toHaveAttribute('datetime', timestamp!)
-  await expect(page.getByRole('tabpanel')).toBeVisible()
+  await expect(page.locator('#admin-section-panel')).toBeVisible()
   failRefresh = false
   await header.getByRole('button', { name: 'Actualizează', exact: true }).click()
   await expect(header.getByRole('alert')).toHaveCount(0)
@@ -50,21 +50,39 @@ test('admin navigation exposes every section and global search opens the exact r
   await expect(page.getByRole('menuitem', { name: 'Deconectare', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Caută proprietăți', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
-  const sections = ['home', 'tasks', 'properties', 'people', 'transactions', 'settings', 'inbox', 'compliance', 'virtual-tours', 'audit']
-  for (const width of [1280, 390, 320]) {
+  const sections: Record<string, string> = {
+    home: 'Prezentare', tasks: 'De rezolvat', properties: 'Proprietăți', people: 'Clienți și agenți', transactions: 'Tranzacții',
+    settings: 'Setări', inbox: 'Mesaje și abonamente', compliance: 'Conformitate juridică', 'virtual-tours': 'Tururi virtuale', audit: 'Jurnal administrativ',
+  }
+  const sectionPicker = page.getByLabel('Secțiunea administrativă', { exact: true })
+  for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(150)
-    for (const [index, section] of sections.entries()) {
-      if (width < 640) await page.getByLabel('Secțiunea administrativă', { exact: true }).selectOption(section)
-      else await page.getByRole('tablist', { name: 'Secțiunile administrării', exact: true }).getByRole('tab').nth(index).click()
-      await expect(page.getByRole('tabpanel')).toBeVisible()
+    await expect(sectionPicker).toBeVisible()
+    await expect(sectionPicker.locator('option')).toHaveCount(10)
+    await expect(sectionPicker.locator('optgroup')).toHaveCount(3)
+    const pickerBox = await sectionPicker.boundingBox()
+    expect(pickerBox!.height).toBeGreaterThanOrEqual(44)
+    expect(pickerBox!.x).toBeGreaterThanOrEqual(0)
+    expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(width)
+    for (const [section, label] of Object.entries(sections)) {
+      await sectionPicker.selectOption(section)
+      await expect(sectionPicker).toHaveValue(section)
+      await expect(page.locator('#admin-section-panel')).toBeVisible()
+      await expect(page.locator('#admin-section-panel')).toHaveAttribute('aria-label', label)
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
     await expect.poll(() => page.getByRole('navigation', { name: 'Acces rapid în cont' }).locator('button > span').evaluateAll(labels => labels.every(label => label.scrollWidth <= label.clientWidth))).toBe(true)
-    if (width < 640) await page.getByLabel('Secțiunea administrativă', { exact: true }).selectOption('home')
-    else await page.getByRole('tab', { name: 'Prezentare', exact: true }).click()
+    await sectionPicker.selectOption('home')
     await page.screenshot({ path: `tool-results/admin-compact-${width}.png`, animations: 'disabled', fullPage: true })
   }
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await sectionPicker.focus()
+  await page.keyboard.press('End')
+  await expect(sectionPicker).toHaveValue('audit')
+  await page.keyboard.press('Home')
+  await expect(sectionPicker).toHaveValue('home')
+  await page.setViewportSize({ width: 320, height: 900 })
   for (const item of [
     { query: 'Solicitare QA 10', target: 'admin-lead-qa-lead-10' },
     { query: 'Solicitare QA 11', target: 'admin-lead-qa-lead-11' },

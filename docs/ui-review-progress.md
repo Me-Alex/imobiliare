@@ -1,6 +1,6 @@
 # UI improvement progress
 
-The project-wide improvement goal remains open. Review scores describe inspected evidence; they are not a claim that every screen is flawless. Sixteen independent review rounds have been completed: four general UI rounds, five document-drafting rounds (see document-drafting-review.md), three administration/saved-search rounds, and four admin-header/footer rounds. The requested minimum of 100 rounds has not been completed.
+The project-wide improvement goal remains open. Review scores describe inspected evidence; they are not a claim that every screen is flawless. Twenty independent review rounds have been completed: four general UI rounds, five document-drafting rounds (see document-drafting-review.md), three administration/saved-search rounds, four admin-header/footer rounds, and four administration/profile rounds. The requested minimum of 100 rounds has not been completed.
 
 ## Current batch
 
@@ -22,7 +22,7 @@ Round 1 identified opening-scroll displacement, missing reduced-motion overlay h
 - Owner performance: continue task-based review after simplified hierarchy, corrected metric periods, conservative comparable-property analysis, nullable feedback, and explicit dossier navigation.
 - Documents: staff dossier identity is visible and drafting improvements passed five focused reviews; continue broader workflow coverage beyond the tested scope.
 - Public price filter: explicit finite limits now remain visible/effective across grid, map and versioned saved searches; unlimited uses null, legacy saved searches retain their previous unlimited semantics.
-- Administration: the section selector, task hierarchy, compact header and exact search-result navigation are improved; continue reviewing the remaining workflows and discoverability of the trailing desktop tabs.
+- Administration: all ten sections now use a grouped selector at every width; continue reviewing the remaining in-section workflows beyond the tested navigation and exact search-result routes.
 - Continue reviewing remaining pages; the mobile footer and newsletter flow now have focused browser coverage.
 - Continue meaningful independent reviews of concrete changes; do not manufacture perfect scores or count repeated messages as reviews.
 
@@ -74,3 +74,24 @@ Round 13 audited source and found stale shortcut filters, misleading room labels
 Validation: ESLint/TypeScript and all 115 unit tests passed, including three newsletter route tests. Two Playwright regressions passed for the changed administration and footer flows. They cover failed refresh/retry with retained data, user-menu access, all ten admin sections and exact result navigation; newsletter validation, pending state, mocked failure and success; complete shortcut reset; responsive sizing, cookie preferences, reduced-motion scrolling and legal-link/chat geometry. The final footer regression passed again after the last spacing correction. No real subscription, message, role change or administrative mutation was submitted by QA.
 
 The final production build passed after the spacing correction, including TypeScript and static-page generation. All validation preceded the commit.
+
+## Administration navigation and profile editing — September 14, 2026
+
+Administration now uses one labeled native selector at every width. Its ten existing sections are grouped into daily activity, verification and organization, with a short description of the selected section and a named content region. Task counts, section handlers, permissions and exact search-result navigation remain intact. A successful dashboard retry dismisses its prior error toast.
+
+The profile uses one reading column, three existing sections and a collapsed account-page directory. Duplicate header shortcuts and card borders were removed. Every internal navigation path retains the draft; explicit Cancel discards it. The identity-keyed workspace keeps its editor mounted through navigation and failed verification, while hiding and making it inert whenever verification fails or the account becomes inactive. Retry restores the same draft. Logout or an identity change clears it; role dialogs close when the editor becomes inactive. The draft remains in memory and is not persisted across reload or logout; the unload warning remains active.
+
+Profile saves normalize all editable strings and send only changed fields. Fresh server fields are merged into untouched parts of the draft, preserving local edits and unknown preference keys. Save/role actions prevent duplicate submissions. Required-name validation returns focus to its associated field. Interest preferences explicitly describe their actual storage-only behavior, without claiming to control newsletter or appointment notifications.
+
+| Round | Navigation | Mobile | Accessibility | Hierarchy | Draft/save | Identity | Preservation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 17 | 8 | 8.5 | 8.5 | 8 | 7 | 9 | 9 |
+| 18 | 9 | 8.5 | 8.5 | 9 | 9 | 9 | 9 |
+| 19 | Not rerated | 8.5 | 8.5 | Not rerated | Not rerated | Not rerated | Not rerated |
+| 20 | Not rerated | 9 | 9 | Not rerated | Not rerated | Not rerated | Not rerated |
+
+Round 17 found draft loss after failed profile verification, inconsistent discard behavior between local and global navigation, a duplicate mobile shortcut and a stale refresh toast. Round 18 confirmed those fixes and found floating-button overlap with draft guidance. Round 19 confirmed the initial gutter correction but identified insufficient evidence that theme controls were unobstructed: viewport intersection alone did not detect coverage by the sticky save bar. Subsequent instantaneous-scroll and hit-testing checks reproduced that coverage. The final save bar is compact, its guidance sits outside it, and profile return-to-top access is an inline action. Round 20 inspected fresh narrow screenshots and source, confirming clear theme controls and usable save actions. No perfect score or project-wide completion is claimed. An earlier reviewer could not access current files because of a stale Windows sandbox; that attempt is not counted.
+
+Validation before commit: ESLint and TypeScript passed; all 130 unit tests passed, including six draft-integrity and nine gate/workspace lifecycle cases. Nine Playwright scenarios passed across administration and profile editing. Coverage includes all four account roles and their permitted destinations; all ten admin sections at 1280/768/390/320; keyboard selection; exact search navigation; required-field focus; internal navigation and browser history; failure/retry and navigation during a pending save; whitespace-only saves; role changes; and logout cleanup. The extended lifecycle regression simulates a same-user Supabase cross-tab event, fails profile reads, retries verification, and verifies that local edits survive while untouched server fields refresh. All profile/role writes and their readback are mocked; QA does not change the demo profiles.
+
+The final 320×568 regression covers a long unbroken name, compact save-bar height, absence of the floating control, actual hit testing and clicks on every theme button, a fitting role dialog and the inline return-to-top action. The lifecycle and narrow-layout regressions were rerun after their final changes. The final production Next.js build passed, including TypeScript and static-page generation. No post-commit testing or deployment verification is part of this batch.

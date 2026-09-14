@@ -12,15 +12,17 @@ import { toast } from 'sonner'
 interface InactiveAccountGateProps {
   children: ReactNode
   enabled?: boolean
+  preserveDuringRefresh?: boolean
 }
 
-export function InactiveAccountGate({ children, enabled = true }: InactiveAccountGateProps) {
+export function InactiveAccountGate({ children, enabled = true, preserveDuringRefresh = false }: InactiveAccountGateProps) {
   const { user, profile, loading, profileError, refreshProfile, signOut } = useAuth()
   const navigateTo = useAppStore((state) => state.navigateTo)
   const [signingOut, setSigningOut] = useState(false)
 
   if (!enabled) return children
-  if (loading) return <PageState tone="loading" title="Verificăm contul" description="Încărcăm profilul și permisiunile tale." />
+  const retainsVerifiedProfile = preserveDuringRefresh && profile?.isActive && profile.id === user?.id && !profileError
+  if (loading && !retainsVerifiedProfile) return <PageState tone="loading" title="Verificăm contul" description="Încărcăm profilul și permisiunile tale." />
   if (!user) return children
 
   const handleSignOut = async () => {
@@ -31,7 +33,7 @@ export function InactiveAccountGate({ children, enabled = true }: InactiveAccoun
     setSigningOut(false)
   }
 
-  if (profileError || !profile) {
+  if (profileError || !profile || profile.id !== user.id) {
     return <PageContainer width="narrow" className="py-10">
       <PageState tone="error" title="Nu putem verifica profilul" description={profileError || 'Încearcă din nou.'}
         action={<>

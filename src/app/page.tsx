@@ -9,6 +9,7 @@ import { ThemeProvider } from 'next-themes'
 import { AnnouncementBanner } from '@/components/layout/announcement-banner'
 import { SiteHeader } from '@/components/layout/site-header'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
+import { ProfileWorkspace } from '@/components/account/profile-workspace'
 import { FavoritesPanel } from '@/components/panels/favorites-panel'
 import { PriceAlertsPanel } from '@/components/panels/price-alerts-panel'
 import { SavedSearchesPanel } from '@/components/panels/saved-searches-panel'
@@ -59,7 +60,6 @@ const DocumentePage = dynamic(() => import('@/views/documente-page').then((modul
 const ProgramareVizionarePage = dynamic(() => import('@/views/programare-vizionare-page').then((module) => module.ProgramareVizionarePage), { loading: viewLoading })
 const VizionarileMelePage = dynamic(() => import('@/views/vizionarile-mele-page').then((module) => module.VizionarileMelePage), { loading: viewLoading })
 const DashboardPage = dynamic(() => import('@/views/dashboard-page').then((module) => module.DashboardPage), { loading: viewLoading })
-const ProfilPage = dynamic(() => import('@/views/profil-page').then((module) => module.ProfilPage), { loading: viewLoading })
 const EvaluarePage = dynamic(() => import('@/views/evaluare-page').then((module) => module.EvaluarePage), { loading: viewLoading })
 const ServiciiPage = dynamic(() => import('@/views/servicii-page').then((module) => module.ServiciiPage), { loading: viewLoading })
 const MonedePage = dynamic(() => import('@/views/monede-page').then((module) => module.MonedePage), { loading: viewLoading })
@@ -84,7 +84,7 @@ const pageComponents: Record<string, React.ComponentType<Record<string, unknown>
   'programare-vizionare': ProgramareVizionarePage,
   'vizionarile-mele': VizionarileMelePage,
   dashboard: DashboardPage,
-  profil: ProfilPage,
+  profil: () => null, // Kept separately for the lifetime of the signed-in identity.
   servicii: ServiciiPage,
   evaluare: EvaluarePage,
   monede: MonedePage,
@@ -198,11 +198,12 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: 'easeInOut' }}
           >
-            <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
+            {currentPage !== 'profil' && <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
               {pageContent}
-            </InactiveAccountGate>
+            </InactiveAccountGate>}
           </motion.div>
         </AnimatePresence>
+        <ProfileWorkspace key={user?.id || 'anonymous'} active={currentPage === 'profil'} />
       </main>
       </div>
       {!isFocusedPage && <SiteFooter />}
@@ -228,7 +229,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       />
       <Toaster richColors position="bottom-right" />
       <AIChatWidget hideLauncher={Boolean(user && isAccountWorkspacePage(currentPage))} open={chatOpen} onOpenChange={setChatOpen} />
-      <BackToTop />
+      {currentPage !== 'profil' && <BackToTop />}
     </div>
   )
 }

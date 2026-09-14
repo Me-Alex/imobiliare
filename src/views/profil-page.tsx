@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react'
 import { useTheme } from 'next-themes'
-import { ArrowRight, Bell, Check, Download, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound } from 'lucide-react'
+import { ArrowRight, Bell, Check, Download, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -11,13 +11,14 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PageState } from '@/components/ui/page-state'
 import { useAuth, type AccountProfile } from '@/contexts/auth-context'
-import { useAppStore, type PageKey } from '@/store/use-app-store'
+import { useAppStore } from '@/store/use-app-store'
 import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
 import { getAccountMenuItems } from '@/lib/navigation-config'
 import { cn } from '@/lib/utils'
+import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
 
 const NOTIFICATIONS = [
   { key: 'newProperties', label: 'Proprietăți noi', description: 'Noutăți despre anunțurile disponibile.', defaultValue: true },
@@ -38,29 +39,37 @@ function profileDraft(profile: AccountProfile) {
   }
 }
 
-export function ProfilPage() {
+export function ProfilPage({ active = true, profileSnapshot }: { active?: boolean; profileSnapshot?: AccountProfile }) {
   const { user, profile, loading } = useAuth()
   const navigateTo = useAppStore(state => state.navigateTo)
-  if (loading) return <PageState tone="loading" title="Încărcăm profilul" />
-  if (!user || !profile) return <PageState title="Profilul tău, într-un singur loc" description="Autentifică-te pentru a edita datele și preferințele contului."
+  // A verified snapshot keeps the draft mounted while the workspace blocks failed verification.
+  const currentProfile = profileSnapshot || profile
+  if (loading && !currentProfile) return <PageState tone="loading" title="Încărcăm profilul" />
+  if (!user || !currentProfile) return <PageState title="Profilul tău, într-un singur loc" description="Autentifică-te pentru a edita datele și preferințele contului."
     action={<Button onClick={() => navigateTo('login')}>Intră în cont</Button>} />
-  return <ProfileSettings key={profile.id} profile={profile} />
+  return <ProfileSettings key={currentProfile.id} profile={currentProfile} active={active} />
 }
 
-function ProfileSettings({ profile }: { profile: AccountProfile }) {
+function ProfileSettings({ profile, active }: { profile: AccountProfile; active: boolean }) {
   const { updateProfile } = useAuth()
   const navigateTo = useAppStore(state => state.navigateTo)
   const { theme, setTheme } = useTheme()
-  const [draft, setDraft] = useState(() => profileDraft(profile))
-  const [saved, setSaved] = useState(() => profileDraft(profile))
+  const [form, setForm] = useState(() => ({ source: profile, draft: profileDraft(profile), saved: profileDraft(profile) }))
+  if (form.source !== profile) {
+    const latest = profileDraft(profile)
+    setForm({ source: profile, saved: latest, draft: rebaseProfileDraft(form.saved, form.draft, latest) })
+  }
+  const { draft, saved } = form
+  const setDraft = (update: SetStateAction<ProfileDraft>) => setForm(current => ({ ...current, draft: typeof update === 'function' ? update(current.draft) : update }))
   const [section, setSection] = useState('personal')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
-  const [pendingPage, setPendingPage] = useState<PageKey | null>(null)
   const [roleDialog, setRoleDialog] = useState(false)
   const [roleError, setRoleError] = useState('')
   const [changingRole, setChangingRole] = useState(false)
+  const savingRef = useRef(false)
+  const changingRoleRef = useRef(false)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const roleDefinition = ACCOUNT_ROLE_DEFINITIONS[profile.role]
   const professional = profile.role === 'OWNER' || profile.role === 'AGENT'
@@ -75,33 +84,40 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  useEffect(() => {
+    if (!active) setRoleDialog(false)
+  }, [active])
+
   const changeField = (key: 'fullName' | 'phone' | 'bio' | 'companyName' | 'licenseNumber', value: string) => {
     setDraft(current => ({ ...current, [key]: value }))
     setSaveError('')
     setSavedMessage('')
   }
-  const goTo = (page: PageKey) => {
-    if (dirty) setPendingPage(page)
-    else navigateTo(page)
-  }
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (saving || !dirty) return
-    if (!draft.fullName.trim()) { setSection('personal'); setSaveError('Completează numele înainte de a salva.'); return }
-    const snapshot = { ...draft, fullName: draft.fullName.trim(), phone: draft.phone.trim() }
+    if (savingRef.current || !dirty) return
+    if (!draft.fullName.trim()) {
+      setSection('personal')
+      setSaveError('Completează numele înainte de a salva.')
+      requestAnimationFrame(() => document.getElementById('profile-name')?.focus())
+      return
+    }
+    const snapshot = normalizeProfileDraft(draft)
+    const changes = changedProfileFields(saved, snapshot)
+    savingRef.current = true
     setSaving(true)
     setSaveError('')
     try {
-      const { error } = await updateProfile(snapshot)
+      const { error } = Object.keys(changes).length ? await updateProfile(changes) : { error: null }
       if (error) { setSaveError('Nu am putut salva modificările. Datele tale sunt încă aici; încearcă din nou.'); return }
-      setDraft(snapshot)
-      setSaved(snapshot)
+      setForm(current => ({ ...current, saved: normalizeProfileDraft({ ...current.saved, ...changes }), draft: normalizeProfileDraft({ ...current.draft, ...changes }) }))
       setSavedMessage('Modificările au fost salvate.')
     } catch { setSaveError('Nu am putut salva modificările. Verifică conexiunea și încearcă din nou.') }
-    finally { setSaving(false) }
+    finally { savingRef.current = false; setSaving(false) }
   }
   const switchRole = async () => {
-    if (changingRole) return
+    if (changingRoleRef.current || dirty || savingRef.current || !['CLIENT', 'OWNER'].includes(profile.role)) return
+    changingRoleRef.current = true
     setChangingRole(true)
     setRoleError('')
     try {
@@ -109,7 +125,7 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
       if (error) { setRoleError('Tipul contului nu a putut fi schimbat. Încearcă din nou.'); return }
       setRoleDialog(false)
     } catch { setRoleError('Verifică conexiunea și încearcă din nou.') }
-    finally { setChangingRole(false) }
+    finally { changingRoleRef.current = false; setChangingRole(false) }
   }
   const exportProfile = () => {
     const blob = new Blob([JSON.stringify({ profile, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' })
@@ -122,23 +138,19 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-      <header className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div><h1 className="text-3xl font-semibold tracking-tight">Profilul meu</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">Datele tale, preferințele și accesul la tot ce ai de făcut.</p></div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="min-h-11 gap-2" disabled={saving} onClick={() => goTo('dashboard')}>Prezentarea contului <ArrowRight className="h-4 w-4" aria-hidden="true" /></Button>
-          <Button variant="ghost" className="min-h-11 lg:hidden" asChild><a href="#profile-navigation-title">Paginile contului</a></Button>
-        </div>
+    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
+      <header className="mb-6">
+        <div><h1 className="text-2xl font-semibold">Profilul meu</h1>
+          <p className="mt-2 max-w-xl text-sm text-muted-foreground">Date de contact și preferințe.</p></div>
       </header>
 
-      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="space-y-8">
         <div className="min-w-0">
           <div className="mb-6 flex items-center gap-4 border-b pb-6">
             <Avatar className="h-14 w-14 shrink-0"><AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">
               {profile.fullName.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'U'}
             </AvatarFallback></Avatar>
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="break-words text-lg font-semibold">{profile.fullName}</p><Badge variant="secondary">{roleDefinition.label}</Badge></div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="min-w-0 max-w-full break-words text-lg font-semibold">{profile.fullName}</p><Badge variant="secondary">{roleDefinition.label}</Badge></div>
               <p className="mt-1 break-all text-sm text-muted-foreground">{profile.email}</p></div>
           </div>
 
@@ -149,12 +161,12 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
                 <TabsTrigger value="preferences" className="min-h-12 gap-2"><Bell aria-hidden="true" className="hidden sm:block" />Preferințe</TabsTrigger>
                 <TabsTrigger value="account" className="min-h-12 gap-2"><ShieldCheck aria-hidden="true" className="hidden sm:block" />Cont și date</TabsTrigger>
               </TabsList>
-              <TabsContent value="personal" className="rounded-xl border bg-card p-5 sm:p-6">
+              <TabsContent value="personal" className="pt-1">
                 <h2 className="text-xl font-semibold">Cum te putem contacta</h2>
                 <p className="mt-2 text-sm text-muted-foreground">Păstrează datele actualizate pentru discuțiile cu agenția și programările tale.</p>
                 <fieldset disabled={saving} className="mt-6 grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2"><Label htmlFor="profile-name">Nume complet <span className="text-muted-foreground">(obligatoriu)</span></Label>
-                    <Input id="profile-name" autoComplete="name" value={draft.fullName} onChange={event => changeField('fullName', event.target.value)} maxLength={120} required aria-invalid={Boolean(saveError && !draft.fullName.trim())} className="min-h-11" /></div>
+                    <Input id="profile-name" autoComplete="name" value={draft.fullName} onChange={event => changeField('fullName', event.target.value)} maxLength={120} required aria-invalid={Boolean(saveError && !draft.fullName.trim())} aria-describedby={saveError && !draft.fullName.trim() ? 'profile-save-error' : undefined} className="min-h-11" /></div>
                   <div className="space-y-2"><Label htmlFor="profile-phone">Telefon <span className="text-muted-foreground">(opțional)</span></Label>
                     <Input id="profile-phone" type="tel" autoComplete="tel" value={draft.phone} onChange={event => changeField('phone', event.target.value)} placeholder="+40 7XX XXX XXX" maxLength={40} className="min-h-11" /></div>
                   <div className="space-y-2 sm:col-span-2"><Label htmlFor="profile-email">Adresa de e-mail</Label>
@@ -172,8 +184,8 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
                 </fieldset>
               </TabsContent>
 
-              <TabsContent value="preferences" className="rounded-xl border bg-card p-5 sm:p-6">
-                <h2 className="text-xl font-semibold">Preferințele tale</h2>
+              <TabsContent value="preferences" className="pt-1">
+                <h2 className="scroll-mt-36 text-xl font-semibold">Preferințele tale</h2>
                 <fieldset className="mt-6" disabled={saving}><legend className="font-medium">Aspectul aplicației</legend>
                   <p className="mt-1 text-sm text-muted-foreground">Se aplică imediat în acest browser.</p>
                   <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Aspectul aplicației">
@@ -183,8 +195,8 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
                     ))}
                   </div>
                 </fieldset>
-                <fieldset disabled={saving} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">Mesajele pe care le preferi</legend>
-                  <p className="clear-both pt-1 text-sm text-muted-foreground">Alege categoriile, apoi salvează modificările.</p>
+                <fieldset disabled={saving} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">Subiecte de interes</legend>
+                  <p className="clear-both pt-1 text-sm text-muted-foreground">Salvăm aceste preferințe în profil. Ele nu activează și nu opresc automat newsletterul, alertele sau notificările programărilor.</p>
                   <div className="mt-4 divide-y">{NOTIFICATIONS.map(item => <div key={item.key} className="flex items-center justify-between gap-4 py-4">
                     <Label htmlFor={`profile-${item.key}`} className="block flex-1 cursor-pointer space-y-1 py-1"><span className="block text-sm font-medium">{item.label}</span><span className="block text-sm font-normal leading-relaxed text-muted-foreground">{item.description}</span></Label>
                     <Switch id={`profile-${item.key}`} checked={Boolean(draft.notificationPreferences[item.key])}
@@ -193,7 +205,7 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
                 </fieldset>
               </TabsContent>
 
-              <TabsContent value="account" className="rounded-xl border bg-card p-5 sm:p-6">
+              <TabsContent value="account" className="pt-1">
                 <h2 className="text-xl font-semibold">Contul și datele tale</h2>
                 <div className="mt-6"><h3 className="font-medium">Tip de cont: {roleDefinition.label}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{roleDefinition.description}</p>
@@ -209,8 +221,9 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
               </TabsContent>
             </Tabs>
 
-            <div className={cn('z-10 mt-5 rounded-xl border bg-background p-4', dirty && 'sticky bottom-20 sm:bottom-3')}>
-              {saveError && <p role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
+            {dirty && <p data-profile-draft-guidance className="mt-5 text-xs leading-5 text-muted-foreground">Ciorna se păstrează între pagini. Salvează înainte de reîncărcare sau deconectare.</p>}
+            <div data-profile-save-bar className={cn('z-10 mt-3 border-y bg-background py-3', dirty && 'sticky bottom-0')}>
+              {saveError && <p id="profile-save-error" role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">{!dirty && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{saving ? 'Salvăm modificările…' : dirty ? 'Ai modificări nesalvate.' : savedMessage || 'Datele tale sunt actualizate.'}</p>
                 <div className="flex gap-2">{dirty && <Button type="button" variant="ghost" disabled={saving} className="min-h-11" onClick={() => { setDraft(saved); setSaveError(''); setSavedMessage('Modificările au fost anulate.') }}>Anulează</Button>}
@@ -220,23 +233,20 @@ function ProfileSettings({ profile }: { profile: AccountProfile }) {
           </form>
         </div>
 
-        <aside className="min-w-0 rounded-xl border bg-muted/30 p-5" aria-labelledby="profile-navigation-title">
-          <h2 id="profile-navigation-title" className="scroll-mt-36 text-lg font-semibold">Unde vrei să mergi?</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Acces direct la paginile contului tău.</p>
-          <nav aria-label="Navigare din profil" className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" disabled={saving} onClick={() => goTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50">
+        <details className="min-w-0 border-t" aria-labelledby="profile-navigation-title">
+          <summary id="profile-navigation-title" className="min-h-12 cursor-pointer scroll-mt-36 py-4 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Paginile contului</summary>
+          <nav aria-label="Navigare din profil" className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <item.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>)}</nav>
-        </aside>
+        </details>
+        <div className="flex justify-end"><Button type="button" variant="ghost" className="min-h-11" onClick={() => navigateTo('profil')}>Înapoi sus</Button></div>
       </div>
 
-      <Dialog open={pendingPage !== null} onOpenChange={open => { if (!open) setPendingPage(null) }}><DialogContent>
-        <DialogHeader><DialogTitle>Pleci fără să salvezi?</DialogTitle><DialogDescription>Ai modificări în profil care nu au fost salvate. Rămâi aici pentru a le salva sau continuă fără ele.</DialogDescription></DialogHeader>
-        <DialogFooter><Button variant="outline" onClick={() => setPendingPage(null)}>Rămân în profil</Button><Button onClick={() => { const page = pendingPage; setPendingPage(null); if (page) navigateTo(page) }}>Continuă fără salvare</Button></DialogFooter>
-      </DialogContent></Dialog>
-      <Dialog open={roleDialog} onOpenChange={open => { if (!changingRole) setRoleDialog(open) }}><DialogContent>
-        <DialogHeader><DialogTitle>Treci la contul {nextRoleLabel}?</DialogTitle><DialogDescription>{ACCOUNT_ROLE_DEFINITIONS[nextRole].description} Datele profilului se păstrează. Paginile disponibile în cont se vor actualiza.</DialogDescription></DialogHeader>
+      <Dialog open={active && roleDialog} onOpenChange={open => { if (!changingRole) setRoleDialog(open) }}><DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+        <DialogClose asChild><Button variant="ghost" size="icon" disabled={changingRole} className="absolute right-2 top-2 size-11" aria-label="Închide schimbarea contului"><X className="size-4" /></Button></DialogClose>
+        <DialogHeader className="pr-8 text-left"><DialogTitle>Treci la contul {nextRoleLabel}?</DialogTitle><DialogDescription>{ACCOUNT_ROLE_DEFINITIONS[nextRole].description} Datele profilului se păstrează. Paginile disponibile în cont se vor actualiza.</DialogDescription></DialogHeader>
         {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
-        <DialogFooter><Button variant="outline" disabled={changingRole} onClick={() => setRoleDialog(false)}>Păstrează contul actual</Button><Button disabled={changingRole} onClick={switchRole}>{changingRole ? 'Se schimbă…' : `Confirmă contul ${nextRoleLabel}`}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" className="min-h-11" disabled={changingRole} onClick={() => setRoleDialog(false)}>Păstrează contul actual</Button><Button className="min-h-11" disabled={changingRole} onClick={switchRole}>{changingRole ? 'Se schimbă…' : `Confirmă contul ${nextRoleLabel}`}</Button></DialogFooter>
       </DialogContent></Dialog>
     </div>
   )
