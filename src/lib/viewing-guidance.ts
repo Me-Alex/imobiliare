@@ -20,6 +20,16 @@ export interface ViewingGuidance {
   tone: 'neutral' | 'info' | 'success' | 'warning'
 }
 
+/** Mirror the server's check-in window; the server still authorizes every write. */
+export function getViewingCheckInAvailability(viewing: Pick<Vizionare, 'checkInOpensAt' | 'noShowEligibleAt'>, now: number) {
+  const opens = Date.parse(viewing.checkInOpensAt ?? '')
+  const closes = Date.parse(viewing.noShowEligibleAt ?? '')
+  if (!Number.isFinite(opens) || !Number.isFinite(closes) || closes < opens) return { available: false, description: 'Intervalul vizitei nu este disponibil. Actualizează programările.' }
+  if (now < opens) return { available: false, description: 'Prezența poate fi confirmată începând cu 30 de minute înainte de vizită.' }
+  if (now > closes) return { available: false, description: 'Intervalul și perioada de grație au expirat. Dacă vizita nu a avut loc, consemnează neprezentarea din meniul de acțiuni.' }
+  return { available: true, description: 'La sosirea clientului, marchează prezența înainte de a începe vizionarea.' }
+}
+
 const cancelledStatuses: Vizionare['status'][] = [
   'cancelled',
   'cancelled_by_client',

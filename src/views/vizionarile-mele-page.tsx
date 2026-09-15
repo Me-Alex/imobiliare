@@ -1,558 +1,306 @@
 'use client'
 
-import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
-import { getTransactionProcess } from '@/lib/transaction-process'
-import { getViewingProcessGroup } from '@/lib/viewing-guidance'
-
-
-import { useState, useMemo, useCallback, useEffect } from 'react'
-import { AnimatePresence } from 'framer-motion'
-import {
-  CalendarDays,
-  User,
-  CalendarCheck,
-  CalendarX2,
-  Inbox,
-} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarDays, RefreshCw, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
+import { ViewingDialogContent } from '@/components/dialogs/viewing-dialog-content'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { loadFromLS, saveToLS } from '@/lib/storage'
 import { LS_KEYS } from '@/lib/constants'
+import { formatDateRO } from '@/lib/utils'
+import type { AccountRole } from '@/lib/account-roles'
 import type { Vizionare, AvailabilitySlot } from '@/lib/types'
 import { VizionareFeedbackDialog } from '@/components/dialogs/vizionare-feedback-dialog'
 import { toast } from 'sonner'
-import { PageContainer, PageHero, PageShell } from '@/components/layout'
+import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
 import { VizionareCard } from '@/components/features/vizionare-card'
 import { readAppointmentContext } from '@/lib/document-navigation'
+import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
+import { getTransactionProcess } from '@/lib/transaction-process'
+import { getViewingProcessGroup } from '@/lib/viewing-guidance'
+import { cancelViewing, cancelViewingByAgent, checkInViewing, completeViewing, confirmViewing, listViewings, markViewingNoShow, saveViewingFeedback } from '@/lib/viewing-documents'
 
-import {
-  cancelViewing,
-  cancelViewingByAgent,
-  checkInViewing,
-  completeViewing,
-  confirmViewing,
-  listViewings,
-  markViewingNoShow,
-  saveViewingFeedback,
-} from '@/lib/viewing-documents'
-
-// ─── Timeline Dot ───────────────────────────────────────────────────────────
-
-function TimelineDot({ status }: { status: Vizionare['status'] }) {
-  const colorMap: Record<string, string> = {
-    pending: 'bg-yellow-400',
-    confirmed: 'bg-emerald-500',
-    completed: 'bg-blue-500',
-    checked_in: 'bg-violet-500',
-    cancelled: 'bg-red-400',
-    cancelled_by_client: 'bg-red-400',
-    cancelled_by_agent: 'bg-red-400',
-    no_show: 'bg-orange-500',
-  }
-  return <div className={`w-3 h-3 rounded-full ${colorMap[status] || 'bg-muted'} ring-4 ring-background flex-shrink-0`} />
+type ViewingGroup = 'active' | 'followup' | 'history'
+const GROUPS: { value: ViewingGroup; label: string; description: string; empty: string }[] = [
+  { value: 'active', label: 'Programări', description: 'Solicitări în așteptare, întâlniri confirmate și vizite în desfășurare.', empty: 'Nu există programări active' },
+  { value: 'followup', label: 'După vizită', description: 'Vizite în așteptarea deciziei clientului sau cu o tranzacție în curs.', empty: 'Nu există vizite de continuat' },
+  { value: 'history', label: 'Istoric', description: 'Vizite închise, programări anulate și neprezentări.', empty: 'Istoricul este gol' },
+]
+const STATUS_OPTIONS: Record<ViewingGroup, string[][]> = {
+  active: [['pending', 'În așteptare'], ['confirmed', 'Confirmată'], ['checked_in', 'În desfășurare']],
+  followup: [['completed', 'Finalizată']],
+  history: [['completed', 'Vizită încheiată'], ['no_show', 'Neprezentare'], ['cancelled_by_client', 'Anulată de client'], ['cancelled_by_agent', 'Anulată de agenție'], ['cancelled', 'Anulată']],
 }
 
 export function VizionarileMelePage() {
-  const { user, profile, loading: authLoading } = useAuth()
+  const { user, profile, loading } = useAuth()
+  const navigateTo = useAppStore(state => state.navigateTo)
+  if (loading || (user && !profile)) return <PageState tone="loading" title="Încărcăm vizionările" />
+  if (!user || !profile) return <PageContainer width="narrow" className="py-10"><PageState icon={User} title="Autentifică-te" description="Intră în cont pentru a vedea programările tale."
+    action={<Button className="min-h-11" onClick={() => navigateTo('login')}>Autentificare</Button>} /></PageContainer>
+  return <ViewingWorkspace key={user.id} userId={user.id} role={profile.role} />
+}
+
+function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole }) {
   const { navigateTo, setVizionareProperty } = useAppStore()
   const [vizionari, setVizionari] = useState<Vizionare[]>([])
   const [rooms, setRooms] = useState<DealRoom[]>([])
   const [dataLoading, setDataLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('active')
+  const [dealsLoading, setDealsLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [dealsLoaded, setDealsLoaded] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [dealsError, setDealsError] = useState('')
+  const [activeTab, setActiveTab] = useState<ViewingGroup>('active')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-
-  // Feedback dialog state
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [feedbackVizionare, setFeedbackVizionare] = useState<Vizionare | null>(null)
   const [cancelRequest, setCancelRequest] = useState<{ id: string; actor: 'client' | 'agency' } | null>(null)
   const [cancelReason, setCancelReason] = useState('')
-  const [cancelSubmitting, setCancelSubmitting] = useState(false)
   const [rescheduleRequest, setRescheduleRequest] = useState<Vizionare | null>(null)
-  const [rescheduleSubmitting, setRescheduleSubmitting] = useState(false)
-
-  const refreshViewings = useCallback(async () => {
-    if (!user) return
-    setDataLoading(true)
-    try {
-      const [visits, deals] = await Promise.all([listViewings(), fetchDealRooms()])
-      setVizionari(visits)
-      setRooms(deals)
-    } catch (error) {
-      toast.error('Vizionările nu au putut fi încărcate.', {
-        description: error instanceof Error ? error.message : undefined,
-      })
-    } finally {
-      setDataLoading(false)
-    }
-  }, [user])
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set())
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({})
+  const locks = useRef(new Set<string>())
+  const loadVersion = useRef(0)
+  const readAbort = useRef<AbortController | null>(null)
+  const alive = useRef(true)
+  const modalOpen = useRef(false)
+  const canManage = role === 'ADMIN' || role === 'AGENT'
 
   useEffect(() => {
-    if (user) queueMicrotask(() => void refreshViewings())
-  }, [user, refreshViewings])
+    modalOpen.current = Boolean(cancelRequest || rescheduleRequest || feedbackVizionare)
+    if (modalOpen.current) toast.dismiss('viewing-status')
+  }, [cancelRequest, rescheduleRequest, feedbackVizionare])
 
+  const refreshViewings = useCallback(async () => {
+    const version = ++loadVersion.current
+    readAbort.current?.abort()
+    const controller = new AbortController()
+    readAbort.current = controller
+    const timeout = window.setTimeout(() => controller.abort(), 12_000)
+    const current = () => alive.current && version === loadVersion.current
+    setDataLoading(true)
+    setDealsLoading(true)
+    setLoadError('')
+    setDealsError('')
+    // Related transaction data must never prevent the appointment list from rendering.
+    const pendingDeals = fetchDealRooms(controller.signal).then(deals => {
+      if (current()) { setRooms(deals); setDealsLoaded(true) }
+    }).catch(() => {
+      if (current()) setDealsError(controller.signal.aborted ? 'Tranzacțiile nu au răspuns la timp. Încearcă din nou.' : 'Informațiile tranzacțiilor nu sunt disponibile momentan.')
+    }).finally(() => { if (current()) setDealsLoading(false) })
+    const pendingVisits = listViewings(controller.signal).then(visits => {
+      if (current()) { setVizionari(visits); setLoaded(true) }
+    }).catch(() => {
+      if (current()) setLoadError(controller.signal.aborted ? 'Vizionările nu au răspuns la timp. Încearcă din nou.' : 'Vizionările nu au putut fi încărcate.')
+    }).finally(() => { if (current()) setDataLoading(false) })
+    void Promise.allSettled([pendingVisits, pendingDeals]).then(() => window.clearTimeout(timeout))
+    await pendingVisits
+  }, [])
+
+  useEffect(() => {
+    alive.current = true
+    let active = true
+    queueMicrotask(() => { if (active) void refreshViewings() })
+    return () => { active = false; alive.current = false; loadVersion.current += 1; readAbort.current?.abort() }
+  }, [refreshViewings])
+
+  const transactionUnavailable = dealsLoading || !dealsLoaded || Boolean(dealsError)
   const transactions = useMemo(() => new Map(rooms.flatMap(room => {
-    if (!profile || !user) return []
-    const process = getTransactionProcess(room, profile.role, user.id)
+    const process = getTransactionProcess(room, role, userId)
     return ['negotiation', 'contract', 'closed'].includes(process.phase)
       ? (room.deal_appointments || []).map(link => [link.appointment_id, { id: room.id, process }] as const) : []
-  })), [rooms, profile, user])
-  const viewingGroup = useCallback((viewing: Vizionare) => {
+  })), [rooms, role, userId])
+  const viewingGroup = useCallback((viewing: Vizionare): ViewingGroup => {
     const transaction = transactions.get(viewing.id)
     if (viewing.status === 'completed' && transaction) return transaction.process.phase === 'closed' ? 'history' : 'followup'
     return getViewingProcessGroup(viewing)
   }, [transactions])
-
-  useEffect(() => {
-    const id = readAppointmentContext()
-    const viewing = vizionari.find(item => item.id === id)
-    if (!viewing) return
-    const timer = window.setTimeout(() => {
-      setActiveTab(viewingGroup(viewing))
-      setSearch('')
-      setStatusFilter('all')
-      window.setTimeout(() => document.getElementById(`viewing-${id}`)?.scrollIntoView({ block: 'center' }), 100)
-    }, 0)
-    return () => window.clearTimeout(timer)
+  const groups = useMemo(() => {
+    const grouped: Record<ViewingGroup, Vizionare[]> = { active: [], followup: [], history: [] }
+    for (const viewing of vizionari) grouped[viewingGroup(viewing)].push(viewing)
+    const byDate = (a: Vizionare, b: Vizionare) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+    grouped.active.sort(byDate)
+    grouped.followup.sort((a, b) => byDate(b, a))
+    grouped.history.sort((a, b) => byDate(b, a))
+    return grouped
   }, [vizionari, viewingGroup])
+  const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('ro')
+  const matches = (viewing: Vizionare) => normalize([viewing.propertyTitle, viewing.staffName, canManage ? viewing.userName : '', viewing.date].join(' ')).includes(normalize(search.trim()))
+    && (statusFilter === 'all' || viewing.status === statusFilter)
+  const resetFilters = () => { setSearch(''); setStatusFilter('all') }
+  const appointmentId = readAppointmentContext()
+  const focusedViewing = vizionari.find(viewing => viewing.id === appointmentId)
+  const cancelledViewing = vizionari.find(viewing => viewing.id === cancelRequest?.id)
 
-  const activeVizionari = useMemo(
-    () => vizionari.filter(v => viewingGroup(v) === 'active')
-      .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
-    [vizionari, viewingGroup]
-  )
-
-  const followupVizionari = vizionari.filter(v => viewingGroup(v) === 'followup')
-
-  const historyVizionari = useMemo(
-    () => vizionari.filter(v => viewingGroup(v) === 'history')
-      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime)),
-    [vizionari, viewingGroup]
-  )
-
-  const releaseLocalSlot = useCallback((id: string) => {
-    const cancelled = vizionari.find((viewing) => viewing.id === id)
-    if (!cancelled) return
-    const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
-    const slotIdx = slots.findIndex((slot) =>
-      slot.staffId === cancelled.staffId && slot.date === cancelled.date &&
-      slot.startTime === cancelled.startTime && slot.isBooked
-    )
-    if (slotIdx === -1) return
-    slots[slotIdx].isBooked = false
-    slots[slotIdx].bookedBy = null
-    slots[slotIdx].bookedByName = null
-    saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots)
-  }, [vizionari])
-
-  const requestCancellation = useCallback((id: string, actor: 'client' | 'agency') => {
-    setCancelReason('')
-    setCancelRequest({ id, actor })
-  }, [])
-
-  const confirmCancellation = useCallback(async () => {
-    if (!cancelRequest) return
-    const reason = cancelReason.trim()
-    if (cancelRequest.actor === 'agency' && reason.length < 3) {
-      toast.error('Adaugă un motiv de cel puțin 3 caractere pentru client.')
-      return
-    }
-
-    setCancelSubmitting(true)
-    try {
-      if (cancelRequest.actor === 'agency') {
-        await cancelViewingByAgent(cancelRequest.id, reason)
-      } else {
-        await cancelViewing(cancelRequest.id, reason || 'Anulare solicitată de client')
-      }
-      releaseLocalSlot(cancelRequest.id)
-      await refreshViewings()
-      toast.success('Vizionare anulată', {
-        description: cancelRequest.actor === 'agency'
-          ? 'Clientul va vedea motivul, iar intervalul a fost eliberat.'
-          : 'Intervalul a fost eliberat. Poți programa o altă dată.',
-      })
-      setCancelRequest(null)
-      setCancelReason('')
-    } catch (error) {
-      toast.error('Vizionarea nu a putut fi anulată.', {
-        description: error instanceof Error ? error.message : undefined,
-      })
-    } finally {
-      setCancelSubmitting(false)
-    }
-  }, [cancelReason, cancelRequest, refreshViewings, releaseLocalSlot])
-
-  const handleAddFeedback = useCallback((v: Vizionare) => {
-    setFeedbackVizionare(v)
-    setFeedbackOpen(true)
-  }, [])
-
-  const handleFeedbackSaved = useCallback(async (input: {
-    rating: number | null
-    feedback: string
-    wouldProceed: boolean
-    notes: string
-  }) => {
-    if (!feedbackVizionare) return
-    await saveViewingFeedback(feedbackVizionare.id, input)
-    await refreshViewings()
-  }, [feedbackVizionare, refreshViewings])
-
-  const handleReschedule = useCallback(async (v: Vizionare) => {
-    setRescheduleSubmitting(true)
-    try {
-      const activeAppointment = v.status === 'pending' || v.status === 'confirmed'
-      if (activeAppointment) {
-        await cancelViewing(v.id, 'Anulată pentru reprogramare')
-        const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
-        const slotIdx = slots.findIndex(
-          (s: AvailabilitySlot) =>
-            s.staffId === v.staffId &&
-            s.date === v.date &&
-            s.startTime === v.startTime &&
-            s.isBooked
-        )
-        if (slotIdx !== -1) {
-          slots[slotIdx].isBooked = false
-          slots[slotIdx].bookedBy = null
-          slots[slotIdx].bookedByName = null
-          saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots)
-        }
-      }
-      setRescheduleRequest(null)
-      setVizionareProperty(v.propertyId, v.propertyTitle)
-      navigateTo('programare-vizionare')
-      toast.info('Reprogramare', {
-        description: activeAppointment
-          ? 'Vizionarea anterioară a fost anulată. Alege o nouă dată.'
-          : 'Programarea din istoric rămâne în audit. Alege o nouă dată.',
-      })
-    } catch (error) {
-      toast.error('Vizionarea nu a putut fi reprogramată.', {
-        description: error instanceof Error ? error.message : undefined,
-      })
-    }
-    finally { setRescheduleSubmitting(false) }
-  }, [setVizionareProperty, navigateTo])
-
-  const requestReschedule = (viewing: Vizionare) => {
-    if (['pending', 'confirmed'].includes(viewing.status)) setRescheduleRequest(viewing)
-    else void handleReschedule(viewing)
+  const beginAction = (id: string) => {
+    if (locks.current.has(id)) return false
+    locks.current.add(id)
+    setBusyIds(new Set(locks.current))
+    setActionErrors(current => ({ ...current, [id]: '' }))
+    return true
   }
-
-  const runOperationalAction = useCallback(async (
-    id: string,
-    action: () => Promise<void>,
-    success: string,
-  ) => {
+  const endAction = (id: string) => {
+    locks.current.delete(id)
+    if (alive.current) setBusyIds(new Set(locks.current))
+  }
+  const actionFailure = (id: string, error: unknown) => {
+    if (alive.current) setActionErrors(current => ({ ...current, [id]: error instanceof Error ? error.message : 'Verifică conexiunea și încearcă din nou.' }))
+  }
+  const releaseLocalSlot = (viewing: Vizionare) => {
+    const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
+    const slot = slots.find(item => item.staffId === viewing.staffId && item.date === viewing.date && item.startTime === viewing.startTime && item.isBooked)
+    if (slot) { slot.isBooked = false; slot.bookedBy = null; slot.bookedByName = null; saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots) }
+  }
+  const updateStatus = (id: string, status: Vizionare['status'], reason?: string) => {
+    if (alive.current) setVizionari(items => items.map(item => item.id === id ? { ...item, status, ...(reason ? { cancellationReason: reason } : {}) } : item))
+  }
+  const runAction = async (id: string, action: () => Promise<void>, status: Vizionare['status'], success: string) => {
+    if (!beginAction(id)) return
     try {
       await action()
+      if (!alive.current) return
+      updateStatus(id, status)
+      if (!modalOpen.current) toast.success(success, { id: 'viewing-status' })
       await refreshViewings()
-      toast.success(success)
-    } catch (error) {
-      toast.error('Starea vizionării nu a putut fi schimbată.', {
-        description: error instanceof Error ? error.message : undefined,
-      })
-    }
-  }, [refreshViewings])
-
-  const matchesViewing = (viewing: Vizionare) => {
-    const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('ro')
-    return normalize(`${viewing.propertyTitle} ${viewing.staffName} ${viewing.date}`).includes(normalize(search.trim()))
-      && (statusFilter === 'all' || viewing.status === statusFilter)
+    } catch (error) { actionFailure(id, error) }
+    finally { endAction(id) }
   }
-  const visibleActive = activeVizionari.filter(matchesViewing)
-  const visibleHistory = historyVizionari.filter(matchesViewing)
-
-  const canManage = profile?.role === 'AGENT' || profile?.role === 'ADMIN'
-  if (authLoading || (user && dataLoading)) {
-    return (
-      <PageShell>
-        <PageContainer width="narrow" className="py-10">
-          <PageState tone="loading" title="Încărcăm vizionările" description="Sincronizăm programările și stările lor actuale." />
-        </PageContainer>
-      </PageShell>
-    )
+  const requestCancellation = (id: string, actor: 'client' | 'agency') => {
+    setCancelReason('')
+    setActionErrors(current => ({ ...current, [id]: '' }))
+    setCancelRequest({ id, actor })
+  }
+  const confirmCancellation = async () => {
+    if (!cancelRequest) return
+    const { id, actor } = cancelRequest
+    const reason = cancelReason.trim()
+    if (actor === 'agency' && reason.length < 3) return
+    if (!beginAction(id)) return
+    try {
+      await (actor === 'agency' ? cancelViewingByAgent(id, reason) : cancelViewing(id, reason || 'Anulare solicitată de client'))
+      if (!alive.current) return
+      const viewing = vizionari.find(item => item.id === id)
+      if (viewing) releaseLocalSlot(viewing)
+      updateStatus(id, actor === 'agency' ? 'cancelled_by_agent' : 'cancelled_by_client', reason)
+      setCancelRequest(null)
+      setCancelReason('')
+      toast.success('Vizionare anulată. Intervalul a fost eliberat.', { id: 'viewing-status' })
+      await refreshViewings()
+    } catch (error) { actionFailure(id, error) }
+    finally { endAction(id) }
+  }
+  const reschedule = async (viewing: Vizionare) => {
+    if (!beginAction(viewing.id)) return
+    try {
+      const activeAppointment = viewing.status === 'pending' || viewing.status === 'confirmed'
+      if (activeAppointment) {
+        await cancelViewing(viewing.id, 'Anulată pentru reprogramare')
+        if (!alive.current) return
+        releaseLocalSlot(viewing)
+      }
+      if (!alive.current) return
+      setRescheduleRequest(null)
+      setVizionareProperty(viewing.propertyId, viewing.propertyTitle)
+      navigateTo('programare-vizionare')
+      toast.info(activeAppointment ? 'Programarea anterioară a fost anulată. Alege o nouă dată.' : 'Programarea din istoric se păstrează. Alege o nouă dată.', { id: 'viewing-status' })
+    } catch (error) { actionFailure(viewing.id, error) }
+    finally { endAction(viewing.id) }
+  }
+  const requestReschedule = (viewing: Vizionare) => {
+    setActionErrors(current => ({ ...current, [viewing.id]: '' }))
+    if (['pending', 'confirmed'].includes(viewing.status)) setRescheduleRequest(viewing)
+    else void reschedule(viewing)
+  }
+  const saveFeedback = async (input: { rating: number | null; feedback: string; wouldProceed: boolean }) => {
+    if (!feedbackVizionare) throw new Error('Selectează vizionarea din nou.')
+    const id = feedbackVizionare.id
+    if (!beginAction(id)) throw new Error('O actualizare este deja în curs.')
+    try {
+      await saveViewingFeedback(id, input)
+      if (!alive.current) return
+      setVizionari(items => items.map(item => item.id === id ? { ...item, rating: input.rating ?? undefined, feedback: input.feedback.trim(), wouldProceed: input.wouldProceed } : item))
+      void refreshViewings()
+    } finally { endAction(id) }
   }
 
-  if (!user) {
-    return (
-      <PageShell>
-        <PageContainer width="narrow" className="py-10">
-          <PageState
-            tone="neutral"
-            icon={User}
-            title="Autentifică-te"
-            description="Intră în cont pentru a vedea și administra vizionările tale."
-            action={<Button onClick={() => navigateTo('login')}>Autentificare</Button>}
-          />
-        </PageContainer>
-      </PageShell>
-    )
-  }
+  const renderViewing = (viewing: Vizionare) => <div key={viewing.id}>
+    <VizionareCard vizionare={viewing} transaction={transactions.get(viewing.id)} transactionUnavailable={transactionUnavailable}
+      busy={busyIds.has(viewing.id)} canManage={canManage} currentUserId={userId}
+      onCancel={id => requestCancellation(id, 'client')} onAddFeedback={setFeedbackVizionare} onReschedule={requestReschedule}
+      onConfirm={id => void runAction(id, () => confirmViewing(id), 'confirmed', 'Programarea a fost confirmată.')}
+      onCheckIn={id => void runAction(id, () => checkInViewing(id), 'checked_in', 'Prezența a fost confirmată.')}
+      onComplete={id => void runAction(id, () => completeViewing(id), 'completed', 'Vizionarea a fost finalizată.')}
+      onNoShow={id => void runAction(id, () => markViewingNoShow(id), 'no_show', 'Neprezentarea a fost consemnată.')}
+      onCancelByAgent={id => requestCancellation(id, 'agency')} />
+    {actionErrors[viewing.id] && <p role="alert" className="mt-2 break-words text-sm text-destructive">Actualizarea nu a reușit. {actionErrors[viewing.id]}</p>}
+  </div>
+  const cancelling = Boolean(cancelRequest && busyIds.has(cancelRequest.id))
+  const rescheduling = Boolean(rescheduleRequest && busyIds.has(rescheduleRequest.id))
 
-  const appointmentContext = readAppointmentContext()
-  const focusedViewing = vizionari.find(viewing => viewing.id === appointmentContext)
-
-  return (
-    <PageShell>
-      <PageContainer width="narrow" className="py-8 sm:py-10">
-        {appointmentContext ? <>
-          <Button variant="link" className="mb-5 h-auto p-0" onClick={() => navigateTo('dashboard')}>Înapoi la dosarele mele</Button>
-          <h1 className="mb-5 text-2xl font-semibold">Vizionare</h1>
-          {focusedViewing ? <VizionareCard vizionare={focusedViewing} transaction={transactions.get(focusedViewing.id)}
-            canManage={canManage} currentUserId={user.id} onCancel={id => requestCancellation(id, 'client')}
-            onAddFeedback={handleAddFeedback} onReschedule={requestReschedule}
-            onConfirm={id => void runOperationalAction(id, () => confirmViewing(id), 'Programarea a fost confirmată.')}
-            onCheckIn={id => void runOperationalAction(id, () => checkInViewing(id), 'Prezența a fost confirmată.')}
-            onComplete={id => void runOperationalAction(id, () => completeViewing(id), 'Vizionarea a fost finalizată.')}
-            onNoShow={id => void runOperationalAction(id, () => markViewingNoShow(id), 'Neprezentarea a fost consemnată.')}
-            onCancelByAgent={id => requestCancellation(id, 'agency')} />
-            : <p role="alert">Această vizionare nu este disponibilă în contul tău.</p>}
-        </> : <>
-        <PageHero
-          variant="simple"
-          title={canManage ? 'Agenda vizionărilor' : 'Vizionările mele'}
-          description={canManage
-            ? 'Confirmă programările și actualizează rezultatul fiecărei vizionări.'
-            : 'Gestionează programările tale de vizionare.'}
-          showBackButton
-          onBack={() => navigateTo('acasa')}
-          backLabel="Înapoi"
-        >{profile?.role === 'CLIENT' && <Button className="min-h-11 gap-2" onClick={() => navigateTo('programare-vizionare')}><CalendarDays className="h-4 w-4" />Programează o vizionare</Button>}</PageHero>
-
+  return <PageShell><PageContainer width="narrow" className="py-6 sm:py-8">
+    <header className="mb-6">
+      {appointmentId && <Button variant="link" className="mb-3 min-h-11 px-0" onClick={() => navigateTo('vizionarile-mele')}>Vezi toate vizionările</Button>}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold">{appointmentId ? 'Vizionare' : canManage ? 'Agenda vizionărilor' : 'Vizionările mele'}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{canManage ? 'Programările și următorul pas pentru fiecare client.' : 'Programările tale, de la confirmare până la decizia de după vizită.'}</p></div>
+        <Button variant="outline" className="min-h-11 gap-2" disabled={dataLoading || dealsLoading} onClick={() => void refreshViewings()}><RefreshCw aria-hidden="true" className={'size-4 ' + (dataLoading || dealsLoading ? 'animate-spin motion-reduce:animate-none' : '')} />Actualizează</Button>
+      </div>
+      {!appointmentId && role === 'CLIENT' && <Button className="mt-4 min-h-11 gap-2" onClick={() => navigateTo('programare-vizionare')}><CalendarDays className="size-4" aria-hidden="true" />Programează o vizionare</Button>}
+    </header>
+    {loadError && <div className="mb-5 border-l-2 border-destructive pl-4"><p role="alert" className="text-sm">{loadError} {loaded && 'Afișăm ultimele date încărcate; acestea pot fi neactualizate.'}</p><Button variant="outline" className="mt-3 min-h-11" disabled={dataLoading} onClick={() => void refreshViewings()}>Încearcă din nou</Button></div>}
+    {dealsError && <div className="mb-5 border-l-2 border-amber-500 pl-4"><p role="alert" className="text-sm">{dealsError} Vizionările și documentele lor rămân accesibile.</p><Button variant="outline" className="mt-3 min-h-11" disabled={dealsLoading} onClick={() => void refreshViewings()}>Reîncarcă tranzacțiile</Button></div>}
+    {loaded && dataLoading && <p role="status" className="mb-4 text-sm text-muted-foreground">Actualizăm programările…</p>}
+    {loaded && !dealsLoaded && dealsLoading && <p role="status" className="mb-4 text-sm text-muted-foreground">Verificăm tranzacțiile asociate vizitelor…</p>}
+    {!loaded && dataLoading && <PageState compact tone="loading" title="Încărcăm programările" />}
+    {loaded && (appointmentId ? (focusedViewing ? renderViewing(focusedViewing) : <PageState compact title="Vizionarea nu este disponibilă" description="Poate aparține altui cont sau nu mai este disponibilă." action={<Button className="min-h-11" onClick={() => navigateTo('vizionarile-mele')}>Vezi toate vizionările</Button>} />) : <>
+      <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ViewingGroup); setStatusFilter('all') }}>
+        <TabsList aria-label="Etapele vizionărilor" className="mb-5 grid h-auto w-full grid-cols-3 gap-1 p-1">
+          {GROUPS.map(group => <TabsTrigger key={group.value} value={group.value} className="min-h-12 min-w-0 flex-col gap-0.5 whitespace-normal px-1 text-xs sm:flex-row sm:gap-2 sm:text-sm">{group.label}<span className="text-xs tabular-nums text-muted-foreground">{groups[group.value].length}</span></TabsTrigger>)}
+        </TabsList>
         <div className="mb-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-          <div><Label htmlFor="viewing-search">Caută o vizionare</Label><Input id="viewing-search" className="mt-2 min-h-11" value={search} onChange={event => setSearch(event.target.value)} placeholder="Proprietate, agent sau dată" /></div>
-          <div><Label htmlFor="viewing-status">Stare</Label><select id="viewing-status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="mt-2 h-11 w-full rounded-md border bg-background px-3 text-sm">
-            <option value="all">Toate stările</option>
-            {(activeTab === 'active' ? [['pending', 'În așteptare'], ['confirmed', 'Confirmată'], ['checked_in', 'Prezență confirmată']] : activeTab === 'followup' ? [['completed', 'Finalizată']] : [['completed', 'Fără continuare'], ['no_show', 'Neprezentare'], ['cancelled_by_client', 'Anulată de client'], ['cancelled_by_agent', 'Anulată de agenție'], ['cancelled', 'Anulată']]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></div>
+          <div><Label htmlFor="viewing-search">Caută o vizionare</Label><Input id="viewing-search" className="mt-2 min-h-11" value={search} onChange={event => setSearch(event.target.value)} placeholder={canManage ? 'Proprietate, client, agent sau dată' : 'Proprietate, agent sau dată'} /></div>
+          <div><Label htmlFor="viewing-status">Stare</Label><select id="viewing-status" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="mt-2 h-11 w-full rounded-md border bg-background px-3 text-base"><option value="all">Toate stările</option>{STATUS_OPTIONS[activeTab].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         </div>
-
-        {/* Tabs */}
-        <Tabs value={activeTab} onValueChange={value => { setActiveTab(value); setStatusFilter("all") }}>
-          <TabsList className="w-full h-auto mb-6">
-            <TabsTrigger value="active" className="min-h-11 flex-1 gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5 hidden sm:block" />
-              Programări
-              {activeVizionari.length > 0 && (
-                <Badge variant="secondary" className="ml-1 h-5 min-w-[20px] text-[10px] px-1.5">
-                  {activeVizionari.length}
-                </Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="followup" className="min-h-11 flex-1 gap-1.5">După vizită <Badge variant="secondary">{followupVizionari.length}</Badge></TabsTrigger>
-            <TabsTrigger value="history" className="min-h-11 flex-1 gap-1.5">
-              <CalendarX2 className="h-3.5 w-3.5 hidden sm:block" />
-              Istoric
-              {historyVizionari.length > 0 && (
-                <Badge variant="secondary" className="ml-1 h-5 min-w-[20px] text-[10px] px-1.5">
-                  {historyVizionari.length}
-                </Badge>
-              )}
-            </TabsTrigger>
-          </TabsList>
-
-          {/* Active Tab */}
-          <TabsContent value="active">
-            <AnimatePresence mode="popLayout">
-              {visibleActive.length > 0 ? (
-                <div className="space-y-3">
-                  {visibleActive.map((v) => (
-                    <VizionareCard
-                      key={v.id}
-                      transaction={transactions.get(v.id)}
-                      vizionare={v}
-                      canManage={canManage}
-                      currentUserId={user.id}
-                      onCancel={(id) => requestCancellation(id, 'client')}
-                      onAddFeedback={handleAddFeedback}
-                      onReschedule={requestReschedule}
-                      onConfirm={(id) => void runOperationalAction(id, () => confirmViewing(id), 'Programarea a fost confirmată.')}
-                      onCheckIn={(id) => void runOperationalAction(id, () => checkInViewing(id), 'Prezența clientului a fost confirmată.')}
-                      onComplete={(id) => void runOperationalAction(id, () => completeViewing(id), 'Vizionarea a fost finalizată. Fișa poate fi generată.')}
-                      onNoShow={(id) => void runOperationalAction(id, () => markViewingNoShow(id), 'Neprezentarea a fost consemnată fără penalizare automată.')}
-                      onCancelByAgent={(id) => requestCancellation(id, 'agency')}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <PageState
-                  compact
-                  icon={CalendarCheck}
-                  title={activeVizionari.length ? "Nicio vizionare pentru aceste filtre" : "Nu ai vizionări active"}
-                  description={activeVizionari.length ? "Schimbă căutarea sau alege toate stările." : "Alege o proprietate și programează prima vizionare."}
-                  action={search || statusFilter !== 'all' ? <Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all') }}>Resetează filtrele</Button> : !canManage ? <Button variant="outline" size="sm" onClick={() => navigateTo('proprietati')}>Vezi proprietățile</Button> : undefined}
-                />
-              )}
-            </AnimatePresence>
-
-            {activeVizionari.length > 0 && profile?.role === 'CLIENT' && (
-              <div className="mt-6 text-center">
-                <Button
-                  variant="outline"
-                  className="gap-2"
-                  onClick={() => navigateTo('programare-vizionare')}
-                >
-                  <CalendarDays className="h-4 w-4" />
-                  Programează o vizionare nouă
-                </Button>
-              </div>
-            )}
+        {GROUPS.map(group => {
+          const collection = groups[group.value]
+          const visible = collection.filter(matches)
+          const filtered = search.trim() !== '' || statusFilter !== 'all'
+          return <TabsContent key={group.value} value={group.value}>
+            <p className="mb-4 text-sm text-muted-foreground">{group.description}</p>
+            <p role="status" className="mb-3 text-xs text-muted-foreground">{visible.length} din {collection.length} vizionări</p>
+            {visible.length ? <div className="space-y-4">{visible.map(renderViewing)}</div> : <PageState compact
+              title={filtered ? 'Nicio vizionare pentru aceste filtre' : group.empty}
+              description={filtered ? 'Încearcă altă căutare sau resetează filtrele.' : group.value === 'active' ? canManage ? 'Solicitările noi vor apărea aici.' : 'Vei vedea aici solicitările și programările confirmate.' : group.description}
+              action={filtered ? <Button variant="outline" className="min-h-11" onClick={resetFilters}>Resetează filtrele</Button> : undefined} />}
           </TabsContent>
+        })}
+      </Tabs>
+    </>)}
+  </PageContainer>
 
-          <TabsContent value="followup">
-            <p className="mb-4 text-sm text-muted-foreground">Decizia clientului și tranzacțiile care continuă după vizită.</p>
-            <div className="space-y-3">
-              {followupVizionari.filter(matchesViewing).map(v => (
-                <VizionareCard key={v.id} transaction={transactions.get(v.id)} vizionare={v} canManage={canManage} currentUserId={user.id}
-                  onCancel={id => requestCancellation(id, 'client')} onAddFeedback={handleAddFeedback}
-                  onReschedule={requestReschedule}
-                      onConfirm={(id) => void runOperationalAction(id, () => confirmViewing(id), 'Programarea a fost confirmată.')}
-                      onCheckIn={(id) => void runOperationalAction(id, () => checkInViewing(id), 'Prezența clientului a fost confirmată.')}
-                      onComplete={(id) => void runOperationalAction(id, () => completeViewing(id), 'Vizionarea a fost finalizată. Fișa poate fi generată.')}
-                      onNoShow={(id) => void runOperationalAction(id, () => markViewingNoShow(id), 'Neprezentarea a fost consemnată fără penalizare automată.')}
-                      onCancelByAgent={(id) => requestCancellation(id, 'agency')} />
-              ))}
-              {!followupVizionari.filter(matchesViewing).length && <PageState compact icon={CalendarCheck} title="Nicio vizită de continuat" description="Vizitele finalizate apar aici până când clientul decide să nu continue." />}
-            </div>
-          </TabsContent>
-
-          {/* History Tab */}
-          <TabsContent value="history">
-            <AnimatePresence mode="popLayout">
-              {visibleHistory.length > 0 ? (
-                <div className="relative pl-6">
-                  {/* Timeline line */}
-                  <div className="absolute left-[5px] top-2 bottom-2 w-0.5 bg-border" />
-
-                  <div className="space-y-4">
-                    {visibleHistory.map((v) => (
-                      <div key={v.id} className="relative">
-                        <TimelineDot status={v.status} />
-                        <VizionareCard
-                          transaction={transactions.get(v.id)}
-                      vizionare={v}
-                          canManage={canManage}
-                          currentUserId={user.id}
-                          onCancel={(id) => requestCancellation(id, 'client')}
-                          onAddFeedback={handleAddFeedback}
-                          onReschedule={requestReschedule}
-                          onConfirm={(id) => void runOperationalAction(id, () => confirmViewing(id), 'Programarea a fost confirmată.')}
-                          onCheckIn={(id) => void runOperationalAction(id, () => checkInViewing(id), 'Prezența clientului a fost confirmată.')}
-                          onComplete={(id) => void runOperationalAction(id, () => completeViewing(id), 'Vizionarea a fost finalizată. Fișa poate fi generată.')}
-                          onNoShow={(id) => void runOperationalAction(id, () => markViewingNoShow(id), 'Neprezentarea a fost consemnată fără penalizare automată.')}
-                          onCancelByAgent={(id) => requestCancellation(id, 'agency')}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <PageState
-                  compact
-                  icon={Inbox}
-                  title={historyVizionari.length ? "Nicio vizionare pentru aceste filtre" : "Istoricul este gol"}
-                  action={search || statusFilter !== 'all' ? <Button variant="outline" onClick={() => { setSearch(''); setStatusFilter('all') }}>Resetează filtrele</Button> : undefined}
-                  description={historyVizionari.length ? "Schimbă căutarea sau alege toate stările." : "Programările anulate și vizitele fără continuare apar aici."}
-                />
-              )}
-            </AnimatePresence>
-          </TabsContent>
-        </Tabs>
-        </>}
-      </PageContainer>
-
-      <Dialog
-        open={Boolean(cancelRequest)}
-        onOpenChange={(open) => {
-          if (open || cancelSubmitting) return
-          setCancelRequest(null)
-          setCancelReason('')
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {cancelRequest?.actor === 'agency' ? 'Anulezi vizionarea din partea agenției?' : 'Anulezi programarea?'}
-            </DialogTitle>
-            <DialogDescription>
-              {cancelRequest?.actor === 'agency'
-                ? 'Clientul va vedea motivul anulării, iar intervalul va deveni din nou disponibil.'
-                : 'Intervalul va fi eliberat. Proprietatea rămâne disponibilă și poți alege imediat o altă dată.'}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-2">
-            <Label htmlFor="viewing-cancel-reason">
-              Motiv {cancelRequest?.actor === 'agency' ? '(obligatoriu)' : '(opțional)'}
-            </Label>
-            <Textarea
-              id="viewing-cancel-reason"
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value.slice(0, 500))}
-              placeholder={cancelRequest?.actor === 'agency'
-                ? 'Ex.: proprietatea nu este disponibilă în intervalul confirmat'
-                : 'Spune-ne pe scurt ce s-a schimbat'}
-              rows={3}
-              autoFocus
-            />
-            <p className="text-right text-xs text-muted-foreground">{cancelReason.length}/500</p>
-          </div>
-
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={cancelSubmitting}
-              onClick={() => {
-                setCancelRequest(null)
-                setCancelReason('')
-              }}
-            >
-              Păstrează programarea
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={cancelSubmitting || (cancelRequest?.actor === 'agency' && cancelReason.trim().length < 3)}
-              onClick={() => void confirmCancellation()}
-            >
-              {cancelSubmitting ? 'Se anulează…' : 'Confirmă anularea'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={Boolean(rescheduleRequest)} onOpenChange={open => { if (!open && !rescheduleSubmitting) setRescheduleRequest(null) }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Schimbi programarea?</DialogTitle><DialogDescription>Programarea actuală va fi anulată și intervalul va fi eliberat. Vei alege apoi o altă dată; noul interval nu este rezervat până nu trimiți o nouă solicitare.</DialogDescription></DialogHeader>
-          <p className="text-sm font-medium">{rescheduleRequest?.propertyTitle} · {rescheduleRequest?.date}, {rescheduleRequest?.startTime}</p>
-          <DialogFooter><Button variant="outline" disabled={rescheduleSubmitting} onClick={() => setRescheduleRequest(null)}>Păstrează programarea</Button><Button disabled={rescheduleSubmitting} className="h-auto min-h-11 whitespace-normal" onClick={() => { if (rescheduleRequest) void handleReschedule(rescheduleRequest) }}>{rescheduleSubmitting ? 'Se pregătește…' : 'Anulează și alege o altă dată'}</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Feedback Dialog */}
-      {feedbackOpen && <VizionareFeedbackDialog
-        open={feedbackOpen}
-        onOpenChange={setFeedbackOpen}
-        vizionare={feedbackVizionare}
-        onSaved={handleFeedbackSaved}
-      />}
-    </PageShell>
-  )
+  <Dialog open={Boolean(cancelRequest)} onOpenChange={open => { if (!open && !cancelling) setCancelRequest(null) }}>
+    <ViewingDialogContent title="Anulezi programarea?" description={`${cancelRequest?.actor === 'agency' ? 'Anulezi din partea agenției. ' : ''}Intervalul va fi eliberat, iar motivul va rămâne în istoric.`} closeLabel="Închide anularea" busy={cancelling}
+      footer={<><Button variant="outline" disabled={cancelling} onClick={() => setCancelRequest(null)}>Păstrează programarea</Button><Button variant="destructive" disabled={cancelling || (cancelRequest?.actor === 'agency' && cancelReason.trim().length < 3)} onClick={() => void confirmCancellation()}>{cancelling ? 'Se anulează…' : 'Confirmă anularea'}</Button></>}>
+      {cancelledViewing && <div className="space-y-1 break-words border-y py-3 text-sm"><p className="font-medium">{cancelledViewing.propertyTitle}</p><p>{formatDateRO(cancelledViewing.date)} · {cancelledViewing.startTime}–{cancelledViewing.endTime}</p>{canManage && <p>Client: {cancelledViewing.userName}</p>}</div>}
+      <div className="space-y-2"><Label htmlFor="viewing-cancel-reason">Motiv {cancelRequest?.actor === 'agency' ? '(obligatoriu, minimum 3 caractere)' : '(opțional)'}</Label><Textarea id="viewing-cancel-reason" disabled={cancelling} value={cancelReason} onChange={event => setCancelReason(event.target.value.slice(0, 500))} rows={3} /><p className="text-right text-xs text-muted-foreground">{cancelReason.length}/500</p></div>
+      {cancelRequest && actionErrors[cancelRequest.id] && <p role="alert" className="break-words text-sm text-destructive">{actionErrors[cancelRequest.id]}</p>}
+    </ViewingDialogContent>
+  </Dialog>
+  <Dialog open={Boolean(rescheduleRequest)} onOpenChange={open => { if (!open && !rescheduling) setRescheduleRequest(null) }}>
+    <ViewingDialogContent title="Schimbi programarea?" description="Programarea actuală va fi anulată. Alegi apoi o altă dată și trimiți o nouă solicitare pentru a o rezerva." closeLabel="Închide reprogramarea" busy={rescheduling}
+      footer={<><Button variant="outline" disabled={rescheduling} onClick={() => setRescheduleRequest(null)}>Păstrează programarea</Button><Button disabled={rescheduling} onClick={() => { if (rescheduleRequest) void reschedule(rescheduleRequest) }}>{rescheduling ? 'Se pregătește…' : 'Anulează și alege o altă dată'}</Button></>}>
+      {rescheduleRequest && <p className="break-words text-sm">{rescheduleRequest.propertyTitle} · {formatDateRO(rescheduleRequest.date)}, {rescheduleRequest.startTime}</p>}
+      {rescheduleRequest && actionErrors[rescheduleRequest.id] && <p role="alert" className="break-words text-sm text-destructive">{actionErrors[rescheduleRequest.id]}</p>}
+    </ViewingDialogContent>
+  </Dialog>
+  {feedbackVizionare && <VizionareFeedbackDialog key={feedbackVizionare.id} open onOpenChange={open => { if (!open) setFeedbackVizionare(null) }} vizionare={feedbackVizionare} onSaved={saveFeedback} />}
+  </PageShell>
 }

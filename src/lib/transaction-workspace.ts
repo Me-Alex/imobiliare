@@ -621,8 +621,8 @@ export function normalizeCrmStage(status: string): CrmStage {
   return CRM_STAGES.includes(status as CrmStage) ? status as CrmStage : 'NEW'
 }
 
-export async function fetchDealRooms(): Promise<DealRoom[]> {
-  const { data, error } = await supabase
+export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> {
+  const query = supabase
     .from('deal_rooms')
     .select(`
       id, property_id, primary_client_id, owner_id, agent_id, lead_id, title,
@@ -635,7 +635,8 @@ export async function fetchDealRooms(): Promise<DealRoom[]> {
       property_offers!property_offers_deal_id_fkey(id,user_id,parent_offer_id,created_by,offer_kind,offer_price,list_price,currency,status,notes,submitted_at,expires_at,created_at,updated_at)
     `)
     .order('updated_at', { ascending: false })
-
+  if (signal) query.abortSignal(signal)
+  const { data, error } = await query
   if (error) throw error
   return (data ?? []) as unknown as DealRoom[]
 }

@@ -125,9 +125,10 @@ function mapViewing(row: Record<string, unknown>): Vizionare {
         : undefined,
     cancellationReason: row.cancellation_reason ? String(row.cancellation_reason) : undefined,
     noShowMarkedAt: row.no_show_marked_at ? String(row.no_show_marked_at) : undefined,
-    noShowEligibleAt: new Date(
-      end.getTime() + Number(row.attendance_grace_minutes || 15) * 60_000,
-    ).toISOString(),
+    checkInOpensAt: row.start_at && row.end_at ? new Date(start.getTime() - 30 * 60_000).toISOString() : undefined,
+    noShowEligibleAt: row.end_at ? new Date(
+      end.getTime() + Number(row.attendance_grace_minutes ?? 15) * 60_000,
+    ).toISOString() : undefined,
     bookingTermsAcceptedAt: row.booking_terms_accepted_at
       ? String(row.booking_terms_accepted_at)
       : undefined,
@@ -207,8 +208,8 @@ const DOCUMENT_SELECT = `
   document_events(id, actor_id, event_type, metadata, created_at)
 `
 
-export async function listViewings(): Promise<Vizionare[]> {
-  const { data, error } = await supabase
+export async function listViewings(signal?: AbortSignal): Promise<Vizionare[]> {
+  const query = supabase
     .from('appointments')
     .select(`
       id, client_id, client_name, client_email, requested_at, notes, status,
@@ -219,7 +220,8 @@ export async function listViewings(): Promise<Vizionare[]> {
       properties(title, address, owner_id)
     `)
     .order('start_at', { ascending: false, nullsFirst: false })
-
+  if (signal) query.abortSignal(signal)
+  const { data, error } = await query
   if (error) throw new Error(error.message)
   return (data || []).map((row) => mapViewing(row as Record<string, unknown>))
 }
@@ -367,17 +369,23 @@ export async function saveViewingFeedback(
   id: string,
   input: { rating: number | null; feedback: string; wouldProceed: boolean; notes?: string },
 ): Promise<void> {
-  const { error } = await supabase
+  if (typeof input.wouldProceed !== 'boolean' || (input.rating !== null && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5))) {
+    throw new Error('Alege o decizie și o evaluare validă.')
+  }
+  const { data, error } = await supabase
     .from('appointments')
     .update({
       rating: input.rating,
       feedback: input.feedback.trim() || null,
       would_proceed: input.wouldProceed,
-      notes: input.notes?.trim() || null,
+      ...(input.notes !== undefined ? { notes: input.notes.trim() || null } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', id)
+    .select('id')
+    .maybeSingle()
   if (error) throw new Error(error.message)
+  if (!data) throw new Error('Decizia nu a fost salvată. Verifică dacă mai ai acces la această vizionare.')
 }
 
 export async function listViewingDocuments(appointmentId?: string): Promise<ViewingDocument[]> {

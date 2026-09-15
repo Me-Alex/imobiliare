@@ -15,7 +15,7 @@ import type { Vizionare } from '@/lib/types'
 import { formatDateRO } from '@/lib/utils'
 import { openDealRoomForViewing, openViewingDocuments } from '@/lib/document-navigation'
 import type { TransactionProcess } from '@/lib/transaction-process'
-import { getViewingGuidance, type ViewingPrimaryAction, type ViewingGuidance } from '@/lib/viewing-guidance'
+import { getViewingCheckInAvailability, getViewingGuidance, type ViewingPrimaryAction, type ViewingGuidance } from '@/lib/viewing-guidance'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,16 +27,20 @@ import {
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function subscribeToClock(callback: () => void) {
-  const timer = window.setInterval(callback, 30_000)
+  const timer = window.setInterval(callback, 1_000)
   return () => window.clearInterval(timer)
 }
 
 function getClockSnapshot() {
-  return Math.floor(Date.now() / 30_000)
+  return Math.floor(Date.now() / 1_000)
 }
 
 function getServerClockSnapshot() {
   return 0
+}
+
+function subscribeWithoutClock() {
+  return () => {}
 }
 
 // ─── Vizionare Card ─────────────────────────────────────────────────────────
@@ -54,6 +58,8 @@ export function VizionareCard({
   onCancelByAgent,
   canManage,
   currentUserId,
+  busy = false,
+  transactionUnavailable = false,
 }: {
   vizionare: Vizionare
   transaction?: { id: string; process: TransactionProcess }
@@ -67,18 +73,27 @@ export function VizionareCard({
   onCancelByAgent: (id: string) => void
   canManage: boolean
   currentUserId: string
+  busy?: boolean
+  transactionUnavailable?: boolean
 }) {
   const { navigateTo } = useAppStore()
   const isActive = ['pending', 'confirmed', 'checked_in'].includes(vizionare.status)
   const isCompleted = vizionare.status === 'completed'
-  const hasFeedback = typeof vizionare.rating === 'number' && vizionare.rating > 0
+  const hasRating = typeof vizionare.rating === 'number' && Number.isFinite(vizionare.rating) && vizionare.rating >= 1 && vizionare.rating <= 5
+  const hasFeedback = hasRating || Boolean(vizionare.feedback?.trim())
   const canClientManage = !canManage && vizionare.clientId === currentUserId
+  const canClientCancel = canClientManage && ['pending', 'confirmed'].includes(vizionare.status)
   const audience = canManage ? 'staff' : canClientManage ? 'client' : 'observer'
-  const guidance: ViewingGuidance = isCompleted && transaction
+  const guidance: ViewingGuidance = isCompleted && transactionUnavailable
+    ? { title: 'Verifică dosarul înainte de a continua', description: 'Informațiile tranzacției nu sunt disponibile momentan. Poți consulta documentele acestei vizite.', action: 'documents', actionLabel: 'Deschide dosarul vizitei', tone: 'warning' }
+    : isCompleted && transaction
     ? { title: transaction.process.title, description: transaction.process.description, action: 'deal_room', actionLabel: transaction.process.phase === 'closed' ? 'Consultă tranzacția' : 'Continuă în tranzacție', tone: 'neutral' }
     : getViewingGuidance(vizionare, audience)
-  const clockSnapshot = useSyncExternalStore(subscribeToClock, getClockSnapshot, getServerClockSnapshot)
-  const currentTime = clockSnapshot * 30_000
+  const needsClock = canManage && ['pending', 'confirmed'].includes(vizionare.status)
+  const clockSnapshot = useSyncExternalStore(needsClock ? subscribeToClock : subscribeWithoutClock, needsClock ? getClockSnapshot : getServerClockSnapshot, getServerClockSnapshot)
+  const currentTime = clockSnapshot * 1_000
+  const checkIn = getViewingCheckInAvailability(vizionare, currentTime)
+  const checkInBlocked = guidance.action === 'check_in' && !checkIn.available
   const noShowEligible = Boolean(
     vizionare.noShowEligibleAt && currentTime >= new Date(vizionare.noShowEligibleAt).getTime(),
   )
@@ -92,12 +107,13 @@ export function VizionareCard({
   }
 
   const handlePrimaryAction = (action: ViewingPrimaryAction) => {
+    if (busy) return
     switch (action) {
       case 'confirm':
         onConfirm(vizionare.id)
         break
       case 'check_in':
-        onCheckIn(vizionare.id)
+        if (getViewingCheckInAvailability(vizionare, Date.now()).available) onCheckIn(vizionare.id)
         break
       case 'complete':
         onComplete(vizionare.id)
@@ -146,8 +162,9 @@ export function VizionareCard({
           <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3 min-w-0">
               <div className="min-w-0">
-                <h2 className="font-semibold text-base leading-snug">{vizionare.propertyTitle}</h2>
-                <p className="text-xs text-muted-foreground">{vizionare.staffName}</p>
+                <h2 className="break-words font-semibold text-base leading-snug">{vizionare.propertyTitle}</h2>
+                <p className="break-words text-sm text-muted-foreground">Agent: {vizionare.staffName}</p>
+                {canManage && <p className="break-words text-sm text-muted-foreground">Client: {vizionare.userName}</p>}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -167,7 +184,7 @@ export function VizionareCard({
             </div>
           </div>
 
-          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="cursor-pointer py-2 text-muted-foreground">Feedbackul vizitei · {vizionare.rating}/5</summary><p className="py-2">{vizionare.feedback || 'Fără comentarii.'}</p></details>}
+          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">Feedbackul vizitei{hasRating ? ` · ${vizionare.rating}/5` : ''}</summary><p className="whitespace-pre-wrap break-words py-2">{vizionare.feedback || 'Fără comentarii.'}</p></details>}
 
           {/* Notes */}
           {vizionare.notes && !isCompleted && (
@@ -187,6 +204,7 @@ export function VizionareCard({
           {/* One clear next step, followed by optional secondary actions. */}
           <div className="mt-3">
             <p className="text-sm font-semibold text-foreground">{guidance.title}</p>
+            <p id={`viewing-guidance-${vizionare.id}`} className="mt-1 text-sm leading-relaxed text-muted-foreground">{checkInBlocked ? checkIn.description : guidance.description}</p>
 
           </div>
 
@@ -196,19 +214,23 @@ export function VizionareCard({
                 size="sm"
                 className="min-h-11 h-auto flex-1 gap-2 whitespace-normal text-sm sm:flex-none"
                 onClick={() => handlePrimaryAction(guidance.action)}
+                disabled={busy || checkInBlocked}
+                aria-describedby={`viewing-guidance-${vizionare.id}`}
+                aria-busy={busy}
               >
                 <GuidanceIcon className="h-3.5 w-3.5" />
-                {guidance.actionLabel}
+                {busy ? 'Se actualizează…' : guidance.actionLabel}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             )}
 
-            {canClientManage && ['pending', 'confirmed'].includes(vizionare.status) && (
+            {canClientCancel && (
               <Button
                 variant="outline"
                 size="sm"
                 className="min-h-11 gap-2 text-sm"
                 onClick={() => onReschedule(vizionare)}
+                disabled={busy}
               >
                 <CalendarClock className="h-3.5 w-3.5" />
                 Reprogramează
@@ -219,22 +241,24 @@ export function VizionareCard({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-9 gap-1.5 text-xs text-muted-foreground"
+                className="min-h-11 h-auto gap-1.5 whitespace-normal text-sm text-muted-foreground"
                 onClick={() => onAddFeedback(vizionare)}
+                disabled={busy}
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" />
                 Editează feedbackul
               </Button>
             )}
 
-            {((canClientManage && isActive) || (canManage && isActive)) && (
+            {(canClientCancel || (canManage && isActive)) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon"
                     className="ml-auto h-11 w-11"
-                    aria-label="Mai multe acțiuni"
+                    aria-label={`Mai multe acțiuni pentru ${vizionare.propertyTitle}`}
+                    disabled={busy}
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
@@ -246,7 +270,7 @@ export function VizionareCard({
                       onSelect={() => onNoShow(vizionare.id)}
                     >
                       <UserX />
-                      {noShowEligible ? 'Consemnează neprezentarea' : 'Neprezentare — după grație'}
+                      {!vizionare.noShowEligibleAt ? 'Neprezentare — interval indisponibil' : noShowEligible ? 'Consemnează neprezentarea' : 'Neprezentare — după grație'}
                     </DropdownMenuItem>
                   )}
                   {canManage && (vizionare.status === 'pending' || vizionare.status === 'confirmed') && (

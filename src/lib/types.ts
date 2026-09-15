@@ -58,6 +58,7 @@ export interface Vizionare {
   checkedInAt?: string
   cancellationReason?: string
   noShowMarkedAt?: string
+  checkInOpensAt?: string
   noShowEligibleAt?: string
   bookingTermsAcceptedAt?: string
 }
