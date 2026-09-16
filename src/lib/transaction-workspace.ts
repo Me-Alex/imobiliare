@@ -444,7 +444,7 @@ export function getDealRoomActionSummary(input: {
   const offers = input.room.property_offers || []
   const activeOffer = getActiveDealOffer(offers)
   const allowedOfferActions = getAllowedDealOfferActions(activeOffer, input.role, input.userId, input.room)
-  const canSendOffer = canSubmitDealOffer(input.role, activeOffer)
+  const canSendOffer = canSubmitDealOffer(getDealActor(input.room, input.role, input.userId, activeOffer?.user_id), activeOffer)
   const documentSummary = summarizeDealRequirements(requirements)
   const stageGate = getDealStageGate(input.room.stage, offers, requirements)
 
@@ -577,27 +577,37 @@ export function getActiveDealOffer(offers: readonly DealOffer[]): DealOffer | nu
     .find((offer) => !isTerminalDealOffer(offer)) || null
 }
 
+/** Match transition_deal_offer's actor precedence within this specific room. */
+export function getDealActor(room: DealRoom, accountRole: string, userId: string, offerClientId?: string | null): string {
+  if (accountRole.toUpperCase() === 'ADMIN') return 'ADMIN'
+  if (room.agent_id === userId) return 'AGENT'
+  if (room.owner_id === userId) return 'OWNER'
+  if (room.primary_client_id === userId || offerClientId === userId) return 'CLIENT'
+  return room.deal_participants?.find(participant => participant.profile_id === userId)?.participant_role?.toUpperCase() || 'PARTICIPANT'
+}
+
 export function getAllowedDealOfferActions(
   offer: DealOffer | null,
   role?: string | null,
   userId?: string | null,
   room?: DealRoom | null,
 ): DealOfferAction[] {
-  if (!offer || !role || !userId || isTerminalDealOffer(offer) || offer.status !== 'SUBMITTED') return []
-  const normalizedRole = role.toUpperCase()
-  const isClient = normalizedRole === 'CLIENT' || room?.primary_client_id === userId || offer.user_id === userId
+  if (!offer || !role || !userId || isTerminalDealOffer(offer)) return []
+  const normalizedRole = room ? getDealActor(room, role, userId, offer.user_id) : role.toUpperCase()
+  const isClient = normalizedRole === 'CLIENT'
   const isStaffSide = ['OWNER', 'AGENT', 'ADMIN'].includes(normalizedRole)
+
+  if (offer.offer_kind === 'OFFER' && ['SUBMITTED', 'COUNTERED'].includes(offer.status) && isClient
+    && (offer.created_by === userId || offer.user_id === userId || room?.primary_client_id === userId)) return ['WITHDRAWN']
+  if (offer.status !== 'SUBMITTED') return []
 
   if (offer.offer_kind === 'OFFER') {
     if (isStaffSide) return ['ACCEPTED', 'REJECTED', 'COUNTERED']
-    if (isClient && (offer.created_by === userId || offer.user_id === userId || room?.primary_client_id === userId)) {
-      return ['WITHDRAWN']
-    }
   }
 
   if (offer.offer_kind === 'COUNTER_OFFER') {
     if (isClient) return ['ACCEPTED', 'REJECTED', 'COUNTERED']
-    if (normalizedRole === 'AGENT' || normalizedRole === 'ADMIN') return ['ACCEPTED', 'REJECTED']
+    if (normalizedRole === 'AGENT' || normalizedRole === 'ADMIN') return ['ACCEPTED', 'REJECTED', 'COUNTERED']
   }
 
   return []
@@ -683,19 +693,28 @@ export async function submitDealOffer(input: {
   parentOfferId?: string | null
   actor?: string | null
   notes?: string
-}) {
+}): Promise<{ parentTransitionPending: boolean }> {
   const property = relationOne(input.room.properties)
+  const parent = input.parentOfferId ? input.room.property_offers?.find(offer => offer.id === input.parentOfferId) : null
+  if (input.parentOfferId && !parent) throw new Error('Oferta anterioară nu mai este disponibilă. Reîncarcă tranzacția.')
+  const clientId = input.room.primary_client_id || parent?.user_id || (input.actor === 'CLIENT' ? input.userId : null)
+  if (!clientId) throw new Error('Alege clientul tranzacției înainte de a trimite oferta.')
+  const client = relationOne(input.room.deal_participants?.find(participant => participant.profile_id === clientId)?.profiles)
+  const isClient = clientId === input.userId
+  const currency = parent?.currency || property?.currency || 'EUR'
+  const listPrice = Number(parent?.list_price ?? (parent?.currency && parent.currency !== property?.currency ? NaN : property?.price ?? input.amount))
+  if (!Number.isFinite(listPrice) || listPrice <= 0) throw new Error('Prețul de referință în moneda ofertei nu este disponibil. Actualizează dosarul înainte de a continua.')
   const { error } = await supabase.from('property_offers').insert({
     deal_id: input.room.id,
     property_id: input.room.property_id,
     property_title: property?.title || input.room.title,
-    user_id: input.room.primary_client_id || input.userId,
+    user_id: clientId,
     created_by: input.userId,
-    client_name: input.userName,
-    client_email: input.userEmail || null,
-    list_price: Number(property?.price || input.amount),
+    client_name: client?.full_name || client?.name || (isClient ? input.userName : 'Clientul tranzacției'),
+    client_email: client?.email || (isClient ? input.userEmail : null) || null,
+    list_price: listPrice,
     offer_price: input.amount,
-    currency: property?.currency || 'EUR',
+    currency,
     offer_kind: input.kind,
     parent_offer_id: input.parentOfferId || null,
     status: 'SUBMITTED',
@@ -704,16 +723,23 @@ export async function submitDealOffer(input: {
   })
   if (error) throw error
 
-  if (input.parentOfferId) {
-    await transitionDealOffer({
-      offerId: input.parentOfferId,
-      nextStatus: 'COUNTERED',
-      actor: input.actor,
-      note: input.kind === 'COUNTER_OFFER'
-        ? 'Contraoferta trimisa in Deal Room.'
-        : 'Oferta revizuita trimisa in Deal Room.',
-    })
+  if (input.parentOfferId && parent?.status !== 'COUNTERED') {
+    try {
+      await transitionDealOffer({
+        offerId: input.parentOfferId,
+        nextStatus: 'COUNTERED',
+        actor: input.actor,
+        note: input.kind === 'COUNTER_OFFER'
+          ? 'Contraoferta trimisa in Deal Room.'
+          : 'Oferta revizuita trimisa in Deal Room.',
+      })
+    } catch {
+      // The new offer already exists. The caller must reconcile the room before
+      // another submission, rather than treating this as an unsaved offer.
+      return { parentTransitionPending: true }
+    }
   }
+  return { parentTransitionPending: false }
 }
 
 export async function fetchCrmSnapshot() {

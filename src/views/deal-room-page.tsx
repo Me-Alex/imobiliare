@@ -1,358 +1,224 @@
 'use client'
 
-import { getTransactionProcess } from '@/lib/transaction-process'
-
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Loader2, ShieldCheck, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { useAuth } from '@/contexts/auth-context'
+import { PageState } from '@/components/ui/page-state'
+import { useAuth, type AccountProfile } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
-import { getRoleLabel, getStatusLabel, getStatusTone } from '@/lib/presentation'
-import {
-  DEAL_STAGES,
-  canSubmitDealOffer,
-  type DealRoom,
-  type DealOfferAction,
-  type DealStage,
-  fetchDealRooms,
-  getActiveDealOffer,
-  getAllowedDealOfferActions,
-  getDealRequirementState,
-  getDealStageGate,
-  relationOne,
-  submitDealOffer,
-  transitionDealOffer,
-  updateDealNextStep,
-} from '@/lib/transaction-workspace'
-import {
-  openViewingDocuments,
-  readAppointmentContext,
-  readDealContext,
-  selectDealRoom,
-  type DocumentFocusTarget,
-} from '@/lib/document-navigation'
+import { openViewingDocuments, readAppointmentContext, readDealContext } from '@/lib/document-navigation'
+import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
+import { DEFAULT_TRANSACTION_FILTERS, TransactionList, type TransactionFilters } from '@/components/features/transactions/transaction-list'
+import { TransactionDetail, type TransactionActionError, type TransactionDraft, type TransactionMutationKind, type TransactionMutationResult } from '@/components/features/transactions/transaction-detail'
 
-const STAGE_LABELS: Record<DealStage, string> = {
-  NEW: 'Nou',
-  QUALIFIED: 'Calificat',
-  VIEWING: 'Vizionare',
-  OFFER: 'Ofertă',
-  CONTRACT: 'Contract',
-  CLOSED_WON: 'Finalizat',
-  CLOSED_LOST: 'Închis',
+interface TransactionContext { dealId: string | null; appointmentId: string | null }
+
+function readContext(): TransactionContext {
+  return { dealId: readDealContext(), appointmentId: readAppointmentContext() }
 }
 
-function formatDate(value?: string | null, includeTime = true) {
-  if (!value) return 'Fără termen'
-  return new Intl.DateTimeFormat('ro-RO', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(new Date(value))
+export function DealRoomPage({ active = true, profileSnapshot }: { active?: boolean; profileSnapshot?: AccountProfile } = {}) {
+  const { user, profile, loading } = useAuth()
+  const navigateTo = useAppStore(state => state.navigateTo)
+  const currentProfile = profileSnapshot || profile
+  if (loading && !profileSnapshot) return <PageState tone="loading" title="Verificăm contul" description="Încărcăm tranzacțiile disponibile pentru tine." />
+  if (!user || !currentProfile || currentProfile.id !== user.id) return <div className="mx-auto max-w-xl px-4 py-8"><PageState title="Intră în cont" description="Autentifică-te pentru a consulta tranzacțiile tale." action={<Button className="min-h-11" onClick={() => navigateTo('login')}>Autentificare</Button>} /></div>
+  return <TransactionWorkspace key={`${user.id}:${currentProfile.role}`} active={active} userId={user.id} userEmail={user.email || ''} profile={currentProfile} />
 }
 
-function formatMoney(value: number | string, currency = 'EUR') {
-  return new Intl.NumberFormat('ro-RO', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value))
-}
-
-export function DealRoomPage() {
-  const { user, profile, loading: authLoading } = useAuth()
-  const navigateTo = useAppStore((state) => state.navigateTo)
-  const [unresolvedContext, setUnresolvedContext] = useState(false)
+function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: string; userEmail: string; profile: AccountProfile; active: boolean }) {
+  const navigateTo = useAppStore(state => state.navigateTo)
+  const [context, setContext] = useState<TransactionContext>(readContext)
   const [rooms, setRooms] = useState<DealRoom[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [offerAmount, setOfferAmount] = useState('')
-  const [offerNotes, setOfferNotes] = useState('')
-  const [decisionNote, setDecisionNote] = useState('')
-  const [stage, setStage] = useState<DealStage>('VIEWING')
-  const [nextStep, setNextStep] = useState('')
-  const [nextStepOwner, setNextStepOwner] = useState('')
-  const [nextStepDue, setNextStepDue] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [refreshing, setRefreshing] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [filters, setFilters] = useState<TransactionFilters>(DEFAULT_TRANSACTION_FILTERS)
+  const [drafts, setDrafts] = useState<Record<string, TransactionDraft>>({})
+  const [mutations, setMutations] = useState<Record<string, TransactionMutationKind>>({})
+  const [actionErrors, setActionErrors] = useState<Record<string, TransactionActionError | undefined>>({})
+  const [warnings, setWarnings] = useState<Record<string, TransactionMutationResult>>({})
+  const alive = useRef(true)
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const requestVersion = useRef(0)
+  const readAbort = useRef<AbortController | null>(null)
+  const locks = useRef(new Set<string>())
+  const readUsable = useRef(false)
+  const contextRef = useRef(context)
+  contextRef.current = context
+  const workspaceRef = useRef<HTMLDivElement>(null)
+  const lastOpenedRoom = useRef<string | null>(null)
+  const focusedView = useRef<{ active: boolean; roomId: string | null; initialized: boolean }>({ active: false, roomId: null, initialized: false })
+
+  const changeContext = useCallback((next: TransactionContext, replace = false) => {
+    const url = new URL(window.location.href)
+    url.searchParams.set('page', 'deal-room')
+    if (next.dealId) url.searchParams.set('deal', next.dealId)
+    else url.searchParams.delete('deal')
+    if (next.appointmentId) url.searchParams.set('appointment', next.appointmentId)
+    else url.searchParams.delete('appointment')
+    url.searchParams.delete('focus')
+    const target = `${url.pathname}${url.search}`
+    if (target !== `${window.location.pathname}${window.location.search}`) {
+      window.history[replace ? 'replaceState' : 'pushState']({ hqsPage: 'deal-room' }, '', target)
+    }
+    contextRef.current = next
+    setContext(next)
+    if (!replace) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
 
   const loadRooms = useCallback(async () => {
-    if (!user) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    setError('')
+    if (!alive.current || !activeRef.current) return
+    const version = ++requestVersion.current
+    readAbort.current?.abort()
+    const controller = new AbortController()
+    readAbort.current = controller
+    const timeout = window.setTimeout(() => controller.abort(), 12_000)
+    const current = () => alive.current && activeRef.current && version === requestVersion.current
+    readUsable.current = false
+    setRefreshing(true)
+    setLoadError('')
     try {
-      const nextRooms = await fetchDealRooms()
+      const nextRooms = await fetchDealRooms(controller.signal)
+      if (!current()) return
       setRooms(nextRooms)
-      const requestedAppointment = readAppointmentContext()
-      const requestedDeal = readDealContext()
-      const requestedRoom = requestedDeal
-        ? nextRooms.find(room => room.id === requestedDeal && (!requestedAppointment || room.deal_appointments?.some(link => link.appointment_id === requestedAppointment)))
-        : requestedAppointment ? nextRooms.find(room => room.deal_appointments?.some(link => link.appointment_id === requestedAppointment)) : null
-      setUnresolvedContext(Boolean((requestedAppointment || requestedDeal) && !requestedRoom))
-      setSelectedId(current => requestedRoom?.id || (!requestedAppointment && !requestedDeal && current && nextRooms.some(room => room.id === current) ? current : null))
-
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Deal Room nu a putut fi încărcat.')
+      setLoaded(true)
+      readUsable.current = true
+      setDrafts(previous => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id,
+        draft.next?.committed && nextRooms.some(item => item.id === id) ? { ...draft, next: undefined } : draft,
+      ])))
+      setWarnings(previous => Object.fromEntries(Object.entries(previous).filter(([id, warning]) => {
+        if (!warning.pendingParentOfferId) return true
+        const parent = nextRooms.find(room => room.id === id)?.property_offers?.find(offer => offer.id === warning.pendingParentOfferId)
+        return !parent || !['COUNTERED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'].includes(parent.status)
+      })))
+    } catch {
+      if (current()) setLoadError(controller.signal.aborted
+        ? 'Tranzacțiile nu au răspuns la timp. Reîncearcă; datele și modificările tale rămân aici.'
+        : 'Nu am putut actualiza tranzacțiile. Reîncearcă; datele și modificările tale rămân aici.')
     } finally {
-      setLoading(false)
+      window.clearTimeout(timeout)
+      if (current()) setRefreshing(false)
     }
-  }, [user])
-
-  useEffect(() => { void loadRooms() }, [loadRooms])
+  }, [])
 
   useEffect(() => {
-    setOfferAmount('')
-    setOfferNotes('')
-    setDecisionNote('')
-  }, [selectedId])
-
-  const room = useMemo(() => rooms.find((item) => item.id === selectedId) || null, [rooms, selectedId])
-  const property = relationOne(room?.properties)
-  const canManage = profile?.role === 'AGENT' || profile?.role === 'ADMIN'
+    alive.current = true
+    const syncContext = () => {
+      if (!activeRef.current || new URL(window.location.href).searchParams.get('page') !== 'deal-room') return
+      const next = readContext()
+      contextRef.current = next
+      setContext(next)
+    }
+    window.addEventListener('popstate', syncContext)
+    return () => {
+      alive.current = false
+      requestVersion.current += 1
+      readAbort.current?.abort()
+      window.removeEventListener('popstate', syncContext)
+    }
+  }, [])
 
   useEffect(() => {
-    if (!room) return
-    setStage(room.stage)
-    setNextStep(room.next_step || '')
-    setNextStepOwner(room.next_step_owner_id || '')
-    setNextStepDue(room.next_step_due_at ? room.next_step_due_at.slice(0, 16) : '')
-  }, [room])
+    if (active) queueMicrotask(() => {
+      if (!alive.current || !activeRef.current) return
+      const next = readContext()
+      contextRef.current = next
+      setContext(next)
+      void loadRooms()
+    })
+    else {
+      readUsable.current = false
+      requestVersion.current += 1
+      readAbort.current?.abort()
+    }
+  }, [active, loadRooms])
 
-  if (authLoading || loading) {
-    return <div className="flex min-h-[65vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+  const matches = context.dealId ? rooms.filter(room => room.id === context.dealId
+    && (!context.appointmentId || room.deal_appointments?.some(link => link.appointment_id === context.appointmentId)))
+    : context.appointmentId ? rooms.filter(room => room.deal_appointments?.some(link => link.appointment_id === context.appointmentId)) : []
+  const room = matches.length === 1 ? matches[0] : null
+  const hasContext = Boolean(context.dealId || context.appointmentId)
+  const unresolvedContext = loaded && hasContext && !room
+  const appointmentId = room ? context.appointmentId || (room.deal_appointments?.length === 1 ? room.deal_appointments[0].appointment_id : null) : null
+  const roomId = room?.id || null
+
+  useEffect(() => {
+    if (!active) { focusedView.current.active = false; return }
+    if (!loaded) return
+    const urlContext = readContext()
+    if (urlContext.dealId !== context.dealId || urlContext.appointmentId !== context.appointmentId) return
+    const previous = focusedView.current
+    const changed = !previous.initialized || !previous.active || previous.roomId !== roomId
+    focusedView.current = { active: true, roomId, initialized: true }
+    if (!changed) return
+    const previousRoomId = previous.roomId || lastOpenedRoom.current
+    if (roomId) lastOpenedRoom.current = roomId
+    const originalRow = previousRoomId ? Array.from(workspaceRef.current?.querySelectorAll<HTMLButtonElement>('[data-transaction-id]') || [])
+      .find(row => row.dataset.transactionId === previousRoomId) : null
+    const target = roomId ? workspaceRef.current?.querySelector<HTMLElement>('#transaction-detail-title')
+      : originalRow || workspaceRef.current?.querySelector<HTMLElement>('#transaction-list-title')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }, [active, loaded, roomId, context.dealId, context.appointmentId])
+
+  const runMutation = async (roomId: string, kind: TransactionMutationKind, operation: () => Promise<void | TransactionMutationResult>, success: string, onCommitted: () => void) => {
+    if (!alive.current || !activeRef.current || !readUsable.current || locks.current.has(roomId)) return
+    locks.current.add(roomId)
+    setMutations(previous => ({ ...previous, [roomId]: kind }))
+    setActionErrors(previous => ({ ...previous, [roomId]: undefined }))
+    try {
+      const result = await operation()
+      if (!alive.current) return
+      onCommitted()
+      if (result?.warning) setWarnings(previous => ({ ...previous, [roomId]: result }))
+      else if (activeRef.current && (contextRef.current.dealId === roomId || (!contextRef.current.dealId && contextRef.current.appointmentId && room?.id === roomId
+        && room.deal_appointments?.some(link => link.appointment_id === contextRef.current.appointmentId)))) toast.success(success)
+      if (activeRef.current) await loadRooms()
+      else readUsable.current = false
+    } catch (cause) {
+      if (!alive.current) return
+      setActionErrors(previous => ({ ...previous, [roomId]: { kind, message: cause instanceof Error ? cause.message : 'Modificarea nu a putut fi salvată. Datele completate sunt păstrate; încearcă din nou.' } }))
+    } finally {
+      locks.current.delete(roomId)
+      if (alive.current) setMutations(previous => {
+        const next = { ...previous }
+        delete next[roomId]
+        return next
+      })
+    }
   }
 
-  if (!user || !profile) {
-    return <div className="mx-auto max-w-xl p-8"><h1 className="text-2xl font-semibold">Intră în cont</h1><Button className="mt-4" onClick={() => navigateTo('login')}>Autentificare</Button></div>
+  const openViewing = (id: string) => {
+    navigateTo('vizionarile-mele', { appointmentId: id })
   }
 
-  if (error) {
-    return (
-      <div className="mx-auto flex min-h-[65vh] max-w-xl flex-col items-center justify-center px-4 text-center">
-        <ShieldCheck className="h-10 w-10 text-destructive" />
-        <h1 className="mt-4 text-2xl font-bold">Deal Room indisponibil</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{error}</p>
-        <Button className="mt-5 gap-2" onClick={() => void loadRooms()}><RefreshCw className="h-4 w-4" /> Reîncearcă</Button>
-      </div>
-    )
-  }
+  const refreshButton = <Button variant="outline" className="min-h-11 shrink-0" disabled={refreshing || Object.keys(mutations).length > 0} aria-busy={refreshing} onClick={() => void loadRooms()}><RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />{refreshing ? 'Se actualizează…' : 'Actualizează'}</Button>
 
-  if (!room) return <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-    <h1 className="text-3xl font-semibold">Tranzacții</h1>
-    <p className="mt-2 text-muted-foreground">Alege proprietatea și clientul. Fiecare dosar păstrează vizionarea, decizia, oferta și contractul împreună.</p>
-    {unresolvedContext && <div role="alert" className="mt-6 rounded-xl border border-amber-300 p-4"><p className="font-medium">Dosarul cerut nu este disponibil pentru acest cont.</p><p className="mt-1 text-sm">Revino la vizionare sau alege explicit un dosar din lista de mai jos.</p><Button variant="outline" className="mt-3" onClick={() => navigateTo('vizionarile-mele')}>Înapoi la vizionări</Button></div>}
-    <div className="mt-7 divide-y rounded-xl border bg-card px-4">
-      {rooms.map(item => {
-        const process = getTransactionProcess(item, profile.role, user.id)
-        const client = item.deal_appointments?.map(link => relationOne(link.appointments)?.client_name).find(Boolean)
-        return <button key={item.id} type="button" className="flex w-full flex-col gap-3 py-5 text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between" onClick={() => { setSelectedId(item.id); setUnresolvedContext(false); selectDealRoom(item.id, item.deal_appointments?.[0]?.appointment_id) }}>
-          <span className="min-w-0"><span className="block text-lg font-semibold">{relationOne(item.properties)?.title || item.title}</span><span className="mt-1 block text-sm text-muted-foreground">{client ? `Client: ${client} · ` : ''}{process.title}</span><span className="mt-1 block text-xs text-muted-foreground">{process.actionable ? 'De făcut de tine' : `În așteptare: ${process.actor}`}</span></span><span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium">Deschide dosarul <ArrowRight className="h-4 w-4" /></span>
-        </button>
-      })}
-      {!rooms.length && <div className="py-8"><h2 className="font-semibold">Nu ai încă un dosar de tranzacție</h2><p className="mt-2 text-sm text-muted-foreground">Începe cu o vizionare. Vei regăsi aici dosarul asociat proprietății.</p><Button className="mt-4" onClick={() => navigateTo('vizionarile-mele')}>Vezi vizionările</Button></div>}
+  return <div ref={workspaceRef} data-transaction-workspace className={`mx-auto min-w-0 space-y-6 px-4 py-6 sm:px-6 ${room ? 'max-w-3xl' : 'max-w-5xl'}`}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      {room ? <Button variant="link" className="min-h-11 whitespace-normal px-0" onClick={() => changeContext({ dealId: null, appointmentId: null })}>Toate tranzacțiile</Button> : <div className="min-w-0"><h1 id="transaction-list-title" tabIndex={-1} className="scroll-mt-36 text-2xl font-semibold">Tranzacții</h1><p className="mt-2 max-w-prose text-sm text-muted-foreground">Alege dosarul pentru a vedea ce urmează, oferta și documentele.</p></div>}
+      {refreshButton}
     </div>
+    {!loaded ? <PageState tone={loadError ? 'error' : 'loading'} title={loadError ? 'Tranzacțiile nu sunt disponibile' : 'Încărcăm tranzacțiile'} description={loadError || 'Pregătim dosarele la care ai acces.'} /> : <>
+      {loadError && <div role="alert" className="space-y-2 rounded-lg border border-destructive/40 p-3 text-sm"><p>{loadError}</p><p className="text-muted-foreground">Poți consulta dosarele și continua completarea. Salvarea revine după actualizarea datelor.</p><Button variant="outline" className="min-h-11" onClick={() => void loadRooms()}>Reîncearcă actualizarea</Button></div>}
+      {room ? <>
+        {warnings[room.id]?.warning && <div role="alert" className="rounded-lg border border-amber-300 p-3 text-sm"><p>{warnings[room.id].warning}</p><Button variant="outline" className="mt-3 min-h-11" disabled={refreshing || Boolean(mutations[room.id])} onClick={() => void loadRooms()}>Verifică starea ofertelor</Button></div>}
+        <TransactionDetail key={room.id} room={room} profile={profile} userId={userId} userEmail={userEmail} appointmentId={appointmentId}
+          draft={drafts[room.id] || {}} busy={mutations[room.id] || null} readUnavailable={!active || refreshing || Boolean(loadError) || !readUsable.current} actionError={actionErrors[room.id]}
+          onDraftChange={changes => setDrafts(previous => ({ ...previous, [room.id]: { ...previous[room.id], ...changes } }))}
+          onMutation={(kind, operation, success, onCommitted) => runMutation(room.id, kind, operation, success, onCommitted)}
+          onChooseAppointment={id => changeContext({ dealId: room.id, appointmentId: id || null }, true)}
+          onOpenDocuments={() => { if (appointmentId) openViewingDocuments(navigateTo, appointmentId, room.id, { focus: 'primary' }) }}
+          onOpenViewing={() => { if (appointmentId) openViewing(appointmentId) }} />
+      </> : <>
+        {unresolvedContext && <div role="alert" className="rounded-lg border border-amber-300 p-4 text-sm"><p className="font-medium">{matches.length > 1 ? 'Această vizionare apare în mai multe dosare. Alege tranzacția.' : 'Dosarul cerut nu este disponibil pentru acest cont.'}</p><p className="mt-2">Alege explicit un dosar din listă sau revino la vizionări.</p><Button variant="outline" className="mt-3 min-h-11" onClick={() => { if (context.appointmentId) openViewing(context.appointmentId); else navigateTo('vizionarile-mele') }}>Înapoi la vizionări</Button></div>}
+        <TransactionList rooms={rooms} role={profile.role} userId={userId} filters={filters} onFiltersChange={setFilters}
+          onOpen={item => changeContext({ dealId: item.id, appointmentId: item.deal_appointments?.length === 1 ? item.deal_appointments[0].appointment_id : null })}
+          onViewings={() => navigateTo('vizionarile-mele')} />
+      </>}
+    </>}
   </div>
-
-  const process = getTransactionProcess(room, profile.role, user.id)
-  const participants = room.deal_participants || []
-  const appointments = room.deal_appointments || []
-  const requirements = room.deal_document_requirements || []
-  const offers = [...(room.property_offers || [])].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))
-  const events = [...(room.deal_events || [])].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))
-  const hasAcceptedOffer = offers.some(offer => offer.status === 'ACCEPTED')
-  const activeOffer = getActiveDealOffer(offers)
-  const allowedOfferActions = process.phase === 'negotiation' ? getAllowedDealOfferActions(activeOffer, profile.role, user.id, room) : []
-  const decisionActions = allowedOfferActions.filter((action) => action !== 'COUNTERED')
-  const canSendOffer = process.phase === 'negotiation' && canSubmitDealOffer(profile.role, activeOffer)
-  const offerKind = profile.role === 'CLIENT' ? 'OFFER' : 'COUNTER_OFFER'
-  const offerButtonLabel = activeOffer
-    ? offerKind === 'COUNTER_OFFER' ? 'Trimite contraoferta' : 'Trimite oferta revizuita'
-    : 'Trimite oferta'
-  const selectedStageGate = getDealStageGate(stage, offers, requirements)
-  const requestedAppointmentId = readAppointmentContext()
-  const appointmentId = requestedAppointmentId && appointments.some((item) => item.appointment_id === requestedAppointmentId)
-    ? requestedAppointmentId
-    : appointments[0]?.appointment_id || null
-  const handleOpenDocuments = (focus: DocumentFocusTarget = 'primary') => {
-    if (appointmentId) openViewingDocuments(navigateTo, appointmentId, room.id, { focus })
-    else navigateTo('documente')
-  }
-
-  const handleOpenViewing = () => {
-    navigateTo('vizionarile-mele')
-    if (appointmentId) {
-      const url = new URL(window.location.href)
-      url.searchParams.set('appointment', appointmentId)
-      window.history.replaceState(window.history.state, '', url)
-    }
-  }
-
-  const handleOffer = async () => {
-    if (!canSendOffer) {
-      toast.error('Nu exista o actiune de oferta disponibila pentru rolul tau acum.')
-      return
-    }
-    const amount = Number(offerAmount)
-    if (!Number.isFinite(amount) || amount <= 0) {
-      toast.error('Introdu o valoare validă pentru ofertă.')
-      return
-    }
-    setSaving(true)
-    try {
-      await submitDealOffer({
-        room,
-        userId: user.id,
-        userName: profile.fullName,
-        userEmail: user.email || '',
-        amount,
-        kind: offerKind,
-        parentOfferId: activeOffer?.id,
-        actor: profile.role,
-        notes: offerNotes,
-      })
-      setOfferAmount('')
-      setOfferNotes('')
-      toast.success(offerKind === 'COUNTER_OFFER' ? 'Contraoferta a fost înregistrată.' : 'Oferta a fost înregistrată.')
-      await loadRooms()
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'Oferta nu a putut fi salvată.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleOfferDecision = async (nextStatus: DealOfferAction) => {
-    if (!activeOffer) return
-    setSaving(true)
-    try {
-      await transitionDealOffer({
-        offerId: activeOffer.id,
-        nextStatus,
-        actor: profile.role,
-        note: decisionNote,
-      })
-      setDecisionNote('')
-      const copy: Record<DealOfferAction, string> = {
-        ACCEPTED: 'Oferta a fost acceptata.',
-        REJECTED: 'Oferta a fost respinsa.',
-        WITHDRAWN: 'Oferta a fost retrasa.',
-        COUNTERED: 'Negocierea a fost marcata pentru contraoferta.',
-      }
-      toast.success(copy[nextStatus])
-      await loadRooms()
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'Oferta nu a putut fi actualizata.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleNextStep = async () => {
-    if (!selectedStageGate.ok) {
-      toast.error(selectedStageGate.reason || 'Etapa selectata nu poate fi salvata in acest moment.')
-      return
-    }
-    if ((stage === 'CONTRACT' || stage === 'CLOSED_WON') && !hasAcceptedOffer) {
-      toast.error('Acceptă o ofertă înainte să muți tranzacția în Contract.')
-      return
-    }
-    setSaving(true)
-    try {
-      await updateDealNextStep({
-        dealId: room.id,
-        stage,
-        nextStep,
-        ownerId: nextStepOwner || null,
-        dueAt: nextStepDue ? new Date(nextStepDue).toISOString() : null,
-      })
-      toast.success('Următorul pas a fost actualizat.')
-      await loadRooms()
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : 'Actualizarea nu a putut fi salvată.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-
-  const offerForm = canSendOffer ? <form className="mt-5 space-y-4" onSubmit={event => { event.preventDefault(); void handleOffer() }}>
-    <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({activeOffer?.currency || property?.currency || 'EUR'})</Label>
-      <Input id="deal-offer" className="mt-2" type="number" min="1" required value={offerAmount} onChange={event => setOfferAmount(event.target.value)} placeholder="Ex. 145000" disabled={saving} /></div>
-    <div><Label htmlFor="offer-conditions">Condițiile ofertei (opțional)</Label><Textarea id="offer-conditions" className="mt-2" value={offerNotes} onChange={event => setOfferNotes(event.target.value)} placeholder="Avans, termen sau alte condiții" rows={2} disabled={saving} /></div>
-    <Button type="submit" disabled={saving}>{saving ? 'Se trimite…' : offerButtonLabel}</Button>
-  </form> : null
-
-  const offerSection = <section aria-label="Oferta tranzacției" className="space-y-4">
-    {activeOffer ? <div>
-      <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeOffer.status} /></div>
-      <p className="mt-1 text-sm text-muted-foreground">{activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Contraoferta curentă' : 'Oferta curentă'}</p>
-      {activeOffer.notes && <p className="mt-3 whitespace-pre-wrap text-sm">{activeOffer.notes}</p>}
-      {decisionActions.length > 0 && <div className="mt-5">
-        <details><summary className="cursor-pointer py-2 text-sm text-muted-foreground">Adaugă o notă la răspuns</summary><Textarea className="mt-2" value={decisionNote} onChange={event => setDecisionNote(event.target.value)} aria-label="Notă pentru răspuns (opțional)" rows={2} /></details>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {decisionActions.includes('ACCEPTED') && <Button disabled={saving} onClick={() => void handleOfferDecision('ACCEPTED')}>Acceptă oferta</Button>}
-          {decisionActions.includes('REJECTED') && <Button variant="outline" disabled={saving} onClick={() => void handleOfferDecision('REJECTED')}>Respinge</Button>}
-          {decisionActions.includes('WITHDRAWN') && <Button variant="outline" disabled={saving} onClick={() => void handleOfferDecision('WITHDRAWN')}>Retrage oferta</Button>}
-        </div>
-      </div>}
-    </div> : offers.length === 0 ? <p className="text-sm text-muted-foreground">Nu există încă o ofertă.</p> : null}
-    {offerForm && (activeOffer ? <details className="border-t pt-3"><summary className="cursor-pointer py-2 font-medium">Propune o altă ofertă</summary>{offerForm}</details> : offerForm)}
-    {offers.filter(offer => offer.id !== activeOffer?.id).length > 0 && <details className="border-t pt-3"><summary className="cursor-pointer py-2 text-sm">Ofertele anterioare</summary><div className="divide-y">{offers.filter(offer => offer.id !== activeOffer?.id).map(offer => <div key={offer.id} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium">{formatMoney(offer.offer_price, offer.currency)}</p><p className="text-xs text-muted-foreground">{formatDate(offer.submitted_at || offer.created_at)}</p></div><StatusBadge status={offer.status} /></div>)}</div></details>}
-  </section>
-
-  const documentsSection = <section aria-label="Documentele tranzacției">
-    {requirements.length ? <div className="divide-y">{requirements.map(requirement => <div key={requirement.id} className="flex items-center justify-between gap-3 py-3"><div><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)}</p></div><StatusBadge status={getDealRequirementState(requirement).displayStatus} /></div>)}</div> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare.</p>}
-    <Button variant={process.phase === 'contract' ? 'default' : 'outline'} className="mt-4" onClick={() => handleOpenDocuments('primary')}>{process.phase === 'contract' && process.target === 'documents' ? process.actionLabel : 'Consultă documentele'}</Button>
-  </section>
-
-  return <div className="mx-auto max-w-3xl space-y-7 px-4 py-7 sm:px-6">
-    <header>
-      <Button variant="link" className="mb-4 h-auto p-0" onClick={() => navigateTo('dashboard')}>Înapoi la dosarele mele</Button>
-      <h1 className="text-2xl font-semibold leading-snug">{property?.title || room.title}</h1>
-      {property?.address && <p className="mt-2 text-sm text-muted-foreground">{property.address}</p>}
-    </header>
-    <section aria-label="Ce urmează în acest dosar" className="border-y py-5">
-      <h2 className="text-lg font-semibold">{process.title}</h2>
-      <p className="mt-2 max-w-prose text-sm text-muted-foreground">{process.description}</p>
-      {!process.actionable && process.phase !== 'closed' && <p className="mt-2 text-sm">Se așteaptă: {process.actor.toLowerCase()}.</p>}
-      {process.target === 'viewings' && <Button className="mt-4" onClick={handleOpenViewing}>{process.actionLabel}</Button>}
-    </section>
-    {process.phase === 'negotiation' && offerSection}
-    {process.phase === 'contract' && documentsSection}
-    <div className="divide-y border-y">
-      {process.phase !== 'negotiation' && <details className="py-3"><summary className="cursor-pointer py-2 font-medium">Oferte{offers.length ? ` · ${offers.length}` : ''}</summary><div className="py-3">{offerSection}</div></details>}
-      {process.phase !== 'contract' && <details className="py-3"><summary className="cursor-pointer py-2 font-medium">Documente{requirements.length ? ` · ${requirements.length}` : ''}</summary><div className="py-3">{documentsSection}</div></details>}
-      <details className="py-3"><summary className="cursor-pointer py-2 font-medium">Vizionarea și persoanele implicate</summary>
-        <div className="space-y-4 py-3">
-          {appointments.map(link => { const visit = relationOne(link.appointments); return visit ? <div key={link.appointment_id}><p className="text-sm">{formatDate(visit.start_at || visit.requested_at)} · {getStatusLabel(visit.status)}</p><p className="mt-1 text-sm text-muted-foreground">{visit.client_name} · {visit.staff_name}</p></div> : null })}
-          {participants.map(participant => { const person = relationOne(participant.profiles); return <p key={participant.profile_id} className="text-sm"><span className="font-medium">{person?.full_name || person?.name || getRoleLabel(participant.participant_role)}</span><span className="text-muted-foreground"> · {getRoleLabel(participant.participant_role)}</span></p> })}
-          <Button variant="outline" onClick={handleOpenViewing}>Consultă vizionarea</Button>
-        </div>
-      </details>
-      {canManage && process.phase !== 'closed' && <details open={process.target === 'next'} className="py-3"><summary className="cursor-pointer py-2 font-medium">Gestionarea tranzacției</summary><div className="space-y-4 py-3">
-                    <div><Label htmlFor="deal-stage">Etapă</Label><select id="deal-stage" className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={stage} onChange={(event) => setStage(event.target.value as DealStage)}>{DEAL_STAGES.map((value) => <option key={value} value={value}>{STAGE_LABELS[value]}</option>)}</select></div>
-                    <div><Label htmlFor="next-step">Acțiune</Label><Textarea id="next-step" className="mt-1" value={nextStep} onChange={(event) => setNextStep(event.target.value)} rows={3} /></div>
-                    {!selectedStageGate.ok ? (
-                      <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-500/10 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:text-amber-100">
-                        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{selectedStageGate.reason}</span>
-                      </div>
-                    ) : null}
-                    <div><Label htmlFor="next-owner">Responsabil</Label><select id="next-owner" className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={nextStepOwner} onChange={(event) => setNextStepOwner(event.target.value)}><option value="">Nealocat</option>{participants.map((participant) => { const person = relationOne(participant.profiles); return <option key={participant.profile_id} value={participant.profile_id}>{person?.full_name || person?.name || participant.participant_role}</option> })}</select></div>
-                    <div><Label htmlFor="next-due">Termen</Label><Input id="next-due" className="mt-1" type="datetime-local" value={nextStepDue} onChange={(event) => setNextStepDue(event.target.value)} /></div>
-                    <Button className="w-full" onClick={() => void handleNextStep()} disabled={saving || !selectedStageGate.ok}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Salvează pasul</Button>
-      </div></details>}
-      <details className="py-3"><summary className="cursor-pointer py-2 font-medium">Istoric</summary><div className="divide-y py-3">{events.length ? events.map(event => <div key={event.id} className="py-3"><p className="text-sm">{event.summary}</p><p className="mt-1 text-xs text-muted-foreground">{formatDate(event.created_at)}</p></div>) : <p className="text-sm text-muted-foreground">Nu sunt modificări înregistrate.</p>}</div></details>
-    </div>
-    <Button variant="ghost" size="sm" onClick={() => void loadRooms()}>Actualizează datele</Button>
-  </div>
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return <Badge variant="outline" className={`shrink-0 text-xs ${getStatusTone(status)}`}>{getStatusLabel(status)}</Badge>
 }

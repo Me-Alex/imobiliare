@@ -10,6 +10,7 @@ import { AnnouncementBanner } from '@/components/layout/announcement-banner'
 import { SiteHeader } from '@/components/layout/site-header'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
 import { ProfileWorkspace } from '@/components/account/profile-workspace'
+import { TransactionAccountWorkspace } from '@/components/account/transaction-account-workspace'
 import { FavoritesPanel } from '@/components/panels/favorites-panel'
 import { PriceAlertsPanel } from '@/components/panels/price-alerts-panel'
 import { SavedSearchesPanel } from '@/components/panels/saved-searches-panel'
@@ -64,7 +65,6 @@ const EvaluarePage = dynamic(() => import('@/views/evaluare-page').then((module)
 const ServiciiPage = dynamic(() => import('@/views/servicii-page').then((module) => module.ServiciiPage), { loading: viewLoading })
 const MonedePage = dynamic(() => import('@/views/monede-page').then((module) => module.MonedePage), { loading: viewLoading })
 const PropertyPage = dynamic(() => import('@/views/property-page').then((module) => module.PropertyPage), { loading: viewLoading })
-const DealRoomPage = dynamic(() => import('@/views/deal-room-page').then((module) => module.DealRoomPage), { loading: viewLoading })
 const CrmPage = dynamic(() => import('@/views/crm-page').then((module) => module.CrmPage), { loading: viewLoading })
 const OwnerDashboardPage = dynamic(() => import('@/views/owner-dashboard-page').then((module) => module.OwnerDashboardPage), { loading: viewLoading })
 const ProprietatileMelePage = dynamic(() => import('@/views/proprietatile-mele-page').then((module) => module.ProprietatileMelePage), { loading: viewLoading })
@@ -89,7 +89,7 @@ const pageComponents: Record<string, React.ComponentType<Record<string, unknown>
   evaluare: EvaluarePage,
   monede: MonedePage,
   proprietate: () => <PropertyPage />,
-  'deal-room': DealRoomPage,
+  'deal-room': () => null, // Transaction drafts remain with the signed-in identity across pages.
   crm: CrmPage,
   'owner-dashboard': OwnerDashboardPage,
   'proprietatile-mele': ProprietatileMelePage,
@@ -198,12 +198,13 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: 'easeInOut' }}
           >
-            {currentPage !== 'profil' && <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
+            {currentPage !== 'profil' && currentPage !== 'deal-room' && <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
               {pageContent}
             </InactiveAccountGate>}
           </motion.div>
         </AnimatePresence>
-        <ProfileWorkspace key={user?.id || 'anonymous'} active={currentPage === 'profil'} />
+        <ProfileWorkspace key={`profile:${user?.id || 'anonymous'}`} active={currentPage === 'profil'} />
+        <TransactionAccountWorkspace key={`transactions:${user?.id || 'anonymous'}`} active={currentPage === 'deal-room'} />
       </main>
       </div>
       {!isFocusedPage && <SiteFooter />}
@@ -229,7 +230,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       />
       <Toaster richColors position="bottom-right" />
       <AIChatWidget hideLauncher={Boolean(user && isAccountWorkspacePage(currentPage))} open={chatOpen} onOpenChange={setChatOpen} />
-      {currentPage !== 'profil' && <BackToTop />}
+      {currentPage !== 'profil' && currentPage !== 'deal-room' && <BackToTop />}
     </div>
   )
 }

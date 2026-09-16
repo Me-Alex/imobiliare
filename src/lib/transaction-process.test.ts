@@ -4,7 +4,7 @@ import { getViewingProcessGroup, getViewingGuidance } from './viewing-guidance'
 import { isDealRequirementActionableFor, type DealRoom, type DealRequirement } from './transaction-workspace'
 
 const room = (patch: Partial<DealRoom> = {}): DealRoom => ({
-  id: 'deal', property_id: 'property', title: 'Home', stage: 'NEW', status: 'OPEN',
+  id: 'deal', property_id: 'property', title: 'Home', stage: 'NEW', status: 'OPEN', primary_client_id: 'client', owner_id: 'owner', agent_id: 'agent',
   created_at: '', updated_at: '', ...patch,
 })
 const visit = (decision: boolean | null) => room({
@@ -13,6 +13,22 @@ const visit = (decision: boolean | null) => room({
   } }] as DealRoom['deal_appointments'],
 })
 describe('coherent account process', () => {
+  it('guides the primary client by their role in the room rather than their account default', () => {
+    expect(getTransactionProcess(visit(true), 'OWNER', 'client')).toMatchObject({ phase: 'negotiation', actionable: true, actor: 'Tu' })
+    expect(getTransactionProcess(visit(null), 'AGENT', 'client')).toMatchObject({ phase: 'decision', actionable: true })
+  })
+  it('does not assign staff work to a guest with a global agent account', () => {
+    const dossier = room({ property_offers: [{ id: 'offer', status: 'ACCEPTED' }] as DealRoom['property_offers'] })
+    expect(getTransactionProcess(dossier, 'AGENT', 'guest')).toMatchObject({ actionable: false, target: 'documents' })
+  })
+  it('allows only the assigned agent or administrator to manage closing', () => {
+    const dossier = room({ property_offers: [{ id: 'offer', status: 'ACCEPTED' }] as DealRoom['property_offers'],
+      deal_document_requirements: [{ id: 'requirement', document_type: 'ID', label: 'Identity', responsible_role: 'CLIENT', status: 'WAIVED' }],
+      deal_participants: [{ profile_id: 'participant', participant_role: 'AGENT', attendance_status: 'CONFIRMED' }],
+    })
+    expect(getTransactionProcess(dossier, 'CLIENT', 'agent')).toMatchObject({ actionable: true, target: 'next' })
+    expect(getTransactionProcess(dossier, 'AGENT', 'participant')).toMatchObject({ actionable: false, target: 'documents' })
+  })
   it('does not mistake an administrative contract stage for an accepted offer', () => {
     expect(getTransactionProcess(room({ stage: 'CONTRACT' }), 'CLIENT', 'client').phase).toBe('viewing')
   })

@@ -10,7 +10,13 @@ export type PageKey =
 
 export interface NavigationSlice {
   currentPage: PageKey
-  navigateTo: (page: PageKey) => void
+  navigateTo: (page: PageKey, context?: NavigationContext) => void
+}
+
+export interface NavigationContext {
+  appointmentId?: string | null
+  dealId?: string | null
+  focus?: 'primary' | 'advanced' | 'archive' | null
 }
 
 export const PAGE_KEYS: readonly PageKey[] = [
@@ -24,7 +30,7 @@ export function isPageKey(value: string | null): value is PageKey {
   return Boolean(value && PAGE_KEYS.includes(value as PageKey))
 }
 
-function updateBrowserUrl(page: PageKey) {
+function updateBrowserUrl(page: PageKey, context?: NavigationContext) {
   if (typeof window === 'undefined') return
 
   const next = new URL(getPageDestination(page), window.location.origin)
@@ -39,6 +45,14 @@ function updateBrowserUrl(page: PageKey) {
     }
   }
 
+  if (context && ['deal-room', 'documente', 'vizionarile-mele'].includes(page)) {
+    for (const [key, value] of [['appointment', context.appointmentId], ['deal', context.dealId]] as const) {
+      if (value) next.searchParams.set(key, value)
+      else next.searchParams.delete(key)
+    }
+    if (page === 'documente' && context.focus) next.searchParams.set('focus', context.focus)
+  }
+
   const nextUrl = `${next.pathname}${next.search}`
   const currentUrl = `${window.location.pathname}${window.location.search}`
   if (nextUrl !== currentUrl) {
@@ -48,9 +62,11 @@ function updateBrowserUrl(page: PageKey) {
 
 export const createNavigationSlice: StateCreator<NavigationSlice> = (set) => ({
   currentPage: 'acasa' as PageKey,
-  navigateTo: (page) => {
+  navigateTo: (page, context) => {
+    // Next observes history changes. Publish the complete URL before rendering
+    // the destination, rather than correcting its context in a second write.
+    updateBrowserUrl(page, context)
     set({ currentPage: page })
-    updateBrowserUrl(page)
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'auto' })
     }

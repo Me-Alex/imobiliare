@@ -51,6 +51,15 @@ function normalize(value: unknown): string {
   return String(value || '').trim().toUpperCase()
 }
 
+/** Offer amounts are exact values; don't round accepted fractions out of view. */
+export function formatTransactionMoney(value: number | string, currency = 'EUR'): string {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return 'Sumă indisponibilă'
+  const precision = { minimumFractionDigits: 0, maximumFractionDigits: 20 }
+  try { return new Intl.NumberFormat('ro-RO', { style: 'currency', currency, ...precision }).format(amount) }
+  catch { return `${new Intl.NumberFormat('ro-RO', precision).format(amount)} ${currency}` }
+}
+
 export function getRoleLabel(role: unknown): string {
   const normalized = normalize(role) as AccountRole
   return ROLE_LABELS[normalized] || String(role || 'Participant').replaceAll('_', ' ')

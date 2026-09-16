@@ -1,4 +1,5 @@
 import type { PageKey } from '@/store/use-app-store'
+import type { NavigationContext } from '@/store/slices/navigation'
 import { LS_KEYS } from '@/lib/constants'
 import { saveToLS } from '@/lib/storage'
 
@@ -6,7 +7,7 @@ const APPOINTMENT_PARAM = 'appointment'
 const DEAL_PARAM = 'deal'
 const DOCUMENT_FOCUS_PARAM = 'focus'
 
-type Navigate = (page: PageKey) => void
+type Navigate = (page: PageKey, context?: NavigationContext) => void
 export type DocumentFocusTarget = 'primary' | 'advanced' | 'archive'
 
 interface DocumentContextOptions {
@@ -78,13 +79,11 @@ export function openViewingDocuments(
   options: DocumentContextOptions = {},
 ) {
   saveToLS(LS_KEYS.SELECTED_VIZIONARE, appointmentId)
-  navigate('documente')
-  replaceContext('documente', appointmentId, dealId, options)
+  navigate('documente', { appointmentId, dealId, focus: options.focus })
 }
 
 export function openDealRoomForViewing(navigate: Navigate, appointmentId: string, dealId?: string | null) {
-  navigate('deal-room')
-  replaceContext('deal-room', appointmentId, dealId)
+  navigate('deal-room', { appointmentId, dealId })
 }
 
 /**
@@ -97,8 +96,7 @@ export function returnToWorkflow(navigate: Navigate, fallback: PageKey) {
   const dealId = readDealContext()
 
   if (dealId) {
-    navigate('deal-room')
-    replaceContext('deal-room', appointmentId, dealId)
+    navigate('deal-room', { appointmentId, dealId })
     return
   }
 

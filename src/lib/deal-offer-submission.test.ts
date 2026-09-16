@@ -1,0 +1,84 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { submitDealOffer, type DealRoom } from './transaction-workspace'
+
+const mocks = vi.hoisted(() => ({ insert: vi.fn(), rpc: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ supabase: { from: () => ({ insert: mocks.insert }), rpc: mocks.rpc } }))
+const input = () => ({
+  room: { id: 'deal', property_id: 'property', primary_client_id: 'client', title: 'Proprietate', property_offers: [{ id: 'parent', user_id: 'client', status: 'SUBMITTED' }], deal_participants: [
+    { profile_id: 'client', profiles: { full_name: 'Client QA', email: 'client@example.test' } },
+    { profile_id: 'agent', profiles: { full_name: 'Agent QA', email: 'agent@example.test' } },
+  ] } as DealRoom,
+  userId: 'agent', userName: 'Agent QA', userEmail: 'agent@example.test', amount: 120000, kind: 'COUNTER_OFFER' as const, parentOfferId: 'parent', actor: 'AGENT',
+})
+beforeEach(() => { vi.clearAllMocks(); mocks.insert.mockResolvedValue({ error: null }); mocks.rpc.mockResolvedValue({ error: null }) })
+
+it('stores the transaction client separately from the counteroffer author', async () => {
+  expect(await submitDealOffer(input())).toEqual({ parentTransitionPending: false })
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'client', created_by: 'agent', client_name: 'Client QA', client_email: 'client@example.test' }))
+  expect(mocks.rpc).toHaveBeenCalledTimes(1)
+})
+it('never labels an already inserted offer as unsaved after parent transition failure', async () => {
+  mocks.rpc.mockResolvedValue({ error: { message: 'Parent no longer actionable' } })
+  expect(await submitDealOffer(input())).toEqual({ parentTransitionPending: true })
+  expect(mocks.insert).toHaveBeenCalledTimes(1)
+  expect(mocks.rpc).toHaveBeenCalledTimes(1)
+})
+it('surfaces an insert failure and never transitions the parent afterward', async () => {
+  mocks.insert.mockResolvedValue({ error: { message: 'Insert rejected' } })
+  await expect(submitDealOffer(input())).rejects.toEqual({ message: 'Insert rejected' })
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})
+it('does not substitute staff identity when the client profile is unavailable', async () => {
+  const request = input()
+  request.room.deal_participants = []
+  await submitDealOffer(request)
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'client', client_name: 'Clientul tranzacției', client_email: null }))
+})
+it('requires a client for a staff counteroffer', async () => {
+  const request = input()
+  request.room.primary_client_id = null
+  request.room.property_offers![0].user_id = null
+  await expect(submitDealOffer(request)).rejects.toThrow('clientul tranzacției')
+  expect(mocks.insert).not.toHaveBeenCalled()
+})
+
+it('preserves the known parent client when the room has no primary client', async () => {
+  const request = input()
+  request.room.primary_client_id = null
+  await submitDealOffer(request)
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'client', client_name: 'Client QA', created_by: 'agent' }))
+})
+it('does not retry a parent transition that already happened', async () => {
+  const request = input()
+  request.room.property_offers![0].status = 'COUNTERED'
+  expect(await submitDealOffer(request)).toEqual({ parentTransitionPending: false })
+  expect(mocks.insert).toHaveBeenCalledTimes(1)
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})
+it('requires the selected parent to belong to the loaded room', async () => {
+  await expect(submitDealOffer({ ...input(), parentOfferId: 'different-room-offer' })).rejects.toThrow('Oferta anterioară')
+  expect(mocks.insert).not.toHaveBeenCalled()
+})
+
+it('keeps the parent offer currency and matching reference price when the listing currency differs', async () => {
+  const request = input()
+  request.room.properties = { id: 'property', title: 'Proprietate', price: 150000, currency: 'EUR' }
+  Object.assign(request.room.property_offers![0], { currency: 'USD', list_price: 170000 })
+  await submitDealOffer(request)
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD', list_price: 170000, offer_price: 120000 }))
+})
+it('never substitutes a price from a different currency when the parent reference is missing', async () => {
+  const request = input()
+  request.room.properties = { id: 'property', title: 'Proprietate', price: 150000, currency: 'EUR' }
+  request.room.property_offers![0].currency = 'USD'
+  await expect(submitDealOffer(request)).rejects.toThrow('Prețul de referință')
+  expect(mocks.insert).not.toHaveBeenCalled()
+})
+it('uses a client author fallback for their first offer and skips parent transition', async () => {
+  const request = input()
+  request.room.primary_client_id = null
+  request.room.deal_participants = []
+  expect(await submitDealOffer({ ...request, userId: 'client', userName: 'Client QA', userEmail: 'client@example.test', kind: 'OFFER', actor: 'CLIENT', parentOfferId: null })).toEqual({ parentTransitionPending: false })
+  expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'client', created_by: 'client', client_name: 'Client QA', client_email: 'client@example.test' }))
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})

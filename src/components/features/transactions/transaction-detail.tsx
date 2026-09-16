@@ -1,0 +1,240 @@
+'use client'
+
+import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import type { AccountProfile } from '@/contexts/auth-context'
+import { formatLocalDateTimeInput, parseLocalDateTimeInput } from '@/lib/date-time-input'
+import { formatTransactionMoney, getRoleLabel, getStatusLabel, getStatusTone } from '@/lib/presentation'
+import { getTransactionProcess } from '@/lib/transaction-process'
+import {
+  DEAL_STAGES, canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor,
+  getDealRequirementState, getDealStageGate, relationOne, submitDealOffer,
+  transitionDealOffer, updateDealNextStep, type DealOfferAction, type DealRoom, type DealStage,
+} from '@/lib/transaction-workspace'
+import { formatTransactionDate, getTransactionClient } from './transaction-list'
+
+const STAGE_LABELS: Record<DealStage, string> = {
+  NEW: 'Nou', QUALIFIED: 'Calificat', VIEWING: 'Vizionare', OFFER: 'Ofertă',
+  CONTRACT: 'Contract', CLOSED_WON: 'Finalizat', CLOSED_LOST: 'Închis',
+}
+const CONTROL = 'min-h-11 h-auto whitespace-normal'
+const SUMMARY = 'min-h-11 cursor-pointer py-3 font-medium'
+
+interface NextStepValues {
+  stage: DealStage
+  nextStep: string
+  owner: string
+  due: string
+}
+
+export interface TransactionDraft {
+  offerAmount?: string
+  offerNotes?: string
+  decisionNote?: string
+  next?: { values: NextStepValues; base: NextStepValues; committed?: boolean }
+}
+
+export type TransactionMutationKind = 'offer' | 'decision' | 'next'
+export interface TransactionMutationResult { warning?: string; pendingParentOfferId?: string }
+export interface TransactionActionError { kind: TransactionMutationKind; message: string }
+
+function nextStepValues(room: DealRoom): NextStepValues {
+  return {
+    stage: room.stage, nextStep: room.next_step || '', owner: room.next_step_owner_id || '',
+    due: formatLocalDateTimeInput(room.next_step_due_at),
+  }
+}
+
+export function TransactionDetail({ room, profile, userId, userEmail, appointmentId, draft, busy, readUnavailable, actionError,
+  onDraftChange, onMutation, onChooseAppointment, onOpenDocuments, onOpenViewing }: {
+  room: DealRoom
+  profile: AccountProfile
+  userId: string
+  userEmail: string
+  appointmentId: string | null
+  draft: TransactionDraft
+  busy: TransactionMutationKind | null
+  readUnavailable: boolean
+  actionError?: TransactionActionError
+  onDraftChange: (changes: Partial<TransactionDraft>) => void
+  onMutation: (kind: TransactionMutationKind, operation: () => Promise<void | TransactionMutationResult>, success: string, onCommitted: () => void) => Promise<void>
+  onChooseAppointment: (appointmentId: string) => void
+  onOpenDocuments: () => void
+  onOpenViewing: () => void
+}) {
+  const [validationError, setValidationError] = useState<TransactionActionError | null>(null)
+  const errorFor = (kind: TransactionMutationKind) => validationError?.kind === kind ? validationError.message : actionError?.kind === kind ? actionError.message : ''
+  const offerError = errorFor('offer')
+  const decisionError = errorFor('decision')
+  const nextError = errorFor('next')
+  const property = relationOne(room.properties)
+  const process = getTransactionProcess(room, profile.role, userId)
+  const participants = room.deal_participants || []
+  const appointments = [...(room.deal_appointments || [])].sort((a, b) => {
+    const left = relationOne(a.appointments)
+    const right = relationOne(b.appointments)
+    return Date.parse(right?.start_at || right?.requested_at || '') - Date.parse(left?.start_at || left?.requested_at || '')
+  })
+  const requirements = room.deal_document_requirements || []
+  const offers = [...(room.property_offers || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const events = [...(room.deal_events || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const activeOffer = getActiveDealOffer(offers)
+  const actor = getDealActor(room, profile.role, userId, activeOffer?.user_id)
+  const decisionActions = process.phase === 'negotiation'
+    ? getAllowedDealOfferActions(activeOffer, profile.role, userId, room).filter(action => action !== 'COUNTERED') : []
+  const canSendOffer = process.phase === 'negotiation' && canSubmitDealOffer(actor, activeOffer)
+  const canManage = profile.role === 'ADMIN' || room.agent_id === userId
+  const offerKind = actor === 'CLIENT' ? 'OFFER' : 'COUNTER_OFFER'
+  const offerButtonLabel = activeOffer ? offerKind === 'COUNTER_OFFER' ? 'Trimite contraoferta' : 'Trimite oferta revizuită' : 'Trimite oferta'
+  const disabled = Boolean(busy) || readUnavailable
+  const current = nextStepValues(room)
+  // Rebase untouched fields on the newest read while retaining edits in this dossier.
+  const next: NextStepValues = {
+    stage: draft.next && draft.next.values.stage !== draft.next.base.stage ? draft.next.values.stage : current.stage,
+    nextStep: draft.next && draft.next.values.nextStep !== draft.next.base.nextStep ? draft.next.values.nextStep : current.nextStep,
+    owner: draft.next && draft.next.values.owner !== draft.next.base.owner ? draft.next.values.owner : current.owner,
+    due: draft.next && draft.next.values.due !== draft.next.base.due ? draft.next.values.due : current.due,
+  }
+  const nextDirty = !draft.next?.committed && (Object.keys(current) as Array<keyof NextStepValues>).some(key => current[key] !== next[key])
+  const stageGate = getDealStageGate(next.stage, offers, requirements)
+  const changeNext = (changes: Partial<NextStepValues>) => onDraftChange({ next: { values: { ...next, ...changes }, base: current } })
+  const selectedVisit = relationOne(appointments.find(link => link.appointment_id === appointmentId)?.appointments)
+
+  const handleOffer = async () => {
+    if (disabled || !canSendOffer) return
+    const amount = Number(draft.offerAmount)
+    if (!Number.isFinite(amount) || amount <= 0) { setValidationError({ kind: 'offer', message: 'Introdu o sumă mai mare decât zero.' }); return }
+    setValidationError(null)
+    await onMutation('offer', async () => {
+      const result = await submitDealOffer({
+        room, userId, userName: profile.fullName, userEmail, amount, kind: offerKind,
+        parentOfferId: activeOffer?.id, actor, notes: draft.offerNotes,
+      })
+      if (result.parentTransitionPending) return {
+        warning: 'Oferta nouă este salvată, dar starea ofertei anterioare nu a putut fi actualizată. Verifică ofertele înainte de a continua.',
+        pendingParentOfferId: activeOffer?.id,
+      }
+    }, offerKind === 'COUNTER_OFFER' ? 'Contraoferta a fost înregistrată.' : 'Oferta a fost înregistrată.',
+    () => onDraftChange({ offerAmount: '', offerNotes: '' }))
+  }
+
+  const handleDecision = async (status: Exclude<DealOfferAction, 'COUNTERED'>) => {
+    if (disabled || !activeOffer || !decisionActions.includes(status)) return
+    setValidationError(null)
+    const labels: Record<DealOfferAction, string> = {
+      ACCEPTED: 'Oferta a fost acceptată.', REJECTED: 'Oferta a fost respinsă.',
+      WITHDRAWN: 'Oferta a fost retrasă.', COUNTERED: 'Contraoferta a fost înregistrată.',
+    }
+    await onMutation('decision', () => transitionDealOffer({ offerId: activeOffer.id, nextStatus: status, actor, note: draft.decisionNote }),
+      labels[status], () => onDraftChange({ decisionNote: '' }))
+  }
+
+  const handleNextStep = async () => {
+    if (disabled || !canManage || !stageGate.ok || !nextDirty) return
+    setValidationError(null)
+    let dueAt: string | null
+    try {
+      dueAt = next.due === current.due ? room.next_step_due_at || null : parseLocalDateTimeInput(next.due)
+    } catch (cause) {
+      setValidationError({ kind: 'next', message: cause instanceof Error ? cause.message : 'Verifică data și ora termenului.' })
+      return
+    }
+    await onMutation('next', () => updateDealNextStep({ dealId: room.id, stage: next.stage, nextStep: next.nextStep, ownerId: next.owner || null, dueAt }),
+      'Următorul pas a fost actualizat.', () => onDraftChange({ next: { values: next, base: current, committed: true } }))
+  }
+
+  const offerForm = canSendOffer ? <form aria-label="Propune o ofertă" aria-describedby={offerError ? 'transaction-offer-error' : undefined} noValidate className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void handleOffer() }}>
+    <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({activeOffer?.currency || property?.currency || 'EUR'})</Label>
+      <Input id="deal-offer" className="mt-1 min-h-11" type="number" min="0" step="any" required aria-invalid={validationError?.kind === 'offer'} aria-describedby={validationError?.kind === 'offer' ? 'transaction-offer-error' : undefined} value={draft.offerAmount || ''} onChange={event => onDraftChange({ offerAmount: event.target.value })} placeholder="Ex. 145000" disabled={Boolean(busy)} /></div>
+    <div><Label htmlFor="offer-conditions">Condițiile ofertei (opțional)</Label><Textarea id="offer-conditions" className="mt-1" value={draft.offerNotes || ''} onChange={event => onDraftChange({ offerNotes: event.target.value })} placeholder="Avans, termen sau alte condiții" rows={3} disabled={Boolean(busy)} /></div>
+    {offerError && <FormError id="transaction-offer-error" message={offerError} />}
+    <Button type="submit" className={CONTROL} disabled={disabled} aria-busy={busy === 'offer'} aria-describedby={offerError ? 'transaction-offer-error' : undefined}>{busy === 'offer' ? 'Se trimite…' : offerButtonLabel}</Button>
+  </form> : null
+
+  const offerSection = <section aria-label="Oferta tranzacției" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+    {activeOffer ? <div>
+      <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatTransactionMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeOffer.status} /></div>
+      <p className="mt-1 text-sm text-muted-foreground">{activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Contraoferta curentă' : 'Oferta curentă'}</p>
+      {activeOffer.notes && <p className="mt-3 whitespace-pre-wrap text-sm">{activeOffer.notes}</p>}
+      {decisionActions.length > 0 && <div role="group" aria-label="Răspunde la ofertă" aria-describedby={decisionError ? 'transaction-decision-error' : undefined} className="mt-4">
+        <details><summary className={`${SUMMARY} text-sm text-muted-foreground`}>Adaugă o notă la răspuns</summary><Textarea className="mt-2" value={draft.decisionNote || ''} onChange={event => onDraftChange({ decisionNote: event.target.value })} aria-label="Notă pentru răspuns (opțional)" rows={2} disabled={Boolean(busy)} /></details>
+        {decisionError && <FormError id="transaction-decision-error" message={decisionError} />}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {decisionActions.includes('ACCEPTED') && <Button className={CONTROL} disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('ACCEPTED')}>Acceptă oferta</Button>}
+          {decisionActions.includes('REJECTED') && <Button className={CONTROL} variant="outline" disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('REJECTED')}>Respinge</Button>}
+          {decisionActions.includes('WITHDRAWN') && <Button className={CONTROL} variant="outline" disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('WITHDRAWN')}>Retrage oferta</Button>}
+        </div>
+        {busy === 'decision' && <p role="status" className="mt-2 text-sm">Se înregistrează răspunsul…</p>}
+      </div>}
+    </div> : offers.length === 0 ? <p className="text-sm text-muted-foreground">Nu există încă o ofertă.</p> : null}
+    {offerForm && (activeOffer ? <details className="border-t pt-3"><summary className={SUMMARY}>Propune o altă ofertă</summary>{offerForm}</details> : offerForm)}
+    {offers.some(offer => offer.id !== activeOffer?.id) && <details className="border-t pt-3"><summary className={`${SUMMARY} text-sm`}>Ofertele anterioare</summary><div className="divide-y">{offers.filter(offer => offer.id !== activeOffer?.id).map(offer => <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{formatTransactionMoney(offer.offer_price, offer.currency)}</p><p className="text-xs text-muted-foreground">{formatTransactionDate(offer.submitted_at || offer.created_at)}</p>{offer.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{offer.notes}</p>}</div><StatusBadge status={offer.status} /></div>)}</div></details>}
+  </section>
+
+  const documentSection = <section aria-label="Documentele tranzacției">
+    {requirements.length ? <div className="divide-y">{requirements.map(requirement => <div key={requirement.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)}</p></div><StatusBadge status={getDealRequirementState(requirement).displayStatus} /></div>)}</div> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare.</p>}
+    <Button variant={process.phase === 'contract' ? 'default' : 'outline'} className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenDocuments}>{process.phase === 'contract' && process.target === 'documents' ? process.actionLabel : 'Consultă documentele'}</Button>
+    {!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea de mai sus pentru a deschide documentele potrivite.' : 'Documentele se deschid după asocierea unei vizionări cu acest dosar.'}</p>}
+  </section>
+
+  return <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
+    <header>
+      <h1 id="transaction-detail-title" tabIndex={-1} className="scroll-mt-36 text-2xl font-semibold leading-snug">{property?.title || room.title}</h1>
+      {property?.address && <p className="mt-2 text-sm text-muted-foreground">{property.address}</p>}
+      <p className="mt-2 text-sm"><span className="text-muted-foreground">Client: </span>{getTransactionClient(room)}</p>
+      {appointments.length > 1 ? <div className="mt-4">
+        <Label htmlFor="transaction-appointment">Vizionarea din acest dosar</Label>
+        <select id="transaction-appointment" className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm" value={appointmentId || ''} onChange={event => onChooseAppointment(event.target.value)}>
+          <option value="">Alege vizionarea pentru documente</option>
+          {appointments.map((link, index) => { const visit = relationOne(link.appointments); return <option key={link.appointment_id} value={link.appointment_id}>{visit ? `${formatTransactionDate(visit.start_at || visit.requested_at)} · ${getStatusLabel(visit.status)}` : `Vizionarea ${index + 1} · detalii indisponibile`}</option> })}
+        </select>
+        <p className="mt-2 text-sm text-muted-foreground">Documentele și rezultatul vizitei se deschid pentru vizionarea aleasă.</p>
+      </div> : selectedVisit ? <p className="mt-3 text-sm text-muted-foreground">Vizionare: {formatTransactionDate(selectedVisit.start_at || selectedVisit.requested_at)} · {getStatusLabel(selectedVisit.status)}</p> : null}
+    </header>
+    <section aria-label="Ce urmează în acest dosar" className="border-y py-5">
+      <h2 className="text-lg font-semibold">{process.title}</h2>
+      <p className="mt-2 max-w-prose text-sm text-muted-foreground">{process.description}</p>
+      {!process.actionable && process.phase !== 'closed' && <p className="mt-2 text-sm">Se așteaptă: {process.actor.toLocaleLowerCase('ro')}.</p>}
+      {process.target === 'viewings' && <><Button className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenViewing}>{process.actionLabel}</Button>{!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea din acest dosar pentru a continua.' : 'Acest dosar nu are încă o vizionare asociată.'}</p>}</>}
+    </section>
+    {process.phase === 'negotiation' && offerSection}
+    {process.phase === 'contract' && documentSection}
+    <div className="divide-y border-y">
+      {process.phase !== 'negotiation' && <details className="py-3"><summary className={SUMMARY}>Oferte{offers.length ? ` · ${offers.length}` : ''}</summary><div className="py-3">{offerSection}</div></details>}
+      {process.phase !== 'contract' && <details className="py-3"><summary className={SUMMARY}>Documente{requirements.length ? ` · ${requirements.length}` : ''}</summary><div className="py-3">{documentSection}</div></details>}
+      <details className="py-3"><summary className={SUMMARY}>Vizionarea și persoanele implicate</summary><div className="space-y-4 py-3">
+        {appointments.map(link => { const visit = relationOne(link.appointments); return visit ? <div key={link.appointment_id}><p className="text-sm">{formatTransactionDate(visit.start_at || visit.requested_at)} · {getStatusLabel(visit.status)}</p><p className="mt-1 text-sm text-muted-foreground">{visit.client_name} · {visit.staff_name}</p></div> : null })}
+        {participants.map(participant => { const person = relationOne(participant.profiles); return <p key={participant.profile_id} className="text-sm"><span className="font-medium">{person?.full_name || person?.name || getRoleLabel(participant.participant_role)}</span><span className="text-muted-foreground"> · {getRoleLabel(participant.participant_role)}</span></p> })}
+        <Button variant="outline" className={CONTROL} disabled={!appointmentId} onClick={onOpenViewing}>Consultă vizionarea</Button>
+      </div></details>
+      {canManage && process.phase !== 'closed' && <details open={process.target === 'next'} className="py-3"><summary className={SUMMARY}>Gestionarea tranzacției</summary><form aria-label="Actualizează pasul tranzacției" aria-describedby={nextError ? 'transaction-next-error' : undefined} className="space-y-4 py-3" onSubmit={event => { event.preventDefault(); void handleNextStep() }}>
+        <div><Label htmlFor="deal-stage">Etapă</Label><select id="deal-stage" className="mt-1 min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={next.stage} onChange={event => changeNext({ stage: event.target.value as DealStage })} disabled={Boolean(busy)}>{DEAL_STAGES.map(value => <option key={value} value={value}>{STAGE_LABELS[value]}</option>)}</select></div>
+        <div><Label htmlFor="next-step">Acțiune</Label><Textarea id="next-step" className="mt-1" value={next.nextStep} onChange={event => changeNext({ nextStep: event.target.value })} rows={3} maxLength={500} disabled={Boolean(busy)} /></div>
+        {!stageGate.ok && <p role="status" className="rounded-lg border border-amber-300 p-3 text-sm">{stageGate.reason}</p>}
+        <div><Label htmlFor="next-owner">Responsabil</Label><select id="next-owner" className="mt-1 min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={next.owner} onChange={event => changeNext({ owner: event.target.value })} disabled={Boolean(busy)}><option value="">Nealocat</option>{next.owner && !participants.some(item => item.profile_id === next.owner) && <option value={next.owner}>Responsabilul actual</option>}{participants.map(participant => { const person = relationOne(participant.profiles); return <option key={participant.profile_id} value={participant.profile_id}>{person?.full_name || person?.name || getRoleLabel(participant.participant_role)}</option> })}</select></div>
+        <div><Label htmlFor="next-due">Termen (ora locală)</Label><Input id="next-due" className="mt-1 min-h-11 min-w-0 max-w-full" type="datetime-local" aria-invalid={validationError?.kind === 'next'} aria-describedby={validationError?.kind === 'next' ? 'transaction-next-error' : undefined} value={next.due} onChange={event => changeNext({ due: event.target.value })} disabled={Boolean(busy)} /></div>
+        {nextDirty && <p role="status" className="text-sm text-muted-foreground">Ai modificări nesalvate în acest dosar.</p>}
+        {draft.next?.committed && <p role="status" className="text-sm text-muted-foreground">Modificările au fost salvate. Verificăm starea actualizată a dosarului.</p>}
+        {nextError && <FormError id="transaction-next-error" message={nextError} />}
+        <Button type="submit" className={`w-full ${CONTROL}`} disabled={disabled || !stageGate.ok || !nextDirty} aria-busy={busy === 'next'} aria-describedby={nextError ? 'transaction-next-error' : undefined}>{busy === 'next' ? 'Se salvează…' : 'Salvează pasul'}</Button>
+      </form></details>}
+      <details className="py-3"><summary className={SUMMARY}>Istoric</summary><div className="divide-y py-3">{events.length ? events.map(event => <div key={event.id} className="py-3"><p className="text-sm">{event.summary}</p><p className="mt-1 text-xs text-muted-foreground">{formatTransactionDate(event.created_at)}</p></div>) : <p className="text-sm text-muted-foreground">Nu sunt modificări înregistrate.</p>}</div></details>
+    </div>
+    <Button type="button" variant="link" className={`${CONTROL} px-0`} onClick={() => {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      document.querySelector<HTMLElement>('[data-transaction-workspace] h1')?.focus({ preventScroll: true })
+    }}>Înapoi sus</Button>
+  </div>
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return <Badge variant="outline" className={`max-w-full whitespace-normal text-xs ${getStatusTone(status)}`}>{getStatusLabel(status)}</Badge>
+}
+
+function FormError({ id, message }: { id: string; message: string }) {
+  return <p id={id} role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{message}</p>
+}
