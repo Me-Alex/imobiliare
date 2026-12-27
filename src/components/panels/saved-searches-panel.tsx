@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/use-app-store'
 import { restorePriceRange } from '@/lib/property-price-range'
+import { buildCatalogUrl } from '@/lib/catalog-url'
 import { describeSavedSearch, readSavedSearches, restoreDeletedSearches, savedSearchFilterError, SAVED_SEARCHES_UPDATED, updateSavedSearches } from '@/lib/saved-searches'
 import { LS_KEYS } from '@/lib/constants'
 import { formatRelativeTime } from '@/lib/utils'
@@ -58,7 +59,22 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
     if (f.maxArea !== undefined) store.setMaxArea(f.maxArea || '')
     if (f.searchQuery !== undefined) store.setSearchQuery(f.searchQuery || '')
     store.setVirtualTourFilter(f.virtualTourFilter ?? 'all')
-    if (store.currentPage !== 'proprietati') store.navigateTo('proprietati')
+    const catalogUrl = buildCatalogUrl({
+      searchQuery: f.searchQuery || '',
+      selectedZone: f.selectedZone || '',
+      selectedType: f.selectedType || '',
+      transaction: f.transaction || '',
+      priceRange: restorePriceRange(f.priceRange, f.priceRangeVersion),
+      rooms: f.rooms || 0,
+      minArea: f.minArea || '',
+      maxArea: f.maxArea || '',
+      featuredOnly: f.featuredOnly || false,
+      virtualTourFilter: f.virtualTourFilter ?? 'all',
+      sort: f.sort || '',
+    })
+    window.history.pushState(null, '', catalogUrl)
+    useAppStore.setState({ currentPage: 'proprietati' })
+    window.scrollTo({ top: 0 })
     onOpenChange(false)
     toast.success(`Filtrele „${search.name}” au fost aplicate.`)
   }

@@ -30,7 +30,7 @@ describe('login return destinations', () => {
     expect(ensureAuthReturnTarget().page).toBe('dashboard')
   })
   it.each(['google', 'email'] as const)('returns %s authentication to the initiating origin', (kind) => {
-    expect(getAuthCallbackUrl(kind, 'https://worker.example.test')).toBe(`https://worker.example.test/?page=login&auth_callback=${kind}`)
+    expect(getAuthCallbackUrl(kind, 'https://worker.example.test')).toBe(`https://worker.example.test/login?auth_callback=${kind}`)
     expect(getAuthCallbackUrl(kind, 'http://localhost:3000')).toContain('http://localhost:3000/')
   })
   it('cleans credentials and callback markers from browser history', () => {

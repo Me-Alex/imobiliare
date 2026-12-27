@@ -13,6 +13,7 @@ import { useAppStore } from '@/store/use-app-store'
 import { useSearchSuggestions, useZones } from '@/hooks/use-properties'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import type { SearchSuggestion } from '@/lib/types'
+import { buildCatalogUrl } from '@/lib/catalog-url'
 
 const propertyTypes = [
   { value: 'APARTMENT', label: 'Apartament' },
@@ -25,7 +26,7 @@ const propertyTypes = [
 export function HeroSection() {
   const router = useRouter()
   const { searchQuery, selectedZone, selectedType, transaction, setSearchQuery,
-    setSelectedZone, setSelectedType, setTransaction, navigateTo } = useAppStore()
+    setSelectedZone, setSelectedType, setTransaction } = useAppStore()
   const [query, setQuery] = useState(searchQuery)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
@@ -39,7 +40,12 @@ export function HeroSection() {
   function search() {
     setSearchQuery(query.trim())
     setSuggestionsOpen(false)
-    navigateTo('proprietati')
+    router.push(buildCatalogUrl({
+      searchQuery: query.trim(),
+      selectedZone,
+      selectedType,
+      transaction,
+    }))
   }
 
   function selectSuggestion(suggestion: SearchSuggestion) {
@@ -50,7 +56,7 @@ export function HeroSection() {
     }
     setSelectedZone(suggestion.name)
     setSearchQuery('')
-    navigateTo('proprietati')
+    router.push(buildCatalogUrl({ selectedZone: suggestion.name, selectedType, transaction }))
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {

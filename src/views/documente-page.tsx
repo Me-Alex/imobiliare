@@ -154,7 +154,7 @@ export function DocumentePage() {
   useEffect(() => {
     const restore = () => {
       const url = new URL(window.location.href)
-      if (url.searchParams.get('page') !== 'documente') return
+      if (url.pathname !== '/cont/documente') return
       const appointmentId = url.searchParams.get('appointment')
       setRequestedAppointment(appointmentId)
       setChoosingDossier(!appointmentId)

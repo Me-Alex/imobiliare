@@ -43,10 +43,10 @@ Supabase Auth and its `profiles` table must be available for account access. An 
 
 In Supabase **Authentication → URL Configuration**, set the production Site URL and allow both exact callback URLs for each deployment you support:
 
-- `https://hqs-imobiliare.floreaalexandru2002.workers.dev/?page=login&auth_callback=google`
-- `https://hqs-imobiliare.floreaalexandru2002.workers.dev/?page=login&auth_callback=email`
+- `https://hqs-imobiliare.floreaalexandru2002.workers.dev/login?auth_callback=google`
+- `https://hqs-imobiliare.floreaalexandru2002.workers.dev/login?auth_callback=email`
 
-Add the equivalent localhost URLs for local development. Google login additionally requires the Google provider and its OAuth credentials in Supabase. Confirmation-email templates that override the default link must honor the requested redirect URL. See [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls).
+Legacy `/?page=login&auth_callback=...` callbacks still redirect to `/login?...`, but add the new URLs above to the Supabase allow-list before relying on them. Add the equivalent localhost URLs for local development. Google login additionally requires the Google provider and its OAuth credentials in Supabase. Confirmation-email templates that override the default link must honor the requested redirect URL. See [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls).
 
 Run `bun run check:auth` with `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` set. The deployment workflow runs this after publishing, checking that Supabase email authentication responds and protected APIs reject anonymous callers. A build or public-page HTTP 200 alone does not verify login.
 

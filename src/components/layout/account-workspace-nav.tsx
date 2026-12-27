@@ -27,7 +27,15 @@ interface AccountWorkspaceNavContentProps {
 export function AccountWorkspaceNavContent({ role, currentPage, onNavigate }: AccountWorkspaceNavContentProps) {
   const items = getAccountMenuItems(role)
   const current = items.find(item => item.page === currentPage)
-  const quickPages: PageKey[] = ['dashboard', role === 'OWNER' ? 'proprietatile-mele' : role === 'CLIENT' ? 'vizionarile-mele' : 'crm', 'documente']
+  const currentLabel = current?.label ?? ({
+    documente: 'Documente',
+    monede: 'Recompense',
+    'programare-vizionare': 'Programează vizionare',
+    'adauga-proprietate': 'Adaugă proprietate',
+  } as Partial<Record<PageKey, string>>)[currentPage]
+  const quickPages: PageKey[] = role === 'ADMIN'
+    ? ['admin', 'crm', 'deal-room']
+    : ['dashboard', role === 'OWNER' ? 'proprietatile-mele' : role === 'CLIENT' ? 'vizionarile-mele' : 'crm', 'deal-room']
   const quickItems = quickPages.map(page => items.find(item => item.page === page)!).filter(Boolean)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -66,7 +74,7 @@ export function AccountWorkspaceNavContent({ role, currentPage, onNavigate }: Ac
         }}>
           <SheetHeader className="shrink-0 border-b px-5 pb-4 pt-5 pr-16">
             <SheetTitle className="text-lg">Meniul contului</SheetTitle>
-            <SheetDescription>{ACCOUNT_ROLE_DEFINITIONS[role].label}{current ? ` · ${current.label}` : ''}</SheetDescription>
+            <SheetDescription>{ACCOUNT_ROLE_DEFINITIONS[role].label}{currentLabel ? ` · ${currentLabel}` : ''}</SheetDescription>
           </SheetHeader>
           <div className="relative mx-4 my-4 shrink-0">
             <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />

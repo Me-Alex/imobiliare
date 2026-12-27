@@ -74,6 +74,10 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const roleDefinition = ACCOUNT_ROLE_DEFINITIONS[profile.role]
   const professional = profile.role === 'OWNER' || profile.role === 'AGENT'
   const navigation = getAccountMenuItems(profile.role).filter(item => item.page !== 'profil')
+  const nestedNavigation = [
+    { page: 'monede' as const, label: 'Recompense', description: 'Monede HQS: sold, activitate și recompense.' },
+    { page: 'documente' as const, label: 'Documente', description: 'Documente, versiuni și semnături din tranzacții.' },
+  ]
   const nextRole = profile.role === 'CLIENT' ? 'OWNER' : 'CLIENT'
   const nextRoleLabel = ACCOUNT_ROLE_DEFINITIONS[nextRole].label
 
@@ -237,6 +241,8 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
           <summary id="profile-navigation-title" className="min-h-12 cursor-pointer scroll-mt-36 py-4 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Paginile contului</summary>
           <nav aria-label="Navigare din profil" className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <item.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </button>)}{nestedNavigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>)}</nav>
         </details>
         <div className="flex justify-end"><Button type="button" variant="ghost" className="min-h-11" onClick={() => navigateTo('profil')}>Înapoi sus</Button></div>

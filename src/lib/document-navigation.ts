@@ -2,6 +2,7 @@ import type { PageKey } from '@/store/use-app-store'
 import type { NavigationContext } from '@/store/slices/navigation'
 import { LS_KEYS } from '@/lib/constants'
 import { saveToLS } from '@/lib/storage'
+import { getPageDestination } from '@/lib/route-config'
 
 const APPOINTMENT_PARAM = 'appointment'
 const DEAL_PARAM = 'deal'
@@ -31,7 +32,8 @@ function replaceContext(
 ) {
   const url = getUrl()
   if (!url) return
-  url.searchParams.set('page', page)
+  url.pathname = getPageDestination(page)
+  url.searchParams.delete('page')
   if (appointmentId) url.searchParams.set(APPOINTMENT_PARAM, appointmentId)
   else url.searchParams.delete(APPOINTMENT_PARAM)
   if (dealId) url.searchParams.set(DEAL_PARAM, dealId)

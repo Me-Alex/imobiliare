@@ -638,7 +638,7 @@ function PropertyUnavailable({ standalone }: { standalone: boolean }) {
         <SearchX className="mx-auto h-10 w-10 text-muted-foreground" />
         <h1 className="mt-4 text-2xl font-bold">Proprietatea nu este disponibilă</h1>
         <p className="mt-2 text-sm text-muted-foreground">Anunțul nu există, a fost retras sau nu mai este publicat.</p>
-        <Button className="mt-6" onClick={() => standalone ? window.location.assign('/?page=proprietati') : useAppStore.getState().navigateTo('proprietati')}>
+        <Button className="mt-6" onClick={() => standalone ? window.location.assign('/proprietati') : useAppStore.getState().navigateTo('proprietati')}>
           Vezi proprietățile active
         </Button>
       </div>

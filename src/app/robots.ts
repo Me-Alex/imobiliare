@@ -4,7 +4,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hqs-imobiliare.flo
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/?page=admin', '/?page=crm', '/?page=deal-room', '/?page=owner-dashboard'] },
+    rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/admin', '/cont', '/login', '/dev/'] },
     sitemap: `${SITE_URL}/sitemap.xml`,
   }
 }

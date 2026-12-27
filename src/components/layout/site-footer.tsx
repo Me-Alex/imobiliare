@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { writeBrowserPreference } from '@/lib/storage'
-import { Building2, Mail, Phone, MapPin, ArrowUp, Loader2 } from 'lucide-react'
+import { Building2, Mail, MapPin, ArrowUp, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -11,6 +11,8 @@ import { useAppStore } from '@/store/use-app-store'
 import { isValidEmail } from '@/lib/validators'
 import { LS_KEYS } from '@/lib/constants'
 import { PUBLIC_NAVIGATION } from '@/lib/navigation-config'
+import { getPageDestination } from '@/lib/route-config'
+import { buildCatalogUrl } from '@/lib/catalog-url'
 
 const propertyTypes = ['Apartamente', 'Case', 'Vile', 'Terenuri', 'Spații comerciale', 'Apartamente 1+ cameră']
 
@@ -34,15 +36,7 @@ export function SiteFooter() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [newsletterResult, setNewsletterResult] = useState('')
   const submitting = useRef(false)
-  const {
-    navigateTo,
-    resetFilters,
-    setSelectedType,
-    setSelectedZone,
-    setSearchQuery,
-    setRooms,
-    setTransaction,
-  } = useAppStore()
+  const navigateTo = useAppStore((state) => state.navigateTo)
 
   const handleNewsletterSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -86,7 +80,7 @@ export function SiteFooter() {
     }
   }
 
-  const handlePropertyTypeClick = (type: string) => {
+  const propertyTypeUrl = (type: string) => {
     const typeMap: Record<string, string> = {
       'Apartamente': 'APARTMENT',
       'Case': 'HOUSE',
@@ -95,32 +89,19 @@ export function SiteFooter() {
       'Spații comerciale': 'COMMERCIAL',
       'Apartamente 1+ cameră': 'APARTMENT',
     }
-    resetFilters()
-    const mappedType = typeMap[type] || ''
-    setSelectedType(mappedType)
-    setRooms(type === 'Apartamente 1+ cameră' ? 1 : 0)
-    setSelectedZone('')
-    setSearchQuery('')
-    setTransaction('')
-    navigateTo('proprietati')
-  }
-
-  const handleSearchTermClick = (term: (typeof searchTerms)[number]) => {
-    resetFilters()
-    setSelectedType('type' in term ? term.type : '')
-    setSelectedZone('zone' in term ? term.zone : '')
-    setSearchQuery('query' in term ? term.query : '')
-    setRooms('rooms' in term ? term.rooms : 0)
-    setTransaction('transaction' in term ? term.transaction : '')
-    navigateTo('proprietati')
-  }
-
-  const handleContactClick = () => {
-    navigateTo('acasa')
-    window.requestAnimationFrame(() => {
-      document.getElementById('contact')?.scrollIntoView({ behavior: preferredScrollBehavior() })
+    return buildCatalogUrl({
+      selectedType: typeMap[type] || '',
+      rooms: type === 'Apartamente 1+ cameră' ? 1 : 0,
     })
   }
+
+  const searchTermUrl = (term: (typeof searchTerms)[number]) => buildCatalogUrl({
+    selectedType: 'type' in term ? term.type : '',
+    selectedZone: 'zone' in term ? term.zone : '',
+    searchQuery: 'query' in term ? term.query : '',
+    rooms: 'rooms' in term ? term.rooms : 0,
+    transaction: 'transaction' in term ? term.transaction : '',
+  })
 
   const handleCookiePreferences = () => {
     writeBrowserPreference(LS_KEYS.COOKIES_ACCEPTED, null)
@@ -144,16 +125,12 @@ export function SiteFooter() {
               </span>
             </button>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              Platformă de analiză imobiliară pentru București. Date verificate, tendințe de piață și proprietăți premium într-un singur loc.
+              Platformă imobiliară pentru București: proprietăți, zone și instrumente de căutare într-un singur loc. Prețurile și estimările sunt orientative.
             </p>
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Phone className="h-4 w-4" />
-                <span>+40 21 123 4567</span>
-              </div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Mail className="h-4 w-4" />
-                <span>contact@hqsimobiliare.ro</span>
+                <a href="mailto:contact@hqsimobiliare.ro" className="hover:text-foreground hover:underline">contact@hqsimobiliare.ro</a>
               </div>
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <MapPin className="h-4 w-4" />
@@ -208,24 +185,17 @@ export function SiteFooter() {
           <details className="border-t pt-1">
             <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Explorează site-ul</summary>
             <ul className="grid grid-cols-2 gap-x-3 pb-3">
-              {PUBLIC_NAVIGATION.map((link) => (
+              {PUBLIC_NAVIGATION.flatMap((item) => item.children?.length ? item.children : [item]).map((link) => (
                 <li key={link.label}>
-                  <button
-                    onClick={() => navigateTo(link.page)}
-                    className="min-h-11 text-left text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  <a
+                    href={getPageDestination(link.page)}
+                    onClick={(event) => { event.preventDefault(); navigateTo(link.page) }}
+                    className="inline-flex min-h-11 items-center text-left text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     {link.label}
-                  </button>
+                  </a>
                 </li>
               ))}
-              <li>
-                <button
-                  onClick={handleContactClick}
-                  className="min-h-11 text-left text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  Contact
-                </button>
-              </li>
             </ul>
           </details>
 
@@ -234,14 +204,13 @@ export function SiteFooter() {
             <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Căutări populare</summary>
             <div className="flex flex-wrap gap-2">
               {searchTerms.map((term) => (
-                <button
+                <a
                   key={term.label}
-                  type="button"
-                  onClick={() => handleSearchTermClick(term)}
-                  className="min-h-11 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  href={searchTermUrl(term)}
+                  className="inline-flex min-h-11 items-center rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   {term.label}
-                </button>
+                </a>
               ))}
             </div>
           </details>
@@ -252,12 +221,12 @@ export function SiteFooter() {
             <ul className="grid grid-cols-2 gap-x-3 pb-3">
               {propertyTypes.map((link) => (
                 <li key={link}>
-                  <button
-                    onClick={() => handlePropertyTypeClick(link)}
-                    className="min-h-11 text-left text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                  <a
+                    href={propertyTypeUrl(link)}
+                    className="inline-flex min-h-11 items-center text-left text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     {link}
-                  </button>
+                  </a>
                 </li>
               ))}
             </ul>
@@ -271,6 +240,7 @@ export function SiteFooter() {
           <p>&copy; {new Date().getFullYear()} HQS Imobiliare. Toate drepturile rezervate.</p>
           <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 pr-16 sm:w-auto sm:justify-center sm:pr-0">
             <a href="/confidentialitate" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Politica de confidențialitate</a>
+            <a href="/termeni" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Termeni și condiții</a>
             <button type="button" onClick={handleCookiePreferences} className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Preferințe cookies</button>
             <Separator orientation="vertical" className="hidden sm:block h-4" />
             <button

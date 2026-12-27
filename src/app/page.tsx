@@ -11,31 +11,22 @@ import { SiteHeader } from '@/components/layout/site-header'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
 import { ProfileWorkspace } from '@/components/account/profile-workspace'
 import { TransactionAccountWorkspace } from '@/components/account/transaction-account-workspace'
-import { FavoritesPanel } from '@/components/panels/favorites-panel'
-import { PriceAlertsPanel } from '@/components/panels/price-alerts-panel'
-import { SavedSearchesPanel } from '@/components/panels/saved-searches-panel'
 import { SiteFooter } from '@/components/layout/site-footer'
-import { PropertyDetailDialog } from '@/components/property/property-detail-dialog'
-import { PropertyCompare } from '@/components/property/property-compare'
-import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
-import { SaveSearchDialog } from '@/components/dialogs/save-search-dialog'
 import { CookieConsent } from '@/components/layout/cookie-consent'
-import { GalleryLightbox } from '@/components/dialogs/gallery-lightbox'
 import { BackToTop } from '@/components/layout/back-to-top'
-import { AIChatWidget } from '@/components/features/ai-chat-widget'
+import { MessageCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { AuthProvider, useAuth } from '@/contexts/auth-context'
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { canAccessAccountPage, getAllowedRolesForPage } from '@/lib/account-roles'
 import { useAppStore, type PageKey } from '@/store/use-app-store'
-import { isPageKey } from '@/store/slices/navigation'
 import { Toaster } from 'sonner'
 import { AcasaPage } from '@/views/acasa-page'
-import { NotificationsPanel } from '@/components/panels/notifications-panel'
 import { useCoinsHydration } from '@/hooks/use-coin-actions'
 import { useAuthReturnRedirect } from '@/hooks/use-auth-return-redirect'
 import { InactiveAccountGate } from '@/components/account/inactive-account-gate'
 import { isAccountWorkspacePage } from '@/lib/navigation-config'
-import { PATH_PAGE_MAP } from '@/lib/route-config'
+import { getPageForPath, legacyPageRedirect } from '@/lib/route-config'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -47,6 +38,19 @@ const queryClient = new QueryClient({
 })
 
 const viewLoading = () => <PageState compact tone="loading" title="Se încarcă pagina" description="Pregătim conținutul pentru tine." />
+
+// Account panels, dialogs and AI chat are lazy: public pages should not
+// download them until the user actually opens one (Phase 1 shell split).
+const FavoritesPanel = dynamic(() => import('@/components/panels/favorites-panel').then((m) => m.FavoritesPanel))
+const PriceAlertsPanel = dynamic(() => import('@/components/panels/price-alerts-panel').then((m) => m.PriceAlertsPanel))
+const SavedSearchesPanel = dynamic(() => import('@/components/panels/saved-searches-panel').then((m) => m.SavedSearchesPanel))
+const NotificationsPanel = dynamic(() => import('@/components/panels/notifications-panel').then((m) => m.NotificationsPanel))
+const PropertyDetailDialog = dynamic(() => import('@/components/property/property-detail-dialog').then((m) => m.PropertyDetailDialog))
+const PropertyCompare = dynamic(() => import('@/components/property/property-compare').then((m) => m.PropertyCompare))
+const ContactFormDialog = dynamic(() => import('@/components/dialogs/contact-form-dialog').then((m) => m.ContactFormDialog))
+const SaveSearchDialog = dynamic(() => import('@/components/dialogs/save-search-dialog').then((m) => m.SaveSearchDialog))
+const GalleryLightbox = dynamic(() => import('@/components/dialogs/gallery-lightbox').then((m) => m.GalleryLightbox))
+const AIChatWidget = dynamic(() => import('@/components/features/ai-chat-widget').then((m) => m.AIChatWidget))
 
 const ProprietatiPage = dynamic(() => import('@/views/proprietati-page').then((module) => module.ProprietatiPage), { loading: viewLoading })
 const AnalizaPage = dynamic(() => import('@/views/analiza-page').then((module) => module.AnalizaPage), { loading: viewLoading })
@@ -68,6 +72,10 @@ const PropertyPage = dynamic(() => import('@/views/property-page').then((module)
 const CrmPage = dynamic(() => import('@/views/crm-page').then((module) => module.CrmPage), { loading: viewLoading })
 const OwnerDashboardPage = dynamic(() => import('@/views/owner-dashboard-page').then((module) => module.OwnerDashboardPage), { loading: viewLoading })
 const ProprietatileMelePage = dynamic(() => import('@/views/proprietatile-mele-page').then((module) => module.ProprietatileMelePage), { loading: viewLoading })
+const ContactPage = dynamic(() => import('@/views/contact-page').then((module) => module.ContactPage), { loading: viewLoading })
+const FavoritePage = dynamic(() => import('@/views/favorite-page').then((module) => module.FavoritePage), { loading: viewLoading })
+const CautariSalvatePage = dynamic(() => import('@/views/cautari-salvate-page').then((module) => module.CautariSalvatePage), { loading: viewLoading })
+const ZonaPage = dynamic(() => import('@/views/zona-page').then((module) => module.ZonaPage), { loading: viewLoading })
 
 const pageComponents: Record<string, React.ComponentType<Record<string, unknown>>> = {
   acasa: AcasaPage,
@@ -93,10 +101,14 @@ const pageComponents: Record<string, React.ComponentType<Record<string, unknown>
   crm: CrmPage,
   'owner-dashboard': OwnerDashboardPage,
   'proprietatile-mele': ProprietatileMelePage,
+  contact: ContactPage,
+  favorite: FavoritePage,
+  'cautari-salvate': CautariSalvatePage,
+  zona: ZonaPage,
 }
 
 // Focused flows keep the shared header, but do not use the public marketing chrome.
-const focusedPages = new Set(['login', 'admin', 'adauga-proprietate', 'dashboard', 'profil', 'programare-vizionare', 'disponibilitate-staff', 'vizionarile-mele', 'documente', 'monede', 'deal-room', 'crm', 'owner-dashboard', 'proprietatile-mele'])
+const focusedPages = new Set(['login', 'admin', 'adauga-proprietate', 'dashboard', 'profil', 'programare-vizionare', 'disponibilitate-staff', 'vizionarile-mele', 'documente', 'monede', 'deal-room', 'crm', 'owner-dashboard', 'proprietatile-mele', 'favorite', 'cautari-salvate'])
 
 function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
   useCoinsHydration()
@@ -109,7 +121,11 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
     clearLightbox,
     chatOpen,
     setChatOpen,
+    selectedPropertySlug,
+    compareList,
   } = useAppStore()
+  const [chatEverOpened, setChatEverOpened] = useState(false)
+  if (chatOpen && !chatEverOpened) setChatEverOpened(true)
   const [contactOpen, setContactOpen] = useState(false)
   const [contactPropertyTitle, setContactPropertyTitle] = useState('')
   const [favoritesOpen, setFavoritesOpen] = useState(false)
@@ -118,15 +134,18 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
   const [savedSearchesOpen, setSavedSearchesOpen] = useState(false)
   const [saveSearchDialogOpen, setSaveSearchDialogOpen] = useState(false)
 
-  // Restore direct links and keep the SPA state in sync with browser Back/Forward.
+  // Legacy ?page= links redirect to clean URLs (preserving auth_callback,
+  // appointment/deal context and hash tokens); afterwards the pathname is
+  // the source of truth and Back/Forward simply re-reads it.
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const params = new URLSearchParams(window.location.search)
-    const propertySlug = params.get('property')
-    if (propertySlug) {
-      window.location.replace(`/proprietati/${encodeURIComponent(propertySlug)}`)
-      return
+
+    const redirectLegacy = () => {
+      const target = legacyPageRedirect(new URL(window.location.href))
+      if (target) window.history.replaceState(window.history.state, '', target)
+      return target
     }
+    redirectLegacy()
 
     try {
       const routeContext = sessionStorage.getItem('pm-route-viewing-context')
@@ -150,15 +169,12 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
     }
 
     const syncPageFromUrl = () => {
-      const requestedPage = new URLSearchParams(window.location.search).get('page')
-      const pathPage = PATH_PAGE_MAP[window.location.pathname]
-      const nextPage: PageKey = isPageKey(requestedPage) && pageComponents[requestedPage]
-        ? requestedPage
-        : pathPage && pageComponents[pathPage]
-          ? pathPage
-          : initialPage
-      useAppStore.setState({ currentPage: nextPage })
-      window.scrollTo({ top: 0, behavior: 'auto' })
+      redirectLegacy()
+      const pathPage = getPageForPath(window.location.pathname)
+      const nextPage: PageKey = pathPage && pageComponents[pathPage] ? pathPage : initialPage
+      if (useAppStore.getState().currentPage !== nextPage) {
+        useAppStore.setState({ currentPage: nextPage })
+      }
     }
 
     syncPageFromUrl()
@@ -208,28 +224,41 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       </main>
       </div>
       {!isFocusedPage && <SiteFooter />}
-      <PropertyDetailDialog onContact={handleContact} />
-      <PropertyCompare />
-      <ContactFormDialog
+      {selectedPropertySlug && <PropertyDetailDialog onContact={handleContact} />}
+      {compareList.length > 0 && <PropertyCompare />}
+      {contactOpen && <ContactFormDialog
         open={contactOpen}
         onOpenChange={setContactOpen}
         propertyTitle={contactPropertyTitle}
-      />
-      <FavoritesPanel open={favoritesOpen} onOpenChange={setFavoritesOpen} />
-      <PriceAlertsPanel open={priceAlertsOpen} onOpenChange={setPriceAlertsOpen} />
-      <NotificationsPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />
-      <SavedSearchesPanel open={savedSearchesOpen} onOpenChange={setSavedSearchesOpen} />
-      <SaveSearchDialog open={saveSearchDialogOpen} onOpenChange={setSaveSearchDialogOpen} />
+      />}
+      {favoritesOpen && <FavoritesPanel open={favoritesOpen} onOpenChange={setFavoritesOpen} />}
+      {priceAlertsOpen && <PriceAlertsPanel open={priceAlertsOpen} onOpenChange={setPriceAlertsOpen} />}
+      {notificationsOpen && <NotificationsPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />}
+      {savedSearchesOpen && <SavedSearchesPanel open={savedSearchesOpen} onOpenChange={setSavedSearchesOpen} />}
+      {saveSearchDialogOpen && <SaveSearchDialog open={saveSearchDialogOpen} onOpenChange={setSaveSearchDialogOpen} />}
       <CookieConsent />
-      <GalleryLightbox
+      {lightboxImages.length > 0 && <GalleryLightbox
         key={lightboxImages.join(',')}
         images={lightboxImages}
         initialIndex={lightboxIndex}
         open={lightboxImages.length > 0}
         onClose={clearLightbox}
-      />
+      />}
       <Toaster richColors position="bottom-right" />
-      <AIChatWidget hideLauncher={Boolean(user && isAccountWorkspacePage(currentPage))} open={chatOpen} onOpenChange={setChatOpen} />
+      {chatEverOpened ? (
+        <AIChatWidget hideLauncher={Boolean(user && isAccountWorkspacePage(currentPage))} open={chatOpen} onOpenChange={setChatOpen} />
+      ) : !chatOpen && !(user && isAccountWorkspacePage(currentPage)) && (
+        <div className="fixed bottom-6 right-6" style={{ zIndex: 35 }}>
+          <Button
+            size="icon"
+            className="h-14 w-14 rounded-full shadow-lg transition-shadow hover:shadow-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
+            onClick={() => setChatOpen(true)}
+            aria-label="Deschide chat asistent"
+          >
+            <MessageCircle className="h-6 w-6" />
+          </Button>
+        </div>
+      )}
       {currentPage !== 'profil' && currentPage !== 'deal-room' && <BackToTop />}
     </div>
   )
