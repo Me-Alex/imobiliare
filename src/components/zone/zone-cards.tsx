@@ -149,7 +149,7 @@ export function ZoneCards() {
                             <MapPin className="h-4 w-4 text-primary" />
                           </div>
                           <div>
-                            <h3 className="font-semibold text-sm leading-tight">{zone.name}</h3>
+                            <h3 className="font-semibold text-sm leading-tight"><a href={`/zone/${zone.slug}`} className="hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{zone.name}</a></h3>
                             {zone.sector && <p className="text-xs text-muted-foreground">{formatSector(zone.sector)}</p>}
                           </div>
                         </div>

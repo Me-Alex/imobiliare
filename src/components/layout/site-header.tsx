@@ -27,7 +27,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { LS_KEYS } from '@/lib/constants'
 import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
-import { getAccountMenuItems, isAccountWorkspacePage, PUBLIC_NAVIGATION } from '@/lib/navigation-config'
+import { getAccountMenuItems, isAccountWorkspacePage, PUBLIC_NAVIGATION, type NavigationItem } from '@/lib/navigation-config'
+import { getPageDestination } from '@/lib/route-config'
 
 function NotificationsBadge() {
   const [count, setCount] = useState(0)
@@ -66,7 +67,7 @@ interface SiteHeaderProps {
   onOpenSavedSearches?: () => void
 }
 
-export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotifications, onOpenSavedSearches }: SiteHeaderProps) {
+export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeaderProps) {
   const [savedSearchCount, setSavedSearchCount] = useState(0)
 
   useEffect(() => {
@@ -137,34 +138,60 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
           </span>
         </button>
 
-        {/* Desktop Nav */}
-        <nav className="hidden xl:flex items-center gap-1" aria-label="Navigare principală">
+        {/* Desktop Nav: 5 intent items, usable from lg (1024px) */}
+        <nav className="hidden lg:flex items-center gap-0.5" aria-label="Navigare principală">
           {(inWorkspace ? PUBLIC_NAVIGATION.filter(item => item.page === 'proprietati') : PUBLIC_NAVIGATION).map((item) => {
-            const isActive = currentPage === item.page || (currentPage === 'proprietate' && item.page === 'proprietati')
+            const isActive = currentPage === item.page
+              || (currentPage === 'proprietate' && item.page === 'proprietati')
+              || (currentPage === 'zona' && item.page === 'zone')
+              || Boolean(item.children?.some((child) => child.page === currentPage))
+            const linkClass = cn(
+              'px-2.5 py-2 text-sm font-medium rounded-md transition-colors relative whitespace-nowrap',
+              isActive ? 'text-foreground bg-accent' : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
+            )
+            if (!item.children?.length) {
+              return (
+                <a
+                  key={item.label}
+                  href={getPageDestination(item.page)}
+                  onClick={(event) => { event.preventDefault(); navigateTo(item.page) }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={linkClass}
+                >
+                  {item.label}
+                </a>
+              )
+            }
             return (
-              <button
-                key={item.page}
-                onClick={() => navigateTo(item.page)}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  'px-3 py-2 text-sm font-medium rounded-md transition-all duration-200 relative',
-                  isActive
-                    ? 'text-foreground bg-accent'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-accent/50'
-                )}
-              >
-                {item.label}
-                {isActive && (
-                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 h-0.5 w-6 rounded-full bg-primary" />
-                )}
-              </button>
+              <DropdownMenu key={item.label}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" aria-current={isActive ? 'page' : undefined} className={cn(linkClass, 'inline-flex items-center gap-1')}>
+                    {item.label}
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-64">
+                  {item.children.map((child: NavigationItem) => (
+                    <DropdownMenuItem key={child.label} asChild>
+                      <a
+                        href={getPageDestination(child.page)}
+                        onClick={(event) => { event.preventDefault(); navigateTo(child.page) }}
+                        aria-current={currentPage === child.page ? 'page' : undefined}
+                        className="py-2.5"
+                      >
+                        {child.label}
+                      </a>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )
           })}
         </nav>
 
         {/* Right side */}
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="relative h-10 w-10" aria-label={`Favorite (${favorites.length})`} onClick={onOpenFavorites}>
+          <Button variant="ghost" size="icon" className="relative h-10 w-10" aria-label={`Favorite (${favorites.length})`} onClick={() => navigateTo('favorite')}>
             <Heart className="h-5 w-5" />
             {favorites.length > 0 && <Badge className="absolute -right-1 -top-1 h-5 min-w-5 justify-center px-1 text-xs">{favorites.length}</Badge>}
           </Button>
@@ -175,7 +202,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
-              <DropdownMenuItem onClick={onOpenSavedSearches} className="gap-2 py-3">
+              <DropdownMenuItem onClick={() => navigateTo('cautari-salvate')} className="gap-2 py-3">
                 <Bookmark className="h-4 w-4" /> Căutări salvate
                 {savedSearchCount > 0 && <Badge variant="secondary" className="ml-auto">{savedSearchCount}</Badge>}
               </DropdownMenuItem>
@@ -240,7 +267,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                 {inWorkspace && <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => navigateTo('proprietati')}>Caută proprietăți</DropdownMenuItem>
-                  <DropdownMenuItem onClick={onOpenSavedSearches}>Căutări salvate</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigateTo('cautari-salvate')}>Căutări salvate</DropdownMenuItem>
                   <DropdownMenuItem onClick={onOpenPriceAlerts}>Alerte de preț</DropdownMenuItem>
                   <DropdownMenuItem onClick={onOpenNotifications}>Notificări</DropdownMenuItem>
                   <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>Schimbă tema</DropdownMenuItem>
@@ -261,7 +288,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
           {/* Mobile Menu */}
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className={cn("xl:hidden", inWorkspace && "hidden")} aria-label="Meniu">
+              <Button variant="ghost" size="icon" className={cn("lg:hidden", inWorkspace && "hidden")} aria-label="Meniu">
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
@@ -273,12 +300,13 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                 </SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col gap-1 mt-4" aria-label="Navigare mobilă">
-                {PUBLIC_NAVIGATION.map((item) => {
+                {PUBLIC_NAVIGATION.flatMap((item) => item.children?.length ? item.children : [item]).map((item) => {
                   const isActive = currentPage === item.page || (currentPage === 'proprietate' && item.page === 'proprietati')
                   return (
-                    <button
-                      key={item.page}
-                      onClick={() => handleMobileNav(item.page)}
+                    <a
+                      key={item.label}
+                      href={getPageDestination(item.page)}
+                      onClick={(event) => { event.preventDefault(); handleMobileNav(item.page) }}
                       aria-current={isActive ? 'page' : undefined}
                       className={cn(
                         'flex items-center rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
@@ -291,7 +319,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                       {isActive && (
                         <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />
                       )}
-                    </button>
+                    </a>
                   )
                 })}
               </nav>
@@ -304,7 +332,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                 className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 onClick={() => {
                   setMobileMenuOpen(false)
-                  onOpenFavorites?.()
+                  navigateTo('favorite')
                 }}
               >
                 <span className="flex items-center gap-2">
@@ -344,7 +372,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                 className="flex items-center justify-between w-full rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground mt-1"
                 onClick={() => {
                   setMobileMenuOpen(false)
-                  onOpenSavedSearches?.()
+                  navigateTo('cautari-salvate')
                 }}
               >
                 <span className="flex items-center gap-2">

@@ -1,4 +1,5 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
+import { parseCatalogParams, type CatalogFilterState } from '@/lib/catalog-url'
 import type { StateCreator } from 'zustand'
 
 export interface FiltersSlice {
@@ -31,40 +32,51 @@ export interface FiltersSlice {
   virtualTourFilter: 'all' | 'with' | 'without'
   setVirtualTourFilter: (v: 'all' | 'with' | 'without') => void
   resetFilters: () => void
+  setCatalogState: (state: CatalogFilterState) => void
 }
 
-export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => ({
-  searchQuery: '',
+function initialCatalogState(): CatalogFilterState | null {
+  if (typeof window === 'undefined') return null
+  if (window.location.pathname !== '/proprietati') return null
+  return parseCatalogParams(new URLSearchParams(window.location.search))
+}
+
+export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
+  const initial = initialCatalogState()
+  return {
+  searchQuery: initial?.searchQuery ?? '',
   setSearchQuery: (q) => set({ searchQuery: q }),
-  selectedZone: '',
+  selectedZone: initial?.selectedZone ?? '',
   setSelectedZone: (z) => set({ selectedZone: z }),
-  selectedType: '',
+  selectedType: initial?.selectedType ?? '',
   setSelectedType: (t) => set({ selectedType: t }),
-  priceRange: [0, null],
+  priceRange: initial?.priceRange ?? [0, null],
   setPriceRange: (range) => set({ priceRange: range }),
-  viewMode: 'grid',
+  viewMode: initial?.viewMode ?? 'grid',
   setViewMode: (mode) => set({ viewMode: mode }),
-  mapViewMode: false,
+  mapViewMode: initial?.mapViewMode ?? false,
   setMapViewMode: (v) => set({ mapViewMode: v }),
   selectedPropertySlug: null,
   setSelectedPropertySlug: (slug) => set({ selectedPropertySlug: slug }),
-  rooms: 0,
+  rooms: initial?.rooms ?? 0,
   setRooms: (r) => set({ rooms: r }),
-  transaction: '',
+  transaction: initial?.transaction ?? '',
   setTransaction: (t) => set({ transaction: t }),
-  featuredOnly: false,
+  featuredOnly: initial?.featuredOnly ?? false,
   setFeaturedOnly: (v) => set({ featuredOnly: v }),
-  sort: '',
+  sort: initial?.sort ?? '',
   setSort: (s) => set({ sort: s }),
-  minArea: '',
+  minArea: initial?.minArea ?? '',
   setMinArea: (v) => set({ minArea: v }),
-  maxArea: '',
+  maxArea: initial?.maxArea ?? '',
   setMaxArea: (v) => set({ maxArea: v }),
-  virtualTourFilter: 'all',
+  virtualTourFilter: initial?.virtualTourFilter ?? 'all',
   setVirtualTourFilter: (v) => set({ virtualTourFilter: v }),
   resetFilters: () => set({
     searchQuery: '', selectedZone: '', selectedType: '', priceRange: [0, null],
     rooms: 0, transaction: '', featuredOnly: false, sort: '', minArea: '', maxArea: '',
     virtualTourFilter: 'all',
   }),
-})
+  setCatalogState: (state) => set({ ...state }),
+  }
+}

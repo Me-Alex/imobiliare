@@ -8,7 +8,8 @@ export function readDocumentSection(url: URL): DocumentSection {
 
 export function documentSectionUrl(url: URL, appointmentId: string | null, section: DocumentSection = 'overview'): URL {
   const next = new URL(url)
-  next.searchParams.set('page', 'documente')
+  next.pathname = '/cont/documente'
+  next.searchParams.delete('page')
   next.searchParams.delete('focus')
   if (appointmentId) next.searchParams.set('appointment', appointmentId)
   else {

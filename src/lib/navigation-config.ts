@@ -4,7 +4,9 @@ import {
   BriefcaseBusiness,
   CalendarCheck,
   CalendarPlus,
+  Bookmark,
   CircleDollarSign,
+  Heart,
   FileText,
   LayoutDashboard,
   Plus,
@@ -20,6 +22,7 @@ import type { PageKey } from '@/store/slices/navigation'
 export interface NavigationItem {
   label: string
   page: PageKey
+  children?: readonly NavigationItem[]
 }
 export interface AccountNavigationItem extends NavigationItem {
   description: string
@@ -27,12 +30,33 @@ export interface AccountNavigationItem extends NavigationItem {
 }
 
 export const PUBLIC_NAVIGATION: readonly NavigationItem[] = [
-  { label: 'Acasă', page: 'acasa' },
   { label: 'Proprietăți', page: 'proprietati' },
-  { label: 'Analiză', page: 'analiza' },
-  { label: 'Zone', page: 'zone' },
-  { label: 'Servicii', page: 'servicii' },
-  { label: 'Despre noi', page: 'de-ce-noi' },
+  {
+    label: 'Zone & piață',
+    page: 'zone',
+    children: [
+      { label: 'Zone', page: 'zone' },
+      { label: 'Analiză piață', page: 'analiza' },
+    ],
+  },
+  {
+    label: 'Vând',
+    page: 'evaluare',
+    children: [
+      { label: 'Evaluare proprietate', page: 'evaluare' },
+      { label: 'Adaugă proprietate', page: 'adauga-proprietate' },
+      { label: 'Servicii pentru proprietari', page: 'servicii' },
+    ],
+  },
+  { label: 'Calculator', page: 'calculator' },
+  {
+    label: 'Despre / Contact',
+    page: 'de-ce-noi',
+    children: [
+      { label: 'Despre noi', page: 'de-ce-noi' },
+      { label: 'Contact', page: 'contact' },
+    ],
+  },
 ]
 
 const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
@@ -50,22 +74,19 @@ const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
   'deal-room': { label: 'Tranzacții', page: 'deal-room', icon: WalletCards, description: 'Oferte, documente și pașii următori' },
   documente: { label: 'Documente', page: 'documente', icon: FileText, description: 'Documente, versiuni și semnături' },
   monede: { label: 'Recompense', page: 'monede', icon: CircleDollarSign, description: 'Monede HQS: sold, activitate și recompense' },
+  favorite: { label: 'Favorite', page: 'favorite', icon: Heart, description: 'Proprietăți salvate pentru comparație' },
+  'cautari-salvate': { label: 'Căutări salvate', page: 'cautari-salvate', icon: Bookmark, description: 'Criterii salvate și alerte de preț' },
   profil: { label: 'Profil', page: 'profil', icon: User, description: 'Datele și preferințele contului' },
 }
 
 const ACCOUNT_MENU_ORDER: Record<AccountRole, readonly string[]> = {
-  CLIENT: ['dashboard', 'programare-vizionare', 'vizionarile-mele', 'deal-room', 'documente', 'monede', 'profil'],
-  OWNER: ['dashboard', 'proprietatile-mele', 'owner-dashboard', 'vizionarile-mele', 'deal-room', 'documente', 'monede', 'profil'],
-  AGENT: ['dashboard', 'crm', 'adauga-proprietate', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff', 'monede', 'profil'],
-  ADMIN: ['admin', 'dashboard', 'crm', 'admin-property-portfolio', 'admin-owner-performance', 'adauga-proprietate', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff', 'monede', 'profil'],
+  CLIENT: ['dashboard', 'vizionarile-mele', 'favorite', 'cautari-salvate', 'deal-room', 'profil'],
+  OWNER: ['dashboard', 'proprietatile-mele', 'vizionarile-mele', 'deal-room', 'owner-dashboard', 'profil'],
+  AGENT: ['dashboard', 'crm', 'vizionarile-mele', 'deal-room', 'disponibilitate-staff', 'profil'],
+  ADMIN: ['admin', 'crm', 'admin-property-portfolio', 'vizionarile-mele', 'deal-room', 'profil'],
 }
 
-const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = {
-  CLIENT: ['dashboard', 'vizionarile-mele', 'deal-room', 'documente'],
-  OWNER: ['dashboard', 'proprietatile-mele', 'owner-dashboard', 'vizionarile-mele', 'deal-room', 'documente'],
-  AGENT: ['dashboard', 'crm', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff'],
-  ADMIN: ['admin', 'crm', 'admin-property-portfolio', 'admin-owner-performance', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff'],
-}
+const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = ACCOUNT_MENU_ORDER
 
 const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
   'admin',
@@ -81,6 +102,8 @@ const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
   'crm',
   'owner-dashboard',
   'proprietatile-mele',
+  'favorite',
+  'cautari-salvate',
 ])
 
 function resolveItems(order: readonly string[]): AccountNavigationItem[] {
@@ -93,8 +116,8 @@ export function getAccountMenuItems(role: AccountRole): AccountNavigationItem[] 
 
 export function getAccountNavigationGroups(role: AccountRole) {
   const items = getAccountMenuItems(role)
-  const workflow: PageKey[] = ['dashboard', 'programare-vizionare', 'vizionarile-mele', 'deal-room', 'documente']
-  const account: PageKey[] = ['profil', 'monede']
+  const workflow: PageKey[] = ['dashboard', 'programare-vizionare', 'vizionarile-mele', 'favorite', 'cautari-salvate', 'deal-room', 'documente']
+  const account: PageKey[] = ['profil']
   return [
     { label: 'Dosare și programări', items: items.filter(item => workflow.includes(item.page)) },
     { label: 'Proprietăți și echipă', items: items.filter(item => !workflow.includes(item.page) && !account.includes(item.page)) },

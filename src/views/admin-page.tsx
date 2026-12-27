@@ -424,7 +424,11 @@ export function AdminPage() {
   const [data, setData] = useState<AdminDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<AdminTab>('home')
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    if (typeof window === 'undefined') return 'home'
+    const section = new URLSearchParams(window.location.search).get('sectiune')
+    return ADMIN_SECTIONS.some((item) => item.value === section) ? (section as AdminTab) : 'home'
+  })
   const [globalSearch, setGlobalSearch] = useState('')
   const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -747,6 +751,12 @@ export function AdminPage() {
     setActiveTab(tab)
     setSearch('')
     setFocusedRecordId(null)
+    if (typeof window !== 'undefined' && window.location.pathname === '/admin') {
+      const next = tab === 'home' ? '/admin' : `/admin?sectiune=${tab}`
+      if (`${window.location.pathname}${window.location.search}` !== next) {
+        window.history.pushState(window.history.state, '', next)
+      }
+    }
   }
 
   const openWorkItem = (destination: WorkDestination) => {

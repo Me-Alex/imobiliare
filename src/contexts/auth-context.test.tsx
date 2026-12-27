@@ -98,7 +98,7 @@ describe('Supabase account lifecycle', () => {
     const result = await auth.signUp('demo@example.test', 'test-password', 'Demo', 'OWNER')
     expect(result.needsEmailConfirmation).toBe(true)
     expect(mocks.signUp).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({
-      emailRedirectTo: `${location.origin}/?page=login&auth_callback=email`,
+      emailRedirectTo: `${location.origin}/login?auth_callback=email`,
       data: { full_name: 'Demo', account_type: 'OWNER' },
     }) }))
     mocks.signUp.mockResolvedValue({ data: { session: session() }, error: null })

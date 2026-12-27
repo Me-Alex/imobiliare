@@ -54,7 +54,8 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
 
   const changeContext = useCallback((next: TransactionContext, replace = false) => {
     const url = new URL(window.location.href)
-    url.searchParams.set('page', 'deal-room')
+    url.pathname = '/cont/tranzactii'
+    url.searchParams.delete('page')
     if (next.dealId) url.searchParams.set('deal', next.dealId)
     else url.searchParams.delete('deal')
     if (next.appointmentId) url.searchParams.set('appointment', next.appointmentId)
@@ -107,7 +108,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
   useEffect(() => {
     alive.current = true
     const syncContext = () => {
-      if (!activeRef.current || new URL(window.location.href).searchParams.get('page') !== 'deal-room') return
+      if (!activeRef.current || !window.location.pathname.startsWith('/cont/tranzactii')) return
       const next = readContext()
       contextRef.current = next
       setContext(next)

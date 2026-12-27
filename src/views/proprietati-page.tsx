@@ -13,12 +13,14 @@ import { useAppStore } from '@/store/use-app-store'
 import { useProperties, type PropertyFilters as QueryPropertyFilters } from '@/hooks/use-properties'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
+import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
 
 interface ProprietatiPageProps {
   onSaveSearch?: () => void
 }
 
 export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
+  useCatalogUrlSync()
   const {
     mapViewMode,
     selectedType,

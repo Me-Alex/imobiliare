@@ -14,7 +14,7 @@ export default function PropertyNotFound() {
           Anunțul a fost retras, adresa nu este corectă sau proprietatea nu mai este publicată.
         </p>
         <Button asChild className="mt-6 gap-2">
-          <Link href="/?page=proprietati">
+          <Link href="/proprietati">
             <Home className="h-4 w-4" />
             Vezi proprietățile active
           </Link>
