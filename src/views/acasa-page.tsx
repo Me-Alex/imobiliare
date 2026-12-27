@@ -8,7 +8,6 @@ import { HeroSection } from '@/components/marketing/hero-section'
 import { StatsSection } from '@/components/marketing/stats-section'
 import { RecentlyViewed } from '@/components/panels/recently-viewed'
 import { PropertyCard } from '@/components/property/property-card'
-import { PartnersSection } from '@/components/marketing/partners-section'
 import { CtaSection } from '@/components/marketing/cta-section'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
@@ -107,7 +106,6 @@ export function AcasaPage(_props: AcasaPageProps) {
       <hr className="section-divider" />
       <RecentlyViewed />
       <StatsSection />
-      <PartnersSection />
       <CtaSection />
     </>
   )

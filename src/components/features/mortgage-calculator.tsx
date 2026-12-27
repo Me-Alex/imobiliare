@@ -262,7 +262,7 @@ export function MortgageCalculator() {
                   <div className="flex items-center justify-between">
                     <Label className="flex items-center gap-2" htmlFor="interest-rate">
                       <TrendingUp className="h-4 w-4 text-primary" />
-                      Dobanda anuala
+                      Dobândă anuală (exemplu)
                     </Label>
                     <div className="relative w-20">
                       <Input
@@ -292,6 +292,7 @@ export function MortgageCalculator() {
                     <span>2%</span>
                     <span>10%</span>
                   </div>
+                  <p className="text-xs text-muted-foreground">Valoare de pornire pentru estimare. Înlocuiește-o cu dobânda din oferta băncii tale.</p>
                 </div>
               </CardContent>
             </Card>
@@ -343,7 +344,7 @@ export function MortgageCalculator() {
                     </Badge>
                   </motion.div>
                   <div className="rounded-lg bg-muted/50 p-3">
-                    <p className="text-xs text-muted-foreground">Dobanda totala</p>
+                    <p className="text-xs text-muted-foreground">Dobândă totală estimată</p>
                     <p className="text-base font-semibold">
                       {formatPrice(results.totalInterest)}
                     </p>
@@ -424,7 +425,7 @@ export function MortgageCalculator() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="inline-block h-3 w-3 rounded-sm bg-muted-foreground/40" />
-                          <span className="text-muted-foreground">Dobanda</span>
+                          <span className="text-muted-foreground">Dobândă</span>
                           <span className="ml-auto font-semibold">
                             {formatPrice(results.totalInterest)}
                           </span>

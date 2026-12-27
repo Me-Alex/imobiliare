@@ -19,7 +19,7 @@ import { formatPrice } from '@/lib/utils'
 
 const priceTrendConfig: ChartConfig = {
   avgPriceSqm: {
-    label: 'Pret mediu/m²',
+    label: 'Preț mediu/m²',
     color: 'var(--chart-1)',
   },
 }
@@ -30,15 +30,15 @@ const listingSoldConfig: ChartConfig = {
     color: 'var(--chart-1)',
   },
   soldCount: {
-    label: 'Vandute',
+    label: 'Vândute',
     color: 'var(--chart-3)',
   },
 }
 
 const typeConfig: ChartConfig = {
   APARTMENT: { label: 'Apartament', color: 'var(--chart-1)' },
-  HOUSE: { label: 'Casa', color: 'var(--chart-2)' },
-  VILLA: { label: 'Vila', color: 'var(--chart-3)' },
+  HOUSE: { label: 'Casă', color: 'var(--chart-2)' },
+  VILLA: { label: 'Vilă', color: 'var(--chart-3)' },
   LAND: { label: 'Teren', color: 'var(--chart-4)' },
   COMMERCIAL: { label: 'Comercial', color: 'var(--chart-5)' },
 }
@@ -53,8 +53,8 @@ const PIE_COLORS = [
 
 const typeLabels: Record<string, string> = {
   APARTMENT: 'Apartament',
-  HOUSE: 'Casa',
-  VILLA: 'Vila',
+  HOUSE: 'Casă',
+  VILLA: 'Vilă',
   LAND: 'Teren',
   COMMERCIAL: 'Comercial',
 }
@@ -84,13 +84,13 @@ function StatPill({
           {trend === 'up' && (
             <span className="flex items-center text-xs text-emerald-600 dark:text-emerald-400">
               <ArrowUpRight className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">+12%</span>
+              <span className="hidden sm:inline">orientativ</span>
             </span>
           )}
           {trend === 'down' && (
             <span className="flex items-center text-xs text-red-500">
               <ArrowDownRight className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">-3%</span>
+              <span className="hidden sm:inline">orientativ</span>
             </span>
           )}
           {trend === 'stable' && (
@@ -196,12 +196,12 @@ export function MarketAnalytics() {
         >
           <div className="mb-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
             <div>
-              <h2 className="text-3xl font-bold tracking-tight">Analiza de Piata</h2>
-              <p className="text-muted-foreground mt-2">Tendinte si statistici imobiliare in timp real pentru Bucuresti.</p>
+              <h2 className="text-3xl font-bold tracking-tight">Analiză de piață</h2>
+              <p className="text-muted-foreground mt-2">Indicatori calculați din anunțurile platformei. Sunt orientativi și nu înlocuiesc o evaluare sau o sursă oficială de piață.</p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary shrink-0 badge-glow">
               <Clock className="h-3.5 w-3.5" />
-              Perioada: Ultimele 8 saptamani
+              Perioadă: datele disponibile în platformă
             </span>
           </div>
 
@@ -211,30 +211,30 @@ export function MarketAnalytics() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <StatPill
               icon={DollarSign}
-              label="Volum total piata"
+              label="Valoarea anunțurilor"
               value={formatPrice(totalVolume)}
-              description="Valoarea totala a proprietatilor"
+              description="Suma prețurilor anunțurilor încărcate"
               trend="up"
             />
             <StatPill
               icon={TrendingUp}
-              label="Pret mediu"
+              label="Preț mediu"
               value={formatPrice(avgPrice)}
-              description="Pretul mediu per proprietate"
+              description="Medie orientativă per anunț încărcat"
               trend="up"
             />
             <StatPill
               icon={BarChart3}
               label="Zone active"
               value={listingSoldData.length?.toString() || '0'}
-              description="Zone cu tranzactii active"
+              description="Zone prezente în datele încărcate"
               trend="stable"
             />
             <StatPill
               icon={PieChartIcon}
-              label="Tip cel mai popular"
+              label="Tip frecvent"
               value={typeLabels[typeDistribution[0]?.name] || '-'}
-              description={`${typeDistribution[0]?.value || 0} proprietati`}
+              description={`${typeDistribution[0]?.value || 0} proprietăți`}
               trend="up"
             />
           </div>
@@ -244,8 +244,8 @@ export function MarketAnalytics() {
             {/* Area chart - Price trend */}
             <Card className="glass-card py-0 gap-0 rounded-2xl overflow-hidden relative">
               <CardHeader className="pb-2 relative z-10">
-                <CardTitle className="text-base">Evolutie Pret mediu/m²</CardTitle>
-                <CardDescription>Tendinta saptamanala a pretului mediu per metru patrat</CardDescription>
+                <CardTitle className="text-base">Evoluție preț mediu/m²</CardTitle>
+                <CardDescription>Preț mediu pe metru pătrat, din datele disponibile</CardDescription>
               </CardHeader>
               <CardContent className="pb-6 relative z-10">
                 {priceTrendData.length > 0 ? (
@@ -276,8 +276,8 @@ export function MarketAnalytics() {
             {/* Bar chart - Listed vs Sold */}
             <Card className="glass-card py-0 gap-0 rounded-2xl overflow-hidden relative">
               <CardHeader className="pb-2 relative z-10">
-                <CardTitle className="text-base">Listate vs Vandute</CardTitle>
-                <CardDescription>Comparatie proprietati listate si vandute pe zone</CardDescription>
+                <CardTitle className="text-base">Listate vs. vândute</CardTitle>
+                <CardDescription>Comparație între proprietăți listate și vândute, pe zone</CardDescription>
               </CardHeader>
               <CardContent className="pb-6 relative z-10">
                 {listingSoldData.length > 0 ? (
@@ -304,8 +304,8 @@ export function MarketAnalytics() {
             {typeDistribution.length > 0 && (
               <Card className="glass-card py-0 gap-0 lg:col-span-2 rounded-2xl overflow-hidden relative">
                 <CardHeader className="pb-2 relative z-10">
-                  <CardTitle className="text-base">Distributia pe Tip de Proprietate</CardTitle>
-                  <CardDescription>Proportia fiecarui tip de proprietate din piata</CardDescription>
+                  <CardTitle className="text-base">Distribuția pe tip de proprietate</CardTitle>
+                  <CardDescription>Proporția fiecărui tip între anunțurile încărcate</CardDescription>
                 </CardHeader>
                 <CardContent className="pb-6 relative z-10">
                   <ChartContainer config={typeConfig} className="h-[320px] w-full max-w-md mx-auto">

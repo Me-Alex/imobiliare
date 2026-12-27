@@ -1,7 +1,7 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { BarChart3, TrendingUp, Activity, PieChart } from 'lucide-react'
+import { BarChart3, MapPin, Scale, Info } from 'lucide-react'
 import { MarketAnalytics } from '@/components/features/market-analytics'
 import { ZoneCards } from '@/components/zone/zone-cards'
 import { ZoneMap } from '@/components/zone/zone-map'
@@ -13,17 +13,17 @@ export function AnalizaPage() {
     <>
       <PageHero
         icon={BarChart3}
-        title="Analiza de Piata"
-        description="Tendinte, preturi si statistici imobiliare in Bucuresti"
-        breadcrumb={[{ label: 'Acasa', page: 'acasa' }, { label: 'Analiza Piata' }]}
+        title="Analiză de piață"
+        description="Prețuri și anunțuri din București, prezentate cu sursa și limitele datelor"
+        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Analiză de piață' }]}
       >
         {/* Quick stat pills */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {[
-            { icon: TrendingUp, label: 'Tendinta', value: 'In crestere +4.2%', color: 'text-emerald-600 dark:text-emerald-400' },
-            { icon: Activity, label: 'Tranzactii/luna', value: '1,240+', color: 'text-amber-600 dark:text-amber-400' },
-            { icon: PieChart, label: 'Cerere vs Oferta', value: 'Raport 1:1.3', color: 'text-rose-600 dark:text-rose-400' },
-            { icon: BarChart3, label: 'Pret mediu/m²', value: '€2,850', color: 'text-teal-600 dark:text-teal-400' },
+            { icon: BarChart3, label: 'Sursă', value: 'Anunțurile platformei', color: 'text-emerald-600 dark:text-emerald-400' },
+            { icon: MapPin, label: 'Acoperire', value: 'Zone din București', color: 'text-amber-600 dark:text-amber-400' },
+            { icon: Scale, label: 'Interpretare', value: 'Valori orientative', color: 'text-rose-600 dark:text-rose-400' },
+            { icon: Info, label: 'De reținut', value: 'Verifică fiecare anunț', color: 'text-teal-600 dark:text-teal-400' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}

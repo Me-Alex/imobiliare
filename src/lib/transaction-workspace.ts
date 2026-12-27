@@ -375,7 +375,7 @@ export function getDealStageGate(
       return { ok: false, reason: 'Creeaza checklistul de documente inainte de finalizarea tranzactiei.' }
     }
     if (documentSummary.blocked > 0) {
-      return { ok: false, reason: 'Exista documente respinse sau expirate in Deal Room.' }
+      return { ok: false, reason: 'Există documente respinse sau expirate în dosarul de tranzacție.' }
     }
     if (documentSummary.signatures > 0) {
       return { ok: false, reason: 'Exista semnaturi obligatorii in asteptare.' }
@@ -503,7 +503,7 @@ export function getDealRoomActionSummary(input: {
     return {
       title: input.role === 'CLIENT' ? 'Trimite oferta' : 'Trimite contraoferta',
       description: input.role === 'CLIENT'
-        ? 'Daca proprietatea este potrivita, poti porni negocierea direct din Deal Room.'
+        ? 'Dacă proprietatea este potrivită, poți porni negocierea direct din dosarul de tranzacție.'
         : 'Poti raspunde clientului cu o valoare revizuita si nota pentru jurnalul negocierii.',
       state: 'current',
       priority: 'normal',
@@ -542,7 +542,7 @@ export function getDealRoomActionSummary(input: {
       title: input.room.next_step,
       description: input.room.next_step_due_at
         ? `Termenul este setat pentru ${new Date(input.room.next_step_due_at).toLocaleDateString('ro-RO')}.`
-        : 'Urmatorul pas este stabilit in Deal Room.',
+        : 'Următorul pas este stabilit în dosarul de tranzacție.',
       state: 'current',
       priority: 'normal',
       page: 'deal-room',
@@ -730,8 +730,8 @@ export async function submitDealOffer(input: {
         nextStatus: 'COUNTERED',
         actor: input.actor,
         note: input.kind === 'COUNTER_OFFER'
-          ? 'Contraoferta trimisa in Deal Room.'
-          : 'Oferta revizuita trimisa in Deal Room.',
+          ? 'Contraoferta a fost trimisă în dosarul de tranzacție.'
+          : 'Oferta revizuită a fost trimisă în dosarul de tranzacție.',
       })
     } catch {
       // The new offer already exists. The caller must reconcile the room before

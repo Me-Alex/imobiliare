@@ -87,6 +87,7 @@ export async function GET(request: NextRequest) {
       name: z.name,
       sector: z.sector,
       avgPriceSqm: z.avgPriceSqm,
+      isDemo: true,
     })),
     ...matchingProperties.map(p => ({
       type: 'property' as const,
@@ -97,6 +98,7 @@ export async function GET(request: NextRequest) {
       transaction: p.transaction,
       price: p.price,
       areaSqm: p.areaSqm,
+      isDemo: true,
     })),
   ]
 

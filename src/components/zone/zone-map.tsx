@@ -209,7 +209,7 @@ export function ZoneMap() {
                 viewBox={`0 0 ${SVG_SIZE} ${SVG_SIZE}`}
                 className="w-full h-auto"
                 role="img"
-                aria-label="Harta interactiva a sectoarelor Bucurestiului"
+                aria-label="Hartă interactivă a sectoarelor Bucureștiului"
               >
                 {/* Background subtle circle */}
                 <circle

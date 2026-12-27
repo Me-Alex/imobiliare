@@ -94,7 +94,7 @@ export function getOwnerDashboardJourney(input: OwnerDashboardJourneyInput): Own
       description: hasDocumentBlocker
         ? 'Rezolvă documentele lipsă ca vizionarea sau tranzacția să nu rămână blocată.'
         : hasInterest
-          ? 'Documentele și Deal Room-ul sunt pregătite pentru ofertă, contract și semnături.'
+          ? 'Documentele și dosarul de tranzacție sunt pregătite pentru ofertă, contract și semnături.'
           : 'Dosarul se activează când există o vizionare sau o tranzacție reală.',
       state: hasDocumentBlocker ? 'attention' : hasInterest ? 'active' : 'waiting',
       value: hasDocumentBlocker ? `${input.missingDocuments} lipsă` : hasInterest ? 'pregătit' : 'în așteptare',

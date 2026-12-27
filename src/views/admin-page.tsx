@@ -683,7 +683,7 @@ export function AdminPage() {
       items.push({
         id: 'pending-documents',
         title: 'Documente solicitate sau restante',
-        description: 'Verifică responsabilul și următorul termen în Deal Room.',
+        description: 'Verifică responsabilul și următorul termen în dosarul de tranzacție.',
         count: data.stats.pendingDocuments,
         priority: 'normal',
         destination: 'documents',

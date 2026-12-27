@@ -10,17 +10,17 @@ export function CalculatorPage() {
     <>
       <PageHero
         icon={Calculator}
-        title="Calculator Ipotecar"
-        description="Estimeaza rata lunara si planul de amortizare"
-        breadcrumb={[{ label: 'Acasa', page: 'acasa' }, { label: 'Calculator' }]}
+        title="Calculator ipotecar"
+        description="Estimează rata lunară și planul de amortizare, cu dobânda din oferta băncii tale"
+        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Calculator' }]}
       >
         {/* Quick info cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {[
-            { icon: Euro, label: 'Dobanda medie', value: '5.4% - 6.2%', desc: 'EURIBOR + marja' },
-            { icon: Calendar, label: 'Perioada', value: '5 - 30 ani', desc: 'Flexibila' },
-            { icon: Percent, label: 'Avans minim', value: '15% - 25%', desc: 'Dupa tip credit' },
-            { icon: Info, label: 'DAE mediu', value: '~6.8%', desc: 'Cost total credit' },
+            { icon: Euro, label: 'Dobândă', value: 'Din oferta băncii', desc: 'estimare, nu ofertă' },
+            { icon: Calendar, label: 'Perioadă', value: 'Aleasă de tine', desc: 'în funcție de eligibilitate' },
+            { icon: Percent, label: 'Avans', value: 'Stabilit de bancă', desc: 'depinde de tipul creditului' },
+            { icon: Info, label: 'DAE', value: 'Compară ofertele', desc: 'costul total al creditului' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}
@@ -48,22 +48,22 @@ export function CalculatorPage() {
       <section className="py-16 bg-muted/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="section-header mb-8 text-center">
-            <h2 className="text-2xl font-bold tracking-tight">Informatii Utile despre Credite Ipotecare</h2>
-            <p className="text-muted-foreground mt-2">Tot ce trebuie sa stii inainte de a aplica</p>
+            <h2 className="text-2xl font-bold tracking-tight">Informații utile despre creditele ipotecare</h2>
+            <p className="text-muted-foreground mt-2">Tot ce trebuie să știi înainte de a aplica</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
                 title: 'Ce este DAE?',
-                text: 'DAE (Dobanda Anuala Efectiva) reprezinta costul total al creditului, inclusiv dobanda, comisioanele si alte costuri. Este cel mai important indicator pentru compararea ofertelor de credit.',
+                text: 'DAE (dobânda anuală efectivă) reprezintă costul total al creditului, inclusiv dobânda, comisioanele și alte costuri. Este cel mai important indicator pentru compararea ofertelor de credit.',
               },
               {
                 title: 'Avansul necesar',
-                text: 'In general, bancile solicita un avans de 15-25% din valoarea proprietatii pentru credite ipotecare in lei si 25% pentru cele in euro. Un avans mai mare inseamna o rata lunara mai mica.',
+                text: 'Băncile solicită, de regulă, un avans din valoarea proprietății; procentul depinde de bancă, monedă și profilul solicitantului. Un avans mai mare înseamnă o rată lunară mai mică. Confirmă procentul exact în oferta băncii.',
               },
               {
                 title: 'Documente necesare',
-                text: 'Acte de identitate, adeverinta de venit, extras de cont (3-6 luni), acte proprietate, evaluare imobiliara, certificat fiscal. Unele banci pot solicita documente suplimentare.',
+                text: 'Acte de identitate, adeverință de venit, extras de cont, acte de proprietate, evaluare imobiliară și certificat fiscal. Lista exactă diferă de la o bancă la alta.',
               },
             ].map((item, i) => (
               <motion.div

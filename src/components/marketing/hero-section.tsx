@@ -117,7 +117,7 @@ export function HeroSection() {
                           onClick={() => selectSuggestion(item)}>
                           {item.type === 'zone' ? <MapPin className="h-4 w-4 shrink-0 text-primary" /> : <Building2 className="h-4 w-4 shrink-0 text-primary" />}
                           <span className="min-w-0"><span className="block truncate font-medium">{item.name}</span>
-                            <span className="text-xs text-muted-foreground">{item.type === 'zone' ? 'Vezi ofertele din această zonă' : item.zone}</span>
+                            <span className="text-xs text-muted-foreground">{item.type === 'zone' ? 'Vezi ofertele din această zonă' : item.zone}{item.isDemo ? ' · Demo' : ''}</span>
                           </span>
                         </button>
                       </li>

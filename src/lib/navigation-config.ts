@@ -38,7 +38,7 @@ export const PUBLIC_NAVIGATION: readonly NavigationItem[] = [
 const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
   dashboard: { label: 'Dosarele mele', page: 'dashboard', icon: LayoutDashboard, description: 'Rezumatul și prioritățile contului' },
   admin: { label: 'Administrare', page: 'admin', icon: Shield, description: 'Controlul operațiunilor platformei' },
-  crm: { label: 'Clienți', page: 'crm', icon: BriefcaseBusiness, description: 'Solicitări, contacte și următoarea acțiune' },
+  crm: { label: 'Clienți și solicitări', page: 'crm', icon: BriefcaseBusiness, description: 'Solicitări, contacte și următoarea acțiune' },
   'owner-dashboard': { label: 'Performanță', page: 'owner-dashboard', icon: BarChart3, description: 'Interes, feedback și recomandări' },
   'proprietatile-mele': { label: 'Proprietățile mele', page: 'proprietatile-mele', icon: Building2, description: 'Anunțuri, stare și administrare' },
   'admin-property-portfolio': { label: 'Portofoliu', page: 'proprietatile-mele', icon: Building2, description: 'Audit proprietăți, status și calitate' },
@@ -46,10 +46,10 @@ const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
   'adauga-proprietate': { label: 'Adaugă proprietate', page: 'adauga-proprietate', icon: Plus, description: 'Publică un anunț nou' },
   'programare-vizionare': { label: 'Programează', page: 'programare-vizionare', icon: CalendarPlus, description: 'Alege proprietatea și intervalul' },
   'vizionarile-mele': { label: 'Vizionări', page: 'vizionarile-mele', icon: CalendarCheck, description: 'Programări, prezență și feedback' },
-  'disponibilitate-staff': { label: 'Disponibilitate', page: 'disponibilitate-staff', icon: Users, description: 'Agenda echipei și intervalele libere' },
+  'disponibilitate-staff': { label: 'Disponibilitatea echipei', page: 'disponibilitate-staff', icon: Users, description: 'Agenda echipei și intervalele libere' },
   'deal-room': { label: 'Tranzacții', page: 'deal-room', icon: WalletCards, description: 'Oferte, documente și pașii următori' },
   documente: { label: 'Documente', page: 'documente', icon: FileText, description: 'Documente, versiuni și semnături' },
-  monede: { label: 'Monede', page: 'monede', icon: CircleDollarSign, description: 'Sold, activitate și recompense' },
+  monede: { label: 'Recompense', page: 'monede', icon: CircleDollarSign, description: 'Monede HQS: sold, activitate și recompense' },
   profil: { label: 'Profil', page: 'profil', icon: User, description: 'Datele și preferințele contului' },
 }
 
@@ -61,10 +61,10 @@ const ACCOUNT_MENU_ORDER: Record<AccountRole, readonly string[]> = {
 }
 
 const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = {
-  CLIENT: ['dashboard', 'vizionarile-mele', 'deal-room', 'documente', 'monede'],
-  OWNER: ['dashboard', 'proprietatile-mele', 'owner-dashboard', 'vizionarile-mele', 'deal-room', 'documente', 'monede'],
-  AGENT: ['dashboard', 'crm', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff', 'monede'],
-  ADMIN: ['admin', 'crm', 'admin-property-portfolio', 'admin-owner-performance', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff', 'monede'],
+  CLIENT: ['dashboard', 'vizionarile-mele', 'deal-room', 'documente'],
+  OWNER: ['dashboard', 'proprietatile-mele', 'owner-dashboard', 'vizionarile-mele', 'deal-room', 'documente'],
+  AGENT: ['dashboard', 'crm', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff'],
+  ADMIN: ['admin', 'crm', 'admin-property-portfolio', 'admin-owner-performance', 'vizionarile-mele', 'deal-room', 'documente', 'disponibilitate-staff'],
 }
 
 const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([

@@ -218,13 +218,13 @@ export function PropertyMapView({ properties }: PropertyMapViewProps) {
             className="absolute top-0 right-0 z-30 h-full w-80 bg-background/95 backdrop-blur-sm border-l shadow-xl"
           >
             <div className="flex items-center justify-between p-4 border-b">
-              <h3 className="font-semibold text-sm">Proprietati ({markers.length})</h3>
+              <h3 className="font-semibold text-sm">Proprietăți ({markers.length})</h3>
               <Button
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
                 onClick={() => setShowSidebar(false)}
-                aria-label="Inchide"
+                aria-label="Închide"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -268,6 +268,9 @@ export function PropertyMapView({ properties }: PropertyMapViewProps) {
                                 <Star className="h-2.5 w-2.5 mr-0.5 fill-current" />
                                 Popular
                               </Badge>
+                            )}
+                            {m.isDemo && (
+                              <Badge className="text-[10px] h-5 px-1.5 bg-amber-500 text-white hover:bg-amber-500">Demo</Badge>
                             )}
                           </div>
                         </div>
@@ -500,8 +503,11 @@ export function PropertyMapView({ properties }: PropertyMapViewProps) {
                       {m.featured && (
                         <Badge variant="secondary" className="text-[10px] h-5 px-1.5 bg-amber-100 text-amber-800 border-amber-200">
                           <Star className="h-2.5 w-2.5 mr-0.5 fill-current" />
-                          Proprietate Populara
+                          Proprietate populară
                         </Badge>
+                      )}
+                      {m.isDemo && (
+                        <Badge className="text-[10px] h-5 px-1.5 bg-amber-500 text-white hover:bg-amber-500">Demo</Badge>
                       )}
                     </div>
                   </TooltipContent>
@@ -521,7 +527,7 @@ export function PropertyMapView({ properties }: PropertyMapViewProps) {
             letterSpacing="3"
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            BUCURESTI
+            BUCUREȘTI
           </text>
         </svg>
       </div>

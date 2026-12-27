@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { useTheme } from 'next-themes'
-import { Bell, BellRing, Bookmark, Building2, CircleDollarSign, Heart, LogIn, LogOut, Menu, Moon, Plus, Sun, ChevronDown } from 'lucide-react'
+import { Bell, BellRing, Bookmark, Building2, Heart, LogIn, LogOut, Menu, Moon, Plus, Sun, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -88,7 +88,7 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
     }
   }, [])
   const { setTheme, resolvedTheme } = useTheme()
-  const { favorites, currentPage, navigateTo, balance: coinBalance } = useAppStore()
+  const { favorites, currentPage, navigateTo } = useAppStore()
   const { user, profile, signOut } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const inWorkspace = Boolean(user && isAccountWorkspacePage(currentPage))
@@ -182,10 +182,6 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
               <DropdownMenuItem onClick={onOpenPriceAlerts} className="gap-2 py-3"><BellRing className="h-4 w-4" /> Alerte de preț</DropdownMenuItem>
               <DropdownMenuItem onClick={onOpenNotifications} className="gap-2 py-3">
                 <span className="relative"><Bell className="h-4 w-4" /><NotificationsBadge /></span> Notificări
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigateTo('monede')} className="gap-2 py-3">
-                <CircleDollarSign className="h-4 w-4" /> HQS Monede
-                {user && coinBalance > 0 && <Badge variant="secondary" className="ml-auto">{coinBalance}</Badge>}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} className="gap-2 py-3">
@@ -329,24 +325,6 @@ export function SiteHeader({ onOpenFavorites, onOpenPriceAlerts, onOpenNotificat
                   <Bell className="h-4 w-4" />
                   Notificări
                 </span>
-              </button>
-              <button
-                type="button"
-                className="flex items-center justify-between w-full rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground mt-1"
-                onClick={() => {
-                  setMobileMenuOpen(false)
-                  navigateTo('monede')
-                }}
-              >
-                <span className="flex items-center gap-2">
-                  <CircleDollarSign className="h-4 w-4 text-amber-500" />
-                  HQS Monede
-                </span>
-                {user && coinBalance > 0 && (
-                  <Badge variant="secondary" className="text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
-                    {coinBalance}
-                  </Badge>
-                )}
               </button>
               <button
                 type="button"

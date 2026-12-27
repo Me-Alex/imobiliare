@@ -134,7 +134,7 @@ const SERVICES: ServiceDefinition[] = [
     id: 'documente',
     title: 'Pregătirea dosarului pentru tranzacție',
     shortTitle: 'Dosar tranzacție',
-    description: 'Checklist operațional pentru documentele uzuale, organizarea versiunilor și coordonarea pașilor din Deal Room.',
+    description: 'Checklist operațional pentru documentele uzuale, organizarea versiunilor și coordonarea pașilor din dosarul de tranzacție.',
     category: 'Tranzacție',
     icon: FileCheck2,
     outcomes: ['Listă de documente necesare', 'Urmărirea documentelor lipsă', 'Coordonare cu profesioniștii implicați'],
@@ -161,7 +161,7 @@ const PACKAGES: ServicePackage[] = [
     id: 'pregatit-pentru-tranzactie',
     name: 'Pregătit pentru tranzacție',
     description: 'Pentru proprietari care vor un proces bine organizat.',
-    items: ['Checklist documente', 'Deal Room', 'Coordonarea pașilor și responsabililor'],
+    items: ['Checklist documente', 'Dosar de tranzacție', 'Coordonarea pașilor și responsabililor'],
     primaryServiceId: 'documente',
   },
 ]
