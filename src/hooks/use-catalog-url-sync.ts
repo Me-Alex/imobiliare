@@ -22,6 +22,9 @@ function stateFromStore(): CatalogFilterState {
     sort: s.sort,
     viewMode: s.viewMode,
     mapViewMode: s.mapViewMode,
+    splitViewMode: s.splitViewMode,
+    mapBounds: s.mapBounds,
+    mapRadius: s.mapRadius,
   }
 }
 

@@ -1,18 +1,38 @@
 'use client'
 
+import { useCallback, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { priceRangeQuery } from '@/lib/property-price-range'
+import { filterByMapArea } from '@/lib/map-area'
 
 import { Loader2, MapPinOff } from 'lucide-react'
 import { PageContainer, PageHero } from '@/components/layout'
 import { PropertyFilters } from '@/components/property/property-filters'
 import { PropertyGrid } from '@/components/property/property-grid'
-import { PropertyMapView } from '@/components/property/property-map-view'
 import { RecentlyViewed } from '@/components/panels/recently-viewed'
 import { useAppStore } from '@/store/use-app-store'
 import { useProperties, type PropertyFilters as QueryPropertyFilters } from '@/hooks/use-properties'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
+
+// Leaflet + map UI load only when a map/split view is actually shown;
+// the list-only catalog never downloads the map bundle.
+const PropertyMapView = dynamic(
+  () => import('@/components/property/property-map-view').then((module) => module.PropertyMapView),
+  {
+    ssr: false,
+    loading: () => (
+      <PageState
+        compact
+        tone="loading"
+        icon={Loader2}
+        title="Încărcăm harta"
+        description="Pregătim pozițiile și detaliile ofertelor disponibile."
+      />
+    ),
+  },
+)
 
 interface ProprietatiPageProps {
   onSaveSearch?: () => void
@@ -22,6 +42,13 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   useCatalogUrlSync()
   const {
     mapViewMode,
+    splitViewMode,
+    setMapViewMode,
+    setSplitViewMode,
+    mapBounds,
+    setMapBounds,
+    mapRadius,
+    setMapRadius,
     selectedType,
     selectedZone,
     searchQuery,
@@ -33,10 +60,17 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     minArea,
     maxArea,
     virtualTourFilter,
-    setMapViewMode,
   } = useAppStore()
 
-  // Build filters for the map view (uses non-paginated query to get all at once)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+
+  const areaFilterActive = mapBounds !== null || mapRadius !== null
+  const showMap = mapViewMode || splitViewMode
+  // Map, split and area-filtered lists need every match at once so the
+  // pins, the cards and the bounds/radius filter all agree.
+  const needsAllProperties = showMap || areaFilterActive
+
+  // Build filters for the all-properties query (non-paginated)
   const mapFilters: QueryPropertyFilters = {}
   if (selectedType) mapFilters.type = selectedType
   if (selectedZone) mapFilters.zone = selectedZone
@@ -51,56 +85,122 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   if (virtualTourFilter !== 'all') mapFilters.virtualTour = virtualTourFilter
 
   const {
-    data: mapProperties,
+    data: allProperties,
     isLoading: mapLoading,
     isError: mapError,
     refetch: refetchMap,
-  } = useProperties(mapFilters, { enabled: mapViewMode, allPages: true })
-  const mapData = mapViewMode ? (mapProperties ?? []) : []
+  } = useProperties(mapFilters, { enabled: needsAllProperties, allPages: true })
+
+  const areaProperties = useMemo(
+    () => filterByMapArea(allProperties ?? [], mapBounds, mapRadius),
+    [allProperties, mapBounds, mapRadius],
+  )
+
+  const handlePinSelect = useCallback((id: string) => {
+    setHighlightedId(id)
+    const card = document.getElementById(`catalog-card-${id}`)
+    if (!card) return
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    card.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' })
+  }, [])
+
+  const mapPanel = (className: string) => {
+    if (mapLoading) {
+      return (
+        <PageState
+          compact
+          tone="loading"
+          icon={Loader2}
+          title="Încărcăm proprietățile pe hartă"
+          description="Pregătim pozițiile și detaliile ofertelor disponibile."
+        />
+      )
+    }
+    if (mapError) {
+      return (
+        <PageState
+          compact
+          tone="error"
+          icon={MapPinOff}
+          title="Harta nu este disponibilă momentan"
+          description="Lista de proprietăți rămâne disponibilă. Poți încerca din nou fără să pierzi filtrele selectate."
+          action={(
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => void refetchMap()}>Reîncearcă</Button>
+              <Button onClick={() => { setMapViewMode(false); setSplitViewMode(false) }}>Vezi lista</Button>
+            </div>
+          )}
+        />
+      )
+    }
+    return (
+      <PropertyMapView
+        properties={areaProperties}
+        highlightedId={highlightedId}
+        onPinHover={setHighlightedId}
+        onPinSelect={handlePinSelect}
+        bounds={mapBounds}
+        radius={mapRadius}
+        onSearchVisibleArea={setMapBounds}
+        onRadiusChange={setMapRadius}
+        className={className}
+      />
+    )
+  }
+
+  const areaList = (layout: 'full' | 'split') => (
+    mapLoading && !allProperties ? (
+      <PageState
+        compact
+        tone="loading"
+        icon={Loader2}
+        title="Încărcăm proprietățile"
+        description="Aplicăm filtrele și zona selectată pe hartă."
+      />
+    ) : (
+      <PropertyGrid
+        overrideProperties={areaProperties}
+        overrideTotal={allProperties?.length ?? areaProperties.length}
+        layout={layout}
+        highlightedId={highlightedId}
+        onCardHover={setHighlightedId}
+      />
+    )
+  )
 
   return (
     <>
       <PageHero
         variant="border"
         title="Proprietăți"
-        description="Alege ce cauți, apoi explorează ofertele în listă sau pe hartă."
+        description="Alege ce cauți, apoi explorează ofertele în listă, pe hartă sau în ambele deodată."
         breadcrumb={[{ label: 'Proprietăți' }]}
       />
 
-      {/* Properties Grid */}
       <PageContainer as="section" className="py-6 sm:py-8">
         <PropertyFilters onSaveSearch={onSaveSearch} />
         <div className="mt-6">
-          {mapViewMode ? (
-            <div key="map">
-              {mapLoading ? (
-                <PageState
-                  compact
-                  tone="loading"
-                  icon={Loader2}
-                  title="Încărcăm proprietățile pe hartă"
-                  description="Pregătim pozițiile și detaliile ofertelor disponibile."
-                />
-              ) : mapError ? (
-                <PageState
-                  compact
-                  tone="error"
-                  icon={MapPinOff}
-                  title="Harta nu este disponibilă momentan"
-                description="Lista de proprietăți rămâne disponibilă. Poți încerca din nou fără să pierzi filtrele selectate."
-                  action={(
-                    <div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => void refetchMap()}>Reîncearcă</Button><Button onClick={() => setMapViewMode(false)}>Vezi lista</Button></div>
-                  )}
-                />
-              ) : (
-                  <PropertyMapView properties={mapData} />
-            )}
-          </div>
-        ) : (
-              <div key="grid">
-                <PropertyGrid />
+          {splitViewMode ? (
+            <div key="split" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(400px,44%)]">
+              <div className="order-2 min-w-0 lg:order-1">{areaList('split')}</div>
+              <div className="order-1 lg:order-2">
+                <div className="lg:sticky lg:top-24">
+                  {mapPanel('h-80 sm:h-96 lg:h-[calc(100vh-9rem)]')}
+                </div>
               </div>
-            )}
+            </div>
+          ) : mapViewMode ? (
+            <div key="map" className="space-y-8">
+              {mapPanel('h-[420px] sm:h-[560px]')}
+              {areaList('full')}
+            </div>
+          ) : areaFilterActive ? (
+            <div key="area-list">{areaList('full')}</div>
+          ) : (
+            <div key="grid">
+              <PropertyGrid highlightedId={highlightedId} onCardHover={setHighlightedId} />
+            </div>
+          )}
         </div>
       </PageContainer>
       <RecentlyViewed />

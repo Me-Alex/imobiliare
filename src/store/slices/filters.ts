@@ -1,5 +1,6 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
 import { parseCatalogParams, type CatalogFilterState } from '@/lib/catalog-url'
+import type { MapBounds, MapRadius } from '@/lib/map-area'
 import type { StateCreator } from 'zustand'
 
 export interface FiltersSlice {
@@ -15,6 +16,12 @@ export interface FiltersSlice {
   setViewMode: (mode: 'grid' | 'list') => void
   mapViewMode: boolean
   setMapViewMode: (v: boolean) => void
+  splitViewMode: boolean
+  setSplitViewMode: (v: boolean) => void
+  mapBounds: MapBounds | null
+  setMapBounds: (bounds: MapBounds | null) => void
+  mapRadius: MapRadius | null
+  setMapRadius: (radius: MapRadius | null) => void
   selectedPropertySlug: string | null
   setSelectedPropertySlug: (slug: string | null) => void
   rooms: number
@@ -55,7 +62,13 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
   viewMode: initial?.viewMode ?? 'grid',
   setViewMode: (mode) => set({ viewMode: mode }),
   mapViewMode: initial?.mapViewMode ?? false,
-  setMapViewMode: (v) => set({ mapViewMode: v }),
+  setMapViewMode: (v) => set(v ? { mapViewMode: true, splitViewMode: false } : { mapViewMode: false }),
+  splitViewMode: initial?.splitViewMode ?? false,
+  setSplitViewMode: (v) => set(v ? { splitViewMode: true, mapViewMode: false } : { splitViewMode: false }),
+  mapBounds: initial?.mapBounds ?? null,
+  setMapBounds: (bounds) => set({ mapBounds: bounds }),
+  mapRadius: initial?.mapRadius ?? null,
+  setMapRadius: (radius) => set({ mapRadius: radius }),
   selectedPropertySlug: null,
   setSelectedPropertySlug: (slug) => set({ selectedPropertySlug: slug }),
   rooms: initial?.rooms ?? 0,
@@ -75,7 +88,7 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
   resetFilters: () => set({
     searchQuery: '', selectedZone: '', selectedType: '', priceRange: [0, null],
     rooms: 0, transaction: '', featuredOnly: false, sort: '', minArea: '', maxArea: '',
-    virtualTourFilter: 'all',
+    virtualTourFilter: 'all', mapBounds: null, mapRadius: null,
   }),
   setCatalogState: (state) => set({ ...state }),
   }
