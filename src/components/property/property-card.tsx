@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
-import { Heart, Scale, Bath, BedDouble, MapPin, CalendarCheck, Maximize2, Rotate3D } from 'lucide-react'
+import { Heart, Scale, MapPin, CalendarCheck, Rotate3D } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,16 +41,14 @@ function FavoriteButton({ isFav }: { isFav: boolean }) {
   )
 }
 
-function MetricPill({ icon: Icon, value, label }: { icon: React.ElementType; value: string | number; label: string }) {
-  return (
-    <div className="flex flex-col items-center gap-0.5 min-w-[42px]">
-      <div className="flex items-center gap-1 text-sm font-medium">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-        <span>{value}</span>
-      </div>
-      <span className="text-xs text-muted-foreground leading-5">{label}</span>
-    </div>
-  )
+function freshnessLabel(createdAt: string): string | null {
+  const days = Math.floor((Date.now() - new Date(createdAt).getTime()) / 86_400_000)
+  if (!Number.isFinite(days) || days < 0) return null
+  if (days === 0) return 'Publicat azi'
+  if (days === 1) return 'Publicat ieri'
+  if (days < 30) return `Publicat acum ${days} zile`
+  const months = Math.floor(days / 30)
+  return months === 1 ? 'Publicat acum o lună' : `Publicat acum ${months} luni`
 }
 
 export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }: PropertyCardProps) {
@@ -97,8 +95,8 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
   const isList = viewMode === 'list'
 
   return (
-    <Card className={`group relative gap-0 overflow-hidden rounded-2xl border py-0 shadow-sm transition-shadow hover:shadow-md ${isList ? 'md:flex-row' : 'h-full'}`}>
-      <a href={propertyHref} className="absolute inset-0 z-10 rounded-2xl focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+    <Card className={`group relative gap-0 overflow-hidden rounded-lg border py-0 shadow-none transition-colors hover:border-primary/50 ${isList ? 'md:flex-row' : 'h-full'}`}>
+      <a href={propertyHref} className="absolute inset-0 z-10 rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         aria-label={`Vezi detaliile proprietății ${property.title}`}>
         <span className="sr-only">Vezi detaliile proprietății {property.title}</span>
       </a>
@@ -106,37 +104,44 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
         <Image src={coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
           fetchPriority={eagerImage ? 'high' : 'auto'}
           sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}
-          className="object-cover transition-transform duration-500 motion-safe:group-hover:scale-105" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/50 to-transparent" />
+          className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
-          <Badge className="border-0 bg-white text-slate-900 shadow-sm">{transactionLabels[property.transaction] || property.transaction}</Badge>
-          {Boolean(property.featured) && <Badge className="border-0 bg-emerald-800 text-white">Popular</Badge>}
+          <Badge className="border-border bg-card text-foreground">{transactionLabels[property.transaction] || property.transaction}</Badge>
+          {Boolean(property.featured) && <Badge className="border-0 bg-primary text-primary-foreground">Evidențiat</Badge>}
           {property.isDemo && <Badge className="border-0 bg-amber-500 text-white">Demo</Badge>}
         </div>
-        <Button variant="secondary" size="icon" className="absolute right-3 top-3 z-20 h-10 w-10 rounded-full bg-white text-slate-900 shadow-sm hover:bg-white/90"
+        <Button variant="secondary" size="icon" className="absolute right-3 top-3 z-20 h-10 w-10 rounded-md border bg-card text-foreground hover:bg-accent"
           onClick={handleToggleFavorite} aria-pressed={isFav}
           aria-label={isFav ? 'Șterge de la favorite' : 'Adaugă la favorite'}>
           <FavoriteButton isFav={isFav} />
         </Button>
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2 text-sm font-medium text-white">
-          <span>{typeLabels[property.type] || property.type}</span>
-          {property.virtualTour && <Badge className="gap-1 border-white/30 bg-black/40 text-white"><Rotate3D className="h-3.5 w-3.5" />{property.virtualTour.isDemo ? 'Tur demo' : 'Tur 360°'}</Badge>}
-        </div>
+        {property.virtualTour && (
+          <div className="pointer-events-none absolute bottom-3 left-3">
+            <Badge className="gap-1 border-0 bg-foreground text-background"><Rotate3D className="h-3.5 w-3.5" />{property.virtualTour.isDemo ? 'Tur demo' : 'Tur 360°'}</Badge>
+          </div>
+        )}
       </div>
-      <CardContent className="flex min-w-0 flex-1 flex-col p-5">
+      <CardContent className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline gap-x-2">
-          <p className="text-2xl font-semibold tracking-tight">{formatPrice(property.price)}{property.transaction === 'RENT' && <span className="ml-1 text-sm font-normal text-muted-foreground">/ lună</span>}</p>
-          {Boolean(property.pricePerSqm) && <p className="text-xs text-muted-foreground">{formatPricePerSqm(property.pricePerSqm!)}</p>}
+          <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatPrice(property.price)}{property.transaction === 'RENT' && <span className="ml-1 text-sm font-normal text-muted-foreground">/ lună</span>}</p>
+          {Boolean(property.pricePerSqm) && <p className="text-sm text-muted-foreground tabular-nums">{formatPricePerSqm(property.pricePerSqm!)}</p>}
         </div>
         <h3 className="mt-3 line-clamp-2 text-base font-semibold leading-6 transition-colors group-hover:text-primary">{property.title}</h3>
         <p className="mt-1 flex items-start gap-1.5 text-sm leading-6 text-muted-foreground">
           <MapPin className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />{formatBucharestLocation(property.zone, property.sector)}
         </p>
-        <div className="my-4 flex flex-wrap items-center gap-6 border-y py-3">
-          {property.type !== 'LAND' && <MetricPill icon={BedDouble} value={property.rooms} label="camere" />}
-          <MetricPill icon={Maximize2} value={`${property.areaSqm} m²`} label="suprafață" />
-          {property.type !== 'LAND' && <MetricPill icon={Bath} value={property.bathrooms} label="băi" />}
-        </div>
+        <p className="mt-3 flex flex-wrap gap-x-2 gap-y-1 border-y py-2.5 text-sm tabular-nums">
+          <span>{typeLabels[property.type] || property.type}</span>
+          {property.type !== 'LAND' && <><span aria-hidden="true" className="text-muted-foreground">·</span><span>{property.rooms} camere</span></>}
+          <span aria-hidden="true" className="text-muted-foreground">·</span>
+          <span>{property.areaSqm} m²</span>
+          {property.type !== 'LAND' && property.floor !== null && <><span aria-hidden="true" className="text-muted-foreground">·</span><span>etaj {property.floor}</span></>}
+          {property.type !== 'LAND' && <><span aria-hidden="true" className="text-muted-foreground">·</span><span>{property.bathrooms} {property.bathrooms === 1 ? 'baie' : 'băi'}</span></>}
+          {property.yearBuilt && <><span aria-hidden="true" className="text-muted-foreground">·</span><span>{property.yearBuilt}</span></>}
+        </p>
+        {freshnessLabel(property.createdAt) && (
+          <p className="mt-2 text-xs text-muted-foreground">{freshnessLabel(property.createdAt)}{property.isDemo ? ' · anunț demonstrativ' : ''}</p>
+        )}
         <div className="relative z-20 mt-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" className="h-10 flex-1 gap-2" onClick={handleSchedule}><CalendarCheck className="h-4 w-4" />Vizionare</Button>
           <Button variant={isCompare ? 'secondary' : 'ghost'} className="h-10 gap-2" onClick={() => toggleCompare(property.id)} aria-pressed={isCompare}>

@@ -169,47 +169,38 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0 space-y-8">
-            <motion.header
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-            >
+            <header>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <Badge variant="secondary">{typeLabel}</Badge>
                 <Badge variant="secondary">{transactionLabel}</Badge>
                 {property.featured && (
-                  <Badge className="gap-1 border-0 bg-amber-500 text-white">
+                  <Badge className="gap-1 border-0 bg-primary text-primary-foreground">
                     <Star className="h-3 w-3" /> Recomandată
                   </Badge>
                 )}
                 {property.isDemo ? (
                   <Badge className="gap-1 border-0 bg-amber-500 text-white">Demo · anunț demonstrativ</Badge>
                 ) : (
-                  <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400">
+                  <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
                     <CheckCircle2 className="h-3 w-3" /> Anunț activ
                   </Badge>
                 )}
                 {property.virtualTour ? (
-                  <Badge className="gap-1 border-0 bg-violet-600 text-white">
+                  <Badge variant="secondary" className="gap-1 text-primary">
                     <Rotate3D className="h-3 w-3" /> {property.virtualTour.isDemo ? 'Tur virtual demo' : 'Tur virtual'}
                   </Badge>
                 ) : null}
               </div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">{property.title}</h1>
+              <h1 className="font-display text-3xl font-medium tracking-tight lg:text-4xl">{property.title}</h1>
               <div className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground sm:text-base">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{property.address}, {formatBucharestLocation(property.zone, property.sector)}</span>
               </div>
-            </motion.header>
+            </header>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.08 }}
-              className="flex flex-wrap items-end gap-x-4 gap-y-1"
-            >
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
               <div>
-                <div className="text-3xl font-bold text-primary sm:text-4xl">
+                <div className="font-display text-3xl font-medium tabular-nums text-foreground sm:text-4xl">
                   {formatPrice(property.price, property.currency)}
                 </div>
                 {property.transaction === 'RENT' || property.transaction === 'INCHIRIERE' || property.transaction === 'Inchiriere' ? (
@@ -217,21 +208,16 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                 ) : null}
               </div>
               {property.pricePerSqm ? (
-                <div className="pb-1 text-sm text-muted-foreground">{formatPricePerSqm(property.pricePerSqm)}</div>
+                <div className="pb-1 text-sm tabular-nums text-muted-foreground">{formatPricePerSqm(property.pricePerSqm)}</div>
               ) : null}
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: 0.12 }}
-              className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-            >
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <MetricCard icon={BedDouble} label="Camere" value={property.rooms ? String(property.rooms) : '—'} />
               <MetricCard icon={Maximize2} label="Suprafață utilă" value={`${property.areaSqm} m²`} />
               <MetricCard icon={Bath} label="Băi" value={property.bathrooms ? String(property.bathrooms) : '—'} />
               <MetricCard icon={Building} label="Etaj" value={property.floor === null ? '—' : String(property.floor)} />
-            </motion.div>
+            </div>
 
             <Section title="Descriere">
               <p className="whitespace-pre-line text-sm leading-7 text-muted-foreground sm:text-base">
@@ -241,30 +227,29 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
             {property.virtualTour ? (
               <Section title="Explorează proprietatea de oriunde" icon={Rotate3D}>
-                <div className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-violet-600 via-primary to-emerald-600 p-6 text-white shadow-lg sm:p-8">
-                  <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/15 blur-2xl" />
-                  <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="rounded-lg border border-border bg-card p-6 shadow-none sm:p-8">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="max-w-xl">
-                      <Badge className="border-white/20 bg-white/15 text-white hover:bg-white/15">
+                      <Badge variant="outline" className="text-primary">
                         {property.virtualTour.isDemo ? 'Demonstrație 360°' : virtualTourProviderLabel(property.virtualTour.provider)}
                       </Badge>
-                      <h3 className="mt-3 text-xl font-bold sm:text-2xl">
+                      <h3 className="mt-3 font-display text-xl font-medium sm:text-2xl">
                         {property.virtualTour.isDemo ? 'Tur virtual demonstrativ' : 'Tur virtual interactiv'}
                       </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-white/80">
+                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                         {property.virtualTour.isDemo
                           ? 'Deplasează-te între camere într-un tur 360° complet. Imaginile sunt sintetice și nu reprezintă interiorul real al proprietății.'
                           : 'Parcurge camerele în format 360°, verifică spațiul și pregătește întrebările înainte de vizionarea fizică.'}
                       </p>
                       {property.virtualTour.provider === 'NATIVE' ? (
-                        <p className="mt-2 text-xs text-white/70">
+                        <p className="mt-2 text-xs tabular-nums text-muted-foreground">
                           {property.virtualTour.isDemo
                             ? `${property.virtualTour.scenes.length} camere demonstrative conectate`
                             : `${property.virtualTour.scenes.length} camere conectate`}
                         </p>
                       ) : null}
                     </div>
-                    <Button type="button" size="lg" variant="secondary" className="shrink-0 gap-2 bg-white text-slate-950 hover:bg-white/90" onClick={() => setVirtualTourOpen(true)}>
+                    <Button type="button" size="lg" className="shrink-0 gap-2" onClick={() => setVirtualTourOpen(true)}>
                       <Play className="h-4 w-4 fill-current" /> Pornește turul
                     </Button>
                   </div>
@@ -276,8 +261,8 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
               {features.length > 0 ? (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {features.map((feature) => (
-                    <div key={feature.label} className="flex items-center gap-3 rounded-xl border bg-card p-3">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <div key={feature.label} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent">
                         {feature.category === 'Acces' ? <Car className="h-4 w-4 text-primary" /> : <CheckCircle2 className="h-4 w-4 text-primary" />}
                       </div>
                       <div>
@@ -315,7 +300,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
             <Section title={`Localizare în ${property.zone}`} icon={MapPin}>
               {property.lat !== null && property.lng !== null ? (
-                <div className="overflow-hidden rounded-2xl border bg-muted">
+                <div className="overflow-hidden rounded-lg border border-border bg-muted">
                   <iframe
                     title={`Hartă orientativă pentru ${property.title}`}
                     src={getMapEmbedUrl(property.lat, property.lng)}
@@ -325,7 +310,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   />
                 </div>
               ) : (
-                <div className="flex h-56 items-center justify-center rounded-2xl border bg-muted/40 text-center">
+                <div className="flex h-56 items-center justify-center rounded-lg border border-border bg-muted text-center">
                   <div>
                     <MapPin className="mx-auto h-7 w-7 text-muted-foreground" />
                     <p className="mt-2 text-sm font-medium">Poziția exactă nu este publicată</p>
@@ -358,17 +343,12 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
             <PropertyShareButtons property={property} />
           </div>
 
-          <motion.aside
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5, delay: 0.15 }}
-            className="hidden lg:block"
-          >
-            <Card className="sticky top-24 overflow-hidden">
+          <aside className="hidden lg:block">
+            <Card className="sticky top-24 overflow-hidden rounded-lg border-border shadow-none">
               <CardContent className="space-y-5 p-5">
                 <div className="flex items-center gap-3">
                   <Avatar className="h-12 w-12 border">
-                    <AvatarFallback className="bg-primary/10 font-semibold text-primary">HQS</AvatarFallback>
+                    <AvatarFallback className="bg-accent font-semibold text-primary">HQS</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
                     <p className="font-semibold">Echipa HQS Imobiliare</p>
@@ -380,7 +360,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   Răspuns în timpul programului agenției
                 </div>
                 <div className="space-y-2">
-                  {canRequestViewing && <Button className="h-11 w-full gap-2 bg-emerald-600 text-white hover:bg-emerald-700" onClick={handleSchedule}>
+                  {canRequestViewing && <Button className="h-11 w-full gap-2" onClick={handleSchedule}>
                     <CalendarCheck className="h-4 w-4" /> Programează vizionare
                   </Button>}
                   <Button variant="outline" className="h-11 w-full gap-2" onClick={() => openContact()}>
@@ -409,23 +389,23 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   <DetailRow label="Zonă" value={property.zone} />
                   {property.sector ? <DetailRow label="Sector" value={property.sector} /> : null}
                 </div>
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
-                  <div className="mb-1 flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                <div className="rounded-lg border border-border bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
+                  <div className="mb-1 flex items-center gap-1.5 font-medium text-primary">
                     <ShieldCheck className="h-4 w-4" /> Proces transparent
                   </div>
                   Programarea, documentele și semnăturile sunt urmărite în contul tău HQS.
                 </div>
               </CardContent>
             </Card>
-          </motion.aside>
+          </aside>
         </div>
 
         {relatedProperties.length > 0 ? (
           <section className="mt-14 border-t pt-10" aria-labelledby="similar-properties-title">
             <div className="mb-6 flex items-end justify-between gap-4">
               <div>
-                <p className="text-sm font-medium text-primary">Alternative relevante</p>
-                <h2 id="similar-properties-title" className="mt-1 text-2xl font-bold">Proprietăți similare</h2>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Alternative relevante</p>
+                <h2 id="similar-properties-title" className="mt-2 font-display text-2xl font-medium tracking-tight">Proprietăți similare</h2>
               </div>
               <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => standalone ? window.location.assign('/proprietati') : navigateTo('proprietati')}>
                 Vezi toate
@@ -438,9 +418,9 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
         ) : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 p-3 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background p-3 lg:hidden">
         <div className={`mx-auto grid max-w-lg gap-2 ${canRequestViewing ? 'grid-cols-[1fr_auto]' : 'grid-cols-1'}`}>
-          {canRequestViewing && <Button className="h-11 gap-2 bg-emerald-600 text-white hover:bg-emerald-700" onClick={handleSchedule}>
+          {canRequestViewing && <Button className="h-11 gap-2" onClick={handleSchedule}>
             <CalendarCheck className="h-4 w-4" /> Programează vizionare
           </Button>}
           <Button variant="outline" size="icon" className="h-11 w-11" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
@@ -519,28 +499,27 @@ function PropertyGallery({
           alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
           className="h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/10" />
 
-        <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-2 text-sm font-medium text-slate-900 shadow-sm backdrop-blur-sm transition-colors hover:bg-white">
+        <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent">
           <ArrowLeft className="h-4 w-4" /> Înapoi
         </button>
 
-        <div className="absolute right-4 top-4 z-10 rounded-full bg-black/65 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
+        <div className="absolute right-4 top-4 z-10 rounded-md bg-foreground px-3 py-1.5 text-xs font-medium tabular-nums text-background">
           {currentImage + 1} / {images.length}
         </div>
 
         {images.length > 1 ? (
           <>
-            <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-full border-0 bg-white/85 text-slate-900 hover:bg-white" onClick={previousImage} aria-label="Fotografia precedentă">
+            <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={previousImage} aria-label="Fotografia precedentă">
               <ChevronLeft className="h-5 w-5" />
             </Button>
-            <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-full border-0 bg-white/85 text-slate-900 hover:bg-white" onClick={nextImage} aria-label="Fotografia următoare">
+            <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={nextImage} aria-label="Fotografia următoare">
               <ChevronRight className="h-5 w-5" />
             </Button>
           </>
         ) : null}
 
-        <button type="button" onClick={() => onLightbox(images, currentImage)} className="absolute bottom-4 right-4 z-10 flex h-10 items-center justify-center gap-2 rounded-full bg-white/90 px-3 text-sm font-medium text-slate-900 shadow-sm backdrop-blur-sm transition-colors hover:bg-white" aria-label={`Deschide galeria cu ${images.length} fotografii`}>
+        <button type="button" onClick={() => onLightbox(images, currentImage)} className="absolute bottom-4 right-4 z-10 flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent" aria-label={`Deschide galeria cu ${images.length} fotografii`}>
           <Maximize2 className="h-4 w-4" />
           <span className="hidden sm:inline">Vezi toate fotografiile</span>
         </button>
@@ -562,7 +541,7 @@ function PropertyGallery({
 function Section({ title, icon: Icon, children }: { title: string; icon?: React.ElementType; children: React.ReactNode }) {
   return (
     <section className="border-t pt-8">
-      <h2 className="mb-4 flex items-center gap-2 text-xl font-semibold">
+      <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-medium tracking-tight">
         {Icon ? <Icon className="h-5 w-5 text-primary" /> : null}
         {title}
       </h2>
@@ -573,12 +552,12 @@ function Section({ title, icon: Icon, children }: { title: string; icon?: React.
 
 function MetricCard({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 sm:p-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+    <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none sm:p-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent">
         <Icon className="h-5 w-5 text-primary" />
       </div>
       <div className="min-w-0">
-        <div className="truncate text-sm font-semibold">{value}</div>
+        <div className="truncate text-sm font-semibold tabular-nums">{value}</div>
         <div className="truncate text-xs text-muted-foreground">{label}</div>
       </div>
     </div>
@@ -587,7 +566,7 @@ function MetricCard({ icon: Icon, label, value }: { icon: React.ElementType; lab
 
 function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="rounded-lg border border-border bg-card p-4 shadow-none">
       <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       <div className="space-y-3">{children}</div>
     </div>
@@ -598,15 +577,15 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-start justify-between gap-4 text-sm">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="text-right font-medium">{value}</span>
+      <span className="text-right font-medium tabular-nums">{value}</span>
     </div>
   )
 }
 
 function InfoBox({ text }: { text: string }) {
   return (
-    <div className="mt-4 flex items-start gap-3 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4 text-sm leading-relaxed text-muted-foreground">
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+    <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-muted p-4 text-sm leading-relaxed text-muted-foreground">
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
       <p>{text}</p>
     </div>
   )
@@ -614,7 +593,7 @@ function InfoBox({ text }: { text: string }) {
 
 function NearbyLink({ icon: Icon, label, href }: { icon: React.ElementType; label: string; href: string }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm font-medium transition-colors hover:border-primary/40 hover:bg-accent">
+    <a href={href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm font-medium shadow-none transition-colors hover:border-primary/40 hover:bg-accent">
       <span className="flex items-center gap-2"><Icon className="h-4 w-4 text-primary" />{label}</span>
       <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
     </a>
@@ -623,7 +602,7 @@ function NearbyLink({ icon: Icon, label, href }: { icon: React.ElementType; labe
 
 function DocumentStatus({ icon: Icon, title, status }: { icon: React.ElementType; title: string; status: string }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
+    <div className="rounded-lg border border-border bg-card p-4 shadow-none">
       <Icon className="h-5 w-5 text-primary" />
       <p className="mt-3 text-sm font-semibold">{title}</p>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{status}</p>
@@ -636,7 +615,7 @@ function PropertyUnavailable({ standalone }: { standalone: boolean }) {
     <div className="flex min-h-[70vh] items-center justify-center px-4">
       <div className="max-w-md text-center">
         <SearchX className="mx-auto h-10 w-10 text-muted-foreground" />
-        <h1 className="mt-4 text-2xl font-bold">Proprietatea nu este disponibilă</h1>
+        <h1 className="mt-4 font-display text-2xl font-medium">Proprietatea nu este disponibilă</h1>
         <p className="mt-2 text-sm text-muted-foreground">Anunțul nu există, a fost retras sau nu mai este publicat.</p>
         <Button className="mt-6" onClick={() => standalone ? window.location.assign('/proprietati') : useAppStore.getState().navigateTo('proprietati')}>
           Vezi proprietățile active

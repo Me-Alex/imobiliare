@@ -106,7 +106,7 @@ export function RecentlyViewed() {
             const coverImage =
               property.coverUrl ||
               gallery[0] ||
-              'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=600&q=75'
+              '/property-placeholder.svg'
 
             return (
               <motion.a

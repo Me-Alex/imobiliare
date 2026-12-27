@@ -121,7 +121,7 @@ function FavoriteItem({
   onRemove: () => void
 }) {
   const gallery: string[] = property.galleryUrls ? JSON.parse(property.galleryUrls) : []
-  const coverImage = property.coverUrl || gallery[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=400&q=60'
+  const coverImage = property.coverUrl || gallery[0] || '/property-placeholder.svg'
 
   return (
     <div className="group rounded-xl border bg-card overflow-hidden transition-all hover:shadow-md">

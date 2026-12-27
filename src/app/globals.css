@@ -16,8 +16,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-archivo);
+  --font-display: var(--font-fraunces);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -43,67 +44,73 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --color-emerald-accent: oklch(0.527 0.14 160);
-  --color-emerald-light: oklch(0.87 0.08 160);
-  --color-emerald-dark: oklch(0.37 0.12 160);
-  --color-warm-50: oklch(0.985 0.005 80);
-  --color-warm-100: oklch(0.96 0.01 80);
-  --color-warm-200: oklch(0.92 0.02 75);
-  --color-warm-800: oklch(0.25 0.02 60);
-  --color-warm-900: oklch(0.18 0.015 55);
+  --color-emerald-accent: #145c3f;
+  --color-emerald-light: #dcebe0;
+  --color-emerald-dark: #0e3d2a;
+  --color-warm-50: #faf6ef;
+  --color-warm-100: #f3ecdf;
+  --color-warm-200: #e7ddcb;
+  --color-warm-800: #37312a;
+  --color-warm-900: #1d1a15;
+  /* Restrained warm shadows: hairline borders carry structure, not depth. */
+  --shadow-xs: 0 1px 2px rgb(29 26 21 / 0.04);
+  --shadow-sm: 0 1px 3px rgb(29 26 21 / 0.06);
+  --shadow-md: 0 4px 14px -6px rgb(29 26 21 / 0.14);
+  --shadow-lg: 0 10px 28px -12px rgb(29 26 21 / 0.18);
+  --shadow-xl: 0 18px 44px -16px rgb(29 26 21 / 0.22);
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.99 0.002 250);
-  --foreground: oklch(0.22 0.025 250);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.16 0.02 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.16 0.02 60);
-  --primary: oklch(0.527 0.14 160);
-  --primary-foreground: oklch(0.99 0.005 160);
-  --secondary: oklch(0.96 0.006 250);
-  --secondary-foreground: oklch(0.25 0.02 60);
-  --muted: oklch(0.96 0.006 250);
-  --muted-foreground: oklch(0.46 0.02 250);
-  --accent: oklch(0.93 0.04 160);
-  --accent-foreground: oklch(0.25 0.06 160);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.89 0.008 250);
-  --input: oklch(0.84 0.012 250);
-  --ring: oklch(0.527 0.14 160);
-  --chart-1: oklch(0.527 0.14 160);
-  --chart-2: oklch(0.65 0.17 140);
-  --chart-3: oklch(0.75 0.12 85);
-  --chart-4: oklch(0.60 0.15 25);
-  --chart-5: oklch(0.55 0.10 290);
+  --radius: 0.375rem;
+  --background: #faf6ef;
+  --foreground: #1d1a15;
+  --card: #fffdf8;
+  --card-foreground: #1d1a15;
+  --popover: #fffdf8;
+  --popover-foreground: #1d1a15;
+  --primary: #145c3f;
+  --primary-foreground: #ffffff;
+  --secondary: #f0e8d8;
+  --secondary-foreground: #37312a;
+  --muted: #f3ecdf;
+  --muted-foreground: #5f574b;
+  --accent: #e4eee6;
+  --accent-foreground: #1e4634;
+  --destructive: #b3261e;
+  --border: #e0d6c2;
+  --input: #cfc2a9;
+  --ring: #145c3f;
+  --chart-1: #145c3f;
+  --chart-2: #b07d2b;
+  --chart-3: #a44a2a;
+  --chart-4: #4a5d75;
+  --chart-5: #6b4a63;
 }
 
 .dark {
-  --background: oklch(0.17 0.02 250);
-  --foreground: oklch(0.96 0.01 80);
-  --card: oklch(0.21 0.022 250);
-  --card-foreground: oklch(0.96 0.01 80);
-  --popover: oklch(0.21 0.022 250);
-  --popover-foreground: oklch(0.96 0.01 80);
-  --primary: oklch(0.65 0.17 160);
-  --primary-foreground: oklch(0.14 0.03 160);
-  --secondary: oklch(0.24 0.02 60);
-  --secondary-foreground: oklch(0.96 0.01 80);
-  --muted: oklch(0.24 0.02 60);
-  --muted-foreground: oklch(0.73 0.015 250);
-  --accent: oklch(0.28 0.04 160);
-  --accent-foreground: oklch(0.93 0.08 160);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.65 0.17 160);
-  --chart-1: oklch(0.65 0.17 160);
-  --chart-2: oklch(0.70 0.15 140);
-  --chart-3: oklch(0.78 0.10 85);
-  --chart-4: oklch(0.65 0.13 25);
-  --chart-5: oklch(0.60 0.08 290);
+  --background: #171410;
+  --foreground: #f2ecdf;
+  --card: #211d17;
+  --card-foreground: #f2ecdf;
+  --popover: #26211a;
+  --popover-foreground: #f2ecdf;
+  --primary: #8fc7a8;
+  --primary-foreground: #10231a;
+  --secondary: #2b261e;
+  --secondary-foreground: #f2ecdf;
+  --muted: #26211a;
+  --muted-foreground: #bdb2a0;
+  --accent: #24352b;
+  --accent-foreground: #cfe6d6;
+  --destructive: #f2b8b0;
+  --border: rgb(242 236 223 / 0.14);
+  --input: rgb(242 236 223 / 0.22);
+  --ring: #8fc7a8;
+  --chart-1: #8fc7a8;
+  --chart-2: #d9a84e;
+  --chart-3: #d97e5a;
+  --chart-4: #93a7c2;
+  --chart-5: #b08aa6;
 }
 
 @layer base {
@@ -113,13 +120,19 @@
   body {
     @apply bg-background text-foreground antialiased;
     min-height: 100vh;
-    font-family: var(--font-geist-sans), Arial, sans-serif;
+    font-family: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
     line-height: 1.6;
     text-rendering: optimizeLegibility;
   }
 
   h1,
-  h2,
+  h2 {
+    font-family: var(--font-fraunces), Georgia, serif;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
   h3 {
     text-wrap: balance;
   }
@@ -127,6 +140,24 @@
   p {
     text-wrap: pretty;
   }
+}
+
+/* Plain section heading block (legacy class, no decorative rule). */
+.section-header {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+.section-title-accent {
+  display: inline-block;
+}
+
+/* Editorial kicker above headlines and section titles. */
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary);
 }
 
 /* ── @layer component: app/page.tsx ── Skip link for accessibility */
@@ -171,33 +202,11 @@
 
 /* Custom selection colors */
 ::selection {
-  background: oklch(0.65 0.17 160 / 30%);
+  background: rgb(20 92 63 / 0.22);
   color: inherit;
 }
 
-/* ── @layer component: site-header, site-footer, trust-section, testimonials-section ── Gradient text utility */
-.gradient-text {
-  background: linear-gradient(135deg, oklch(0.527 0.14 160), oklch(0.45 0.10 145));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.dark .gradient-text {
-  background: linear-gradient(135deg, oklch(0.65 0.17 160), oklch(0.55 0.12 145));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
 /* ── @layer component: property-card, zone-cards ── Card hover animation */
-.card-hover {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 40px -8px oklch(0.2 0.03 160 / 15%);
-}
 
 /* ── @layer component: property-card ── Stat counter animation */
 /* Stat counter animation */
@@ -232,40 +241,15 @@
 
 /* Custom focus styles */
 *:focus-visible {
-  outline: 2px solid oklch(0.527 0.14 160);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
 .dark *:focus-visible {
-  outline-color: oklch(0.65 0.17 160);
-}
-
-/* ── @layer component: hero-section ── Hero gradient overlay */
-.hero-gradient {
-  background: linear-gradient(
-    135deg,
-    oklch(0.16 0.02 60 / 92%) 0%,
-    oklch(0.20 0.04 160 / 85%) 50%,
-    oklch(0.16 0.02 60 / 90%) 100%
-  );
-}
-
-.dark .hero-gradient {
-  background: linear-gradient(
-    135deg,
-    oklch(0.10 0.01 60 / 95%) 0%,
-    oklch(0.14 0.03 160 / 88%) 50%,
-    oklch(0.10 0.01 60 / 93%) 100%
-  );
+  outline-color: var(--ring);
 }
 
 /* ── @layer component: property-card ── Image zoom on hover */
-.img-zoom {
-  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.img-zoom:hover {
-  transform: scale(1.08);
-}
 
 /* ── @layer component: property-detail-dialog, disponibilitate-staff-page ── Custom max height with scroll */
 .scrollbar-thin {
@@ -276,26 +260,11 @@
   scrollbar-color: oklch(0.35 0.02 60) transparent;
 }
 
-/* ── @layer component: partners-section, how-it-works, faq-section, zone-map ── Section divider — subtle gradient line */
 .section-divider {
-  height: 2px;
+  height: 1px;
   border: none;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    oklch(0.527 0.14 160 / 30%) 50%,
-    transparent 100%
-  );
+  background: var(--border);
   margin: 0;
-}
-
-.dark .section-divider {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    oklch(0.65 0.17 160 / 25%) 50%,
-    transparent 100%
-  );
 }
 
 /* ── @layer component: acasa-page, proprietati-page ── Section fade in */
@@ -315,62 +284,6 @@
   animation: sectionFadeIn 0.6s ease-out forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .section-fade-in {
-    opacity: 1;
-    animation: none;
-  }
-  .section-fade-in > * {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-/* ── @layer component: property-card ── Card image shimmer effect on hover */
-.card-shimmer {
-  position: relative;
-  overflow: hidden;
-}
-.card-shimmer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 40%,
-    rgba(255, 255, 255, 0.15) 45%,
-    rgba(255, 255, 255, 0.25) 50%,
-    rgba(255, 255, 255, 0.15) 55%,
-    transparent 60%
-  );
-  transform: translateX(-100%);
-  transition: transform 0.6s ease-in-out;
-  z-index: 1;
-  pointer-events: none;
-}
-.card-shimmer:hover::after {
-  transform: translateX(100%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-shimmer::after {
-    display: none;
-  }
-}
-
-/* Animated gradient border for CTA */
-@keyframes gradientBorderSpin {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
 /* ── @layer component: property-card ── Favorite pulse animation */
 /* Favorite pulse animation */
 @keyframes favPulse {
@@ -382,77 +295,12 @@
   animation: favPulse 0.3s ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fav-pulse {
-    animation: none;
-  }
-}
-
-/* ── @layer component: property-card ── Floating badge pulse dot */
 /* Floating badge pulse dot */
-@keyframes pulseDot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.8); }
-}
 .pulse-dot {
-  animation: pulseDot 2s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pulse-dot {
-    animation: none;
-  }
-}
-
-/* ── @layer component: hero-section, cta-section, stats-section ── Gradient shift animation for backgrounds */
-
-@keyframes gradientShift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-.gradient-shift {
-  background-size: 200% 200%;
-  animation: gradientShift 8s ease infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gradient-shift {
-    animation: none;
-  }
-}
-
-/* ── @layer component: trust-section, cta-section, page-hero ── Dots pattern background */
-.dots-pattern {
-  background-image: radial-gradient(
-    oklch(0.527 0.14 160 / 8%) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
-}
-.dark .dots-pattern {
-  background-image: radial-gradient(
-    oklch(0.65 0.17 160 / 6%) 1px,
-    transparent 1px
-  );
+  /* static status dot; no ambient pulse */
 }
 
 /* ── @layer component: site-footer ── Footer watermark text */
-.footer-watermark {
-  position: absolute;
-  bottom: -10px;
-  right: -10px;
-  font-size: 8rem;
-  font-weight: 900;
-  line-height: 1;
-  color: oklch(0.527 0.14 160 / 4%);
-  user-select: none;
-  pointer-events: none;
-  letter-spacing: -0.05em;
-}
-.dark .footer-watermark {
-  color: oklch(0.65 0.17 160 / 3%);
-}
 
 /* ── @layer component: site-footer ── Link hover underline animation */
 .link-underline {
@@ -473,22 +321,7 @@
   width: 100%;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .link-underline::after {
-    transition: none;
-  }
-}
-
 /* ── @layer component: mortgage-calculator, about-us-section, stats-section, chart.tsx ── Chart card subtle pattern */
-.chart-card-pattern {
-  background-image:
-    radial-gradient(oklch(0.527 0.14 160 / 3%) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-.dark .chart-card-pattern {
-  background-image:
-    radial-gradient(oklch(0.65 0.17 160 / 4%) 1px, transparent 1px);
-}
 
 /* ── @layer component: market-analytics ── Animated demand bar fill */
 @keyframes demandBarFill {
@@ -496,41 +329,6 @@
 }
 .demand-bar-animated {
   animation: demandBarFill 1s ease-out forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .demand-bar-animated {
-    animation: none;
-  }
-}
-
-/* ── @layer component: cta-section ── CTA animated gradient border wrapper */
-.cta-gradient-border {
-  position: relative;
-  border-radius: var(--radius);
-  z-index: 0;
-}
-.cta-gradient-border::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  border-radius: calc(var(--radius) + 2px);
-  background: linear-gradient(
-    135deg,
-    oklch(0.527 0.14 160),
-    oklch(0.65 0.17 140),
-    oklch(0.45 0.10 145),
-    oklch(0.527 0.14 160)
-  );
-  background-size: 300% 300%;
-  animation: gradientBorderSpin 3s ease infinite;
-  z-index: -1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cta-gradient-border::before {
-    animation: none;
-  }
 }
 
 /* ── @layer component: about-us-section, stats-section, market-analytics ── Smooth tabular number rendering for prices */
@@ -562,38 +360,7 @@
   }
 }
 
-/* ── @layer component: zone-cards ── Subtle glow effect on primary cards */
-.card-glow {
-  position: relative;
-}
-.card-glow::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: calc(var(--radius) + 1px);
-  background: linear-gradient(
-    135deg,
-    oklch(0.527 0.14 160 / 0%),
-    oklch(0.527 0.14 160 / 15%),
-    oklch(0.527 0.14 160 / 0%)
-  );
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.card-glow:hover::before {
-  opacity: 1;
-}
-
 /* Input focus ring animation */
-@keyframes inputFocusRing {
-  from {
-    box-shadow: 0 0 0 0 oklch(0.527 0.14 160 / 30%);
-  }
-  to {
-    box-shadow: 0 0 0 3px oklch(0.527 0.14 160 / 15%);
-  }
-}
 
 /* Smooth transition for theme changes */
 html {
@@ -603,31 +370,8 @@ html {
 }
 
 /* ── @layer component: (none currently — available for future use) ── Back to top button pulse on appear */
-@keyframes backToTopPulse {
-  0% { box-shadow: 0 0 0 0 oklch(0.527 0.14 160 / 40%); }
-  70% { box-shadow: 0 0 0 10px oklch(0.527 0.14 160 / 0%); }
-  100% { box-shadow: 0 0 0 0 oklch(0.527 0.14 160 / 0%); }
-}
-.back-to-top-pulse {
-  animation: backToTopPulse 0.6s ease-out;
-}
 
 /* ── @layer component: (none currently — available for future use) ── Section header decorative underline */
-.section-title-accent {
-  position: relative;
-  display: inline-block;
-}
-.section-title-accent::after {
-  content: '';
-  position: absolute;
-  bottom: -8px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 60px;
-  height: 3px;
-  background: linear-gradient(90deg, oklch(0.527 0.14 160), oklch(0.65 0.17 140));
-  border-radius: 2px;
-}
 
 /* ── @layer component: recently-viewed, gallery-lightbox, neighborhood-insights ── Enhanced horizontal scroll container */
 .scroll-horizontal {
@@ -701,27 +445,6 @@ html {
 }
 
 /* ── @layer component: (none currently — available for future use) ── Subtle noise texture overlay for depth */
-.noise-overlay::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.015;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 256px 256px;
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* ── @layer component: site-footer ── Announcement banner shimmer */
-@keyframes announcementShimmer {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-.announcement-shimmer {
-  background-size: 200% 100%;
-  animation: announcementShimmer 8s linear infinite;
-}
 
 /* Enhanced focus visible for better accessibility */
 button:focus-visible,
@@ -729,7 +452,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid oklch(0.527 0.14 160);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -738,132 +461,14 @@ textarea:focus-visible {
 .dark input:focus-visible,
 .dark select:focus-visible,
 .dark textarea:focus-visible {
-  outline-color: oklch(0.65 0.17 160);
+  outline-color: var(--ring);
 }
 
 /* ===== TASK 3-B: Enhanced Styling Additions ===== */
 
 /* ── @layer component: trust-section, cta-section, stats-section, page-hero, proprietati-page, login-page ── Enhanced section header with decorative elements */
-.section-header {
-  position: relative;
-  text-align: center;
-  margin-bottom: 3rem;
-}
-.section-header h2 {
-  font-size: 2.25rem;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-}
-.section-header p {
-  margin-top: 0.75rem;
-  max-width: 32rem;
-  margin-left: auto;
-  margin-right: auto;
-}
-.section-header::before {
-  content: '';
-  position: absolute;
-  top: -12px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 40px;
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, oklch(0.527 0.14 160), oklch(0.65 0.17 140));
-}
-
-/* ── @layer component: (global) Used across 17+ files — vizionare-card, dashboard, calculator, admin, login, etc. ── Glassmorphism Card System */
-.glass-card {
-  background: oklch(1 0 0 / 70%);
-  backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid oklch(0.527 0.14 160 / 10%);
-  box-shadow: 0 8px 32px -8px oklch(0.2 0.03 160 / 10%);
-  transition: border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.glass-card-interactive {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.glass-card-interactive:hover {
-  box-shadow: 0 16px 48px -12px oklch(0.2 0.03 160 / 15%);
-  border-color: oklch(0.527 0.14 160 / 20%);
-  transform: translateY(-2px);
-}
-.dark .glass-card {
-  background: oklch(0.19 0.015 60 / 80%);
-  border-color: oklch(0.65 0.17 160 / 12%);
-  box-shadow: 0 8px 32px -8px oklch(0 0 0 / 20%);
-}
-.dark .glass-card-interactive:hover {
-  box-shadow: 0 16px 48px -12px oklch(0 0 0 / 30%);
-  border-color: oklch(0.65 0.17 160 / 20%);
-}
-
-/* ── @layer component: about-us-section, neighborhood-insights, calculator-page, acasa-page ── Floating Decorative Blobs */
-.floating-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.15;
-  pointer-events: none;
-  z-index: 0;
-}
-.dark .floating-blob {
-  opacity: 0.08;
-}
 
 /* ── @layer component: property-card ── Enhanced Badge Styles */
-.badge-glow {
-  box-shadow: 0 0 12px -2px currentColor;
-}
-.badge-shine {
-  position: relative;
-  overflow: hidden;
-}
-.badge-shine::after {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: linear-gradient(
-    45deg,
-    transparent 30%,
-    rgba(255,255,255,0.3) 50%,
-    transparent 70%
-  );
-  transform: rotate(45deg) translateX(-100%);
-  transition: transform 0.6s ease;
-}
-.badge-shine:hover::after {
-  transform: rotate(45deg) translateX(100%);
-}
-
-/* ── @layer component: about-us-section ── Marquee/Infinite Scroll */
-@keyframes marquee {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
-}
-.animate-marquee {
-  animation: marquee 25s linear infinite;
-}
-.animate-marquee:hover {
-  animation-play-state: paused;
-}
-@media (prefers-reduced-motion: reduce) {
-  .animate-marquee {
-    animation: none;
-  }
-}
-
-/* ── @layer component: site-footer ── Text Gradient Utility (extended) */
-.gradient-text-warm {
-  background: linear-gradient(135deg, oklch(0.65 0.17 60), oklch(0.70 0.15 85));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
 
 /* ── @layer component: market-analytics, page-hero, proprietati-page, login-page ── Number counter styling */
 .counter-value {
@@ -871,140 +476,12 @@ textarea:focus-visible {
   letter-spacing: -0.02em;
 }
 
-/* ── @layer component: cta-section, hero-section, stats-section, property-card, market-analytics ── Subtle floating animation for decorative elements */
-@keyframes gentleFloat {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  33% { transform: translateY(-8px) rotate(1deg); }
-  66% { transform: translateY(-4px) rotate(-1deg); }
-}
-.animate-gentle-float {
-  animation: gentleFloat 6s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .animate-gentle-float {
-    animation: none;
-  }
-}
-
-/* ── @layer component: acasa-page, proprietati-page ── Interactive hover lift effect */
-.hover-lift {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.hover-lift:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 20px 40px -12px oklch(0.2 0.03 160 / 20%);
-}
-
-/* ── @layer component: (none currently — available for future use) ── ===== TASK 8-6: Major Visual Styling Improvements ===== */
-
-/* 1. Animated Floating Particles */
-@keyframes float-particle {
-  0%, 100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.6; }
-  25% { transform: translateY(-20px) translateX(10px) scale(1.1); opacity: 0.8; }
-  50% { transform: translateY(-35px) translateX(-5px) scale(0.9); opacity: 0.5; }
-  75% { transform: translateY(-15px) translateX(15px) scale(1.05); opacity: 0.7; }
-}
-.particle {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  animation: float-particle var(--duration, 6s) ease-in-out infinite;
-  animation-delay: var(--delay, 0s);
-}
-@media (prefers-reduced-motion: reduce) {
-  .particle { animation: none; opacity: 0.3; }
-}
-
-/* ── @layer component: property-card ── 2. Price Tag Gradient Animation */
-@keyframes priceShine {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-.price-tag-animated {
-  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.15) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: priceShine 3s ease-in-out infinite;
-}
-.dark .price-tag-animated {
-  background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.08) 50%, transparent 100%);
-  background-size: 200% 100%;
-  animation: priceShine 3s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .price-tag-animated { animation: none; }
-}
-
-/* ── @layer component: (none currently — available for future use) ── 3. Enhanced Dark Mode Section Overlays */
-.dark .section-dark-overlay {
-  position: relative;
-}
-.dark .section-dark-overlay::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, oklch(0 0 0 / 3%) 0%, transparent 30%, transparent 70%, oklch(0 0 0 / 3%) 100%);
-  pointer-events: none;
-  z-index: 0;
-}
-
-/* ── @layer component: (none currently — available for future use) ── 4. Card Reveal Animation */
-@keyframes cardReveal {
-  from { opacity: 0; transform: translateY(16px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-.card-reveal {
-  animation: cardReveal 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .card-reveal { animation: none; opacity: 1; }
-}
-
-/* ── @layer component: (none currently — available for future use) ── 5. Text Reveal Gradient Mask */
-.text-reveal-mask {
-  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
-}
-
-/* ── @layer component: (none currently — available for future use) ── 6. Interactive Scale on Press */
-.press-scale {
-  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.press-scale:active {
-  transform: scale(0.97);
-}
-
-/* ── @layer component: (none currently — available for future use) ── 7. Shimmer Loading (for any future skeletons) */
-@keyframes shimmerLoad {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-.shimmer-load {
-  background: linear-gradient(90deg, oklch(0.95 0.01 80) 25%, oklch(0.98 0.005 80) 50%, oklch(0.95 0.01 80) 75%);
-  background-size: 200% 100%;
-  animation: shimmerLoad 1.5s ease-in-out infinite;
-}
-.dark .shimmer-load {
-  background: linear-gradient(90deg, oklch(0.22 0.015 60) 25%, oklch(0.26 0.01 60) 50%, oklch(0.22 0.015 60) 75%);
-  background-size: 200% 100%;
-  animation: shimmerLoad 1.5s ease-in-out infinite;
-}
-
-/* ── @layer component: zone-cards ── 8. Decorative Grid Lines */
-.grid-lines {
-  background-image:
-    linear-gradient(oklch(0.527 0.14 160 / 5%) 1px, transparent 1px),
-    linear-gradient(90deg, oklch(0.527 0.14 160 / 5%) 1px, transparent 1px);
-  background-size: 60px 60px;
-}
-.dark .grid-lines {
-  background-image:
-    linear-gradient(oklch(0.65 0.17 160 / 4%) 1px, transparent 1px),
-    linear-gradient(90deg, oklch(0.65 0.17 160 / 4%) 1px, transparent 1px);
-  background-size: 60px 60px;
-}
-
-/* Calm visual system: keep hierarchy and feedback without decorative motion or depth. */
+/*
+ * Compatibility for legacy decorative class names still present in
+ * account/admin markup: they render as plain surfaces, no gradient,
+ * glass, glow, float, or hover-lift. New code should not use them;
+ * see docs/design-system.md.
+ */
 .gradient-text,
 .gradient-text-warm {
   background: none;
@@ -1012,85 +489,25 @@ textarea:focus-visible {
   -webkit-text-fill-color: currentColor;
 }
 
-.card-hover,
-.hover-lift,
-.glass-card-interactive,
-.press-scale,
-.img-zoom {
-  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
-}
-
-.card-hover:hover,
-.hover-lift:hover,
-.glass-card-interactive:hover,
-.press-scale:active,
-.img-zoom:hover {
-  transform: none;
-  box-shadow: none;
-}
-
 .glass-card,
 .dark .glass-card {
   background: var(--card);
-  border-color: var(--border);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.dark .glass-card-interactive:hover {
-  border-color: var(--border);
-  box-shadow: none;
-}
-
-.card-shimmer::after,
-.cta-gradient-border::before,
-.card-glow::before,
-.noise-overlay::before,
-.badge-shine::after {
-  display: none;
-}
-
-.cta-gradient-border {
   border: 1px solid var(--border);
+  box-shadow: none;
 }
 
-.section-divider {
-  height: 1px;
-  background: var(--border);
-}
-
-.dots-pattern,
-.chart-card-pattern,
-.grid-lines,
-.dark .grid-lines {
-  background-image: none;
+.card-hover,
+.hover-lift,
+.glass-card-interactive {
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 
 .floating-blob,
-.particle {
+.particle,
+.dots-pattern,
+.chart-card-pattern,
+.grid-lines {
   display: none;
-}
-
-.gradient-shift,
-.announcement-shimmer,
-.price-tag-animated,
-.dark .price-tag-animated {
-  animation: none;
-  background-size: auto;
-}
-
-.card-reveal {
-  animation: none;
-  opacity: 1;
-}
-
-.badge-glow {
-  box-shadow: none;
-}
-
-.animate-gentle-float {
-  animation: none;
 }
 
 /* Shared touch, anchor and motion behavior across public and account pages. */

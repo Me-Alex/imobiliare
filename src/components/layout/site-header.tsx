@@ -54,7 +54,7 @@ function NotificationsBadge() {
 
   if (count === 0) return null
   return (
-    <Badge className="absolute -top-1 -right-1 h-5 min-w-5 px-1 text-xs flex items-center justify-center bg-red-500 text-white border-0">
+    <Badge className="absolute -top-1 -right-1 h-5 min-w-5 px-1 text-xs flex items-center justify-center bg-destructive text-white dark:text-[#2a0f0d] border-0">
       {count > 9 ? '9+' : count}
     </Badge>
   )
@@ -123,18 +123,19 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
   }
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-card/95 backdrop-blur-lg">
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-background">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <button
           onClick={() => navigateTo('acasa')}
           className="flex shrink-0 items-center gap-2 group" aria-label="HQS Imobiliare — Acasă"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-transform group-hover:scale-105">
-            <Building2 className="h-5 w-5" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-foreground font-display text-[13px] font-semibold tracking-wide text-background" aria-hidden="true">
+            HQS
           </div>
-          <span className="text-base font-bold tracking-tight sm:text-xl">
-            HQS <span className="gradient-text">Imobiliare</span>
+          <span className="text-left leading-none">
+            <span className="block font-display text-lg font-semibold tracking-tight sm:text-xl">Imobiliare</span>
+            <span className="mt-0.5 hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground sm:block">București</span>
           </span>
         </button>
 

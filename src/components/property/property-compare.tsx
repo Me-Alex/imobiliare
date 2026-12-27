@@ -234,7 +234,7 @@ function PropertyCompare() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 px-2">
                 {displayProperties.map((p) => {
                   const gallery: string[] = p.galleryUrls ? JSON.parse(p.galleryUrls) : []
-                  const coverImage = p.coverUrl || gallery[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=300&q=75'
+                  const coverImage = p.coverUrl || gallery[0] || '/property-placeholder.svg'
                   return (
                     <div key={p.id} className="relative group rounded-xl overflow-hidden border">
                       <div className="aspect-video relative">

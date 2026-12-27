@@ -72,7 +72,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
   }
 
   const gallery: string[] = property.galleryUrls ? JSON.parse(property.galleryUrls) : []
-  const coverImage = property.coverUrl || gallery[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80'
+  const coverImage = property.coverUrl || gallery[0] || '/property-placeholder.svg'
   const images = [coverImage, ...gallery.filter((u) => u !== coverImage)]
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
@@ -205,7 +205,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
 
 function ImageGallery({ images, title, onExpand }: { images: string[]; title: string; onExpand: (index: number) => void }) {
   const [currentImage, setCurrentImage] = useState(0)
-  const coverImage = images[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80'
+  const coverImage = images[0] || '/property-placeholder.svg'
 
   const nextImage = () => {
     setCurrentImage((p) => (p + 1) % Math.max(images.length, 1))

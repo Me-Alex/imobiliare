@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { writeBrowserPreference } from '@/lib/storage'
-import { Building2, Mail, MapPin, ArrowUp, Loader2 } from 'lucide-react'
+import { Mail, MapPin, ArrowUp, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -108,7 +108,7 @@ export function SiteFooter() {
   }
 
   return (
-    <footer id="contact" className="mt-auto border-t bg-muted/30 relative overflow-hidden">
+    <footer id="contact" className="mt-auto border-t-2 border-foreground bg-muted/40 relative overflow-hidden">
       <div className="relative mx-auto max-w-7xl px-4 pt-8 pb-24 sm:px-6 lg:px-8 lg:pt-10">
         <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
           {/* Company info */}
@@ -117,11 +117,12 @@ export function SiteFooter() {
               onClick={() => navigateTo('acasa')}
               className="flex min-h-11 items-center gap-2 mb-3"
             >
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Building2 className="h-5 w-5" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-md bg-foreground font-display text-[13px] font-semibold tracking-wide text-background" aria-hidden="true">
+                HQS
               </div>
-              <span className="text-xl font-bold tracking-tight">
-                HQS <span>Imobiliare</span>
+              <span className="text-left leading-none">
+                <span className="block font-display text-xl font-semibold tracking-tight">Imobiliare</span>
+                <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">București</span>
               </span>
             </button>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">

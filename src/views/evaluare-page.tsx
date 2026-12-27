@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { motion } from 'framer-motion'
 import {
   BadgeDollarSign,
   Brain,
@@ -73,33 +72,30 @@ export function EvaluarePage() {
     <>
       <PageHero
         icon={BadgeDollarSign}
-        title="Evaluare Imobiliara"
-        description="Estimeaza valoarea de piata a proprietatii tale cu ajutorul AI"
+        title="Evaluare imobiliară"
+        description="Estimează valoarea de piață a proprietății tale cu ajutorul AI"
         breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Servicii', page: 'servicii' }, { label: 'Evaluare imobiliară' }]}
       >
         {/* Quick info cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {[
-            { icon: Brain, label: 'Evaluare AI', desc: 'Analiza inteligenta' },
-            { icon: BarChart3, label: 'Date reale', desc: 'Bazat pe piata' },
-            { icon: FileText, label: 'Raport detaliat', desc: 'Recomandari incluse' },
-            { icon: History, label: 'Istoric evaluari', desc: 'Salveaza rezultatele' },
-          ].map((stat, i) => (
-            <motion.div
+            { icon: Brain, label: 'Evaluare AI', desc: 'Analiză inteligentă' },
+            { icon: BarChart3, label: 'Date reale', desc: 'Bazat pe piață' },
+            { icon: FileText, label: 'Raport detaliat', desc: 'Recomandări incluse' },
+            { icon: History, label: 'Istoric evaluări', desc: 'Salvează rezultatele' },
+          ].map((stat) => (
+            <div
               key={stat.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 * i, duration: 0.4 }}
-              className="flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
+              className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
                 <stat.icon className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-sm font-medium">{stat.label}</div>
                 <div className="text-xs text-muted-foreground">{stat.desc}</div>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </PageHero>
@@ -116,15 +112,11 @@ export function EvaluarePage() {
             {/* Result — right side on desktop */}
             <div className="lg:col-span-3">
               {isLoading && !result && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="glass-card rounded-2xl p-12 text-center"
-                >
+                <div className="rounded-lg border border-border bg-card p-12 text-center shadow-none">
                   <div className="h-10 w-10 mx-auto mb-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
                   <p className="text-muted-foreground font-medium">Analizăm datele proprietății...</p>
                   <p className="text-xs text-muted-foreground mt-1">Acest proces poate dura câteva secunde</p>
-                </motion.div>
+                </div>
               )}
 
               {result && resultFormData && (
@@ -132,19 +124,15 @@ export function EvaluarePage() {
               )}
 
               {!isLoading && !result && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="glass-card rounded-2xl p-12 text-center"
-                >
+                <div className="rounded-lg border border-border bg-card p-12 text-center shadow-none">
                   <BadgeDollarSign className="h-12 w-12 mx-auto mb-4 text-muted-foreground/30" />
-                  <h3 className="text-lg font-semibold text-muted-foreground mb-1">
+                  <h3 className="mb-1 font-display text-lg font-medium text-foreground">
                     Evaluează-ți proprietatea
                   </h3>
                   <p className="text-sm text-muted-foreground max-w-sm mx-auto">
                     Completează formularul din stânga și vei primi o estimare detaliată bazată pe analiza AI a pieței imobiliare din București
                   </p>
-                </motion.div>
+                </div>
               )}
             </div>
           </div>
@@ -159,44 +147,38 @@ export function EvaluarePage() {
       {/* Extra Info Section */}
       <section className="py-16 bg-muted/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="section-header mb-8 text-center">
-            <h2 className="text-2xl font-bold tracking-tight">Cum Funcționează Evaluarea</h2>
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Despre estimare</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Cum funcționează evaluarea</h2>
             <p className="text-muted-foreground mt-2">Tot ce trebuie să știi despre estimările noastre</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {[
               {
-                title: 'Cum functioneaza?',
+                title: 'Cum funcționează?',
                 text: 'Sistemul nostru utilizează inteligența artificială pentru a analiza datele proprietății tale și a le compara cu tranzacțiile recente de pe piață. Algoritmul ia în considerare multiple variabile: locația, suprafața, numărul de camere, starea proprietății și tendințele pieței imobiliare din București pentru a genera o estimare cât mai precisă.',
                 icon: Calculator,
               },
               {
-                title: 'Factori de influenta',
+                title: 'Factori de influență',
                 text: 'Prețul estimat este influențat de: zona (zonele centrale și premium precum Dorobanți, Primăverii au prețuri mai ridicate), suprafața totală în m², numărul de camere, etajul (pentru apartamente — etajele intermediare sunt mai căutate), anul construcției și starea generală a proprietății.',
                 icon: Layers,
               },
               {
-                title: 'Precizia estimarii',
+                title: 'Precizia estimării',
                 text: 'Estimarea oferită este o indicație a valorii de piață bazată pe date disponibile și algoritmi AI. Aceasta nu înlocuiește o evaluare profesională realizată de un evaluator autorizat ANEVAR. Recomandăm să folosiți această estimare ca punct de plecare în luarea deciziilor imobiliare.',
                 icon: ShieldCheck,
               },
-            ].map((item, i) => (
-              <motion.div
-                key={item.title}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: 0.1 * i, duration: 0.5 }}
-                className="glass-card p-6 rounded-2xl"
-              >
+            ].map((item) => (
+              <div key={item.title} className="rounded-lg border border-border bg-card p-6 shadow-none">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
                     <item.icon className="h-5 w-5" />
                   </div>
-                  <h3 className="font-semibold text-lg">{item.title}</h3>
+                  <h3 className="font-display text-lg font-medium">{item.title}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground leading-relaxed">{item.text}</p>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>

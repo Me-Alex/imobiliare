@@ -44,7 +44,7 @@ export function BackToTop() {
             variant="outline"
             size="icon"
             onClick={scrollToTop}
-            className="h-12 w-12 rounded-full shadow-lg transition-shadow hover:shadow-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="h-11 w-11 rounded-md border bg-card text-foreground shadow-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="Scroll inapoi sus"
           >
             <ArrowUp className="h-5 w-5" />

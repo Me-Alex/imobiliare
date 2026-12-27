@@ -64,13 +64,13 @@ export function SectionHeader({
     <div className={cn('mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between', className)}>
       <div className="min-w-0">
         {eyebrow ? (
-          <p className="mb-1 text-xs font-medium text-muted-foreground">{eyebrow}</p>
+          <p className="eyebrow mb-1.5">{eyebrow}</p>
         ) : null}
         <div className="flex items-center gap-2.5">
           {Icon ? (
             <Icon aria-hidden="true" className="h-4.5 w-4.5 shrink-0 text-muted-foreground" />
           ) : null}
-          <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h2>
+          <h2 className="text-2xl leading-tight sm:text-3xl">{title}</h2>
         </div>
         {description ? <p className="mt-2 text-base leading-7 text-muted-foreground">{description}</p> : null}
       </div>
@@ -108,7 +108,7 @@ export function PageSurface({
   as: Component = 'div',
 }: PageSurfaceProps) {
   return (
-    <Component className={cn('rounded-xl border', SURFACE_CLASSES[tone], className)}>
+    <Component className={cn('rounded-lg border', SURFACE_CLASSES[tone], className)}>
       {children}
     </Component>
   )
