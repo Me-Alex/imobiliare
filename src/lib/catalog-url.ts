@@ -1,10 +1,19 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
+import {
+  isValidBounds,
+  isValidRadius,
+  normalizeBounds,
+  normalizeRadius,
+  type MapBounds,
+  type MapRadius,
+} from '@/lib/map-area'
 
 /**
  * URL-backed catalog state for /proprietati (Phase 1).
  *
  * Shareable Romanian query params, defaults omitted, e.g.
- * /proprietati?tranzactie=vanzare&zona=Dorobanti&tip=apartament&camere=3&pret-max=300000&vizualizare=harta
+ * /proprietati?tranzactie=vanzare&zona=Dorobanti&tip=apartament&camere=3&pret-max=300000&vizualizare=impartit
+ * Area search (Phase 3): zona-vizibila=sud,vest,nord,est and raza=lat,lng,km.
  * Parsing is tolerant: unknown/invalid values fall back to defaults and
  * the English enum values used internally are also accepted.
  */
@@ -22,6 +31,12 @@ export interface CatalogFilterState {
   sort: string
   viewMode: 'grid' | 'list'
   mapViewMode: boolean
+  /** Split list + sticky map (vizualizare=impartit). Mutually exclusive with mapViewMode. */
+  splitViewMode: boolean
+  /** "Caută în zona vizibilă" bounds (zona-vizibila=sud,vest,nord,est). */
+  mapBounds: MapBounds | null
+  /** Radius area search (raza=lat,lng,km). */
+  mapRadius: MapRadius | null
 }
 
 export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
@@ -38,6 +53,9 @@ export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
   sort: '',
   viewMode: 'grid',
   mapViewMode: false,
+  splitViewMode: false,
+  mapBounds: null,
+  mapRadius: null,
 }
 
 const TYPE_TO_PARAM: Record<string, string> = {
@@ -78,6 +96,27 @@ const PARAM_TO_SORT: Record<string, string> = {
   newest: 'newest',
 }
 
+function parseCoordinateList(value: string | null, count: number): number[] | null {
+  if (!value) return null
+  const parts = value.split(',').map((part) => Number(part.trim()))
+  if (parts.length !== count || parts.some((part) => !Number.isFinite(part))) return null
+  return parts
+}
+
+function parseMapBounds(value: string | null): MapBounds | null {
+  const parts = parseCoordinateList(value, 4)
+  if (!parts) return null
+  const bounds: MapBounds = { south: parts[0], west: parts[1], north: parts[2], east: parts[3] }
+  return isValidBounds(bounds) ? normalizeBounds(bounds) : null
+}
+
+function parseMapRadius(value: string | null): MapRadius | null {
+  const parts = parseCoordinateList(value, 3)
+  if (!parts) return null
+  const radius: MapRadius = { lat: parts[0], lng: parts[1], km: parts[2] }
+  return isValidRadius(radius) ? normalizeRadius(radius) : null
+}
+
 function parseNonNegativeInt(value: string | null): number | null {
   if (!value) return null
   const parsed = Number(value)
@@ -112,9 +151,14 @@ export function parseCatalogParams(params: URLSearchParams): CatalogFilterState 
   const view = params.get('vizualizare')
   if (view === 'harta' || view === 'map') {
     state.mapViewMode = true
+  } else if (view === 'impartit' || view === 'împărțit' || view === 'split') {
+    state.splitViewMode = true
   } else if (view === 'lista' || view === 'list') {
     state.viewMode = 'list'
   }
+
+  state.mapBounds = parseMapBounds(params.get('zona-vizibila'))
+  state.mapRadius = parseMapRadius(params.get('raza'))
 
   return state
 }
@@ -133,8 +177,17 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (state.featuredOnly) params.set('populare', '1')
   if (state.virtualTourFilter !== 'all') params.set('tur-virtual', state.virtualTourFilter === 'with' ? 'cu' : 'fara')
   if (state.sort && SORT_TO_PARAM[state.sort]) params.set('sortare', SORT_TO_PARAM[state.sort])
-  if (state.mapViewMode) params.set('vizualizare', 'harta')
+  if (state.splitViewMode) params.set('vizualizare', 'impartit')
+  else if (state.mapViewMode) params.set('vizualizare', 'harta')
   else if (state.viewMode === 'list') params.set('vizualizare', 'lista')
+  if (isValidBounds(state.mapBounds)) {
+    const b = normalizeBounds(state.mapBounds)
+    params.set('zona-vizibila', `${b.south},${b.west},${b.north},${b.east}`)
+  }
+  if (isValidRadius(state.mapRadius)) {
+    const r = normalizeRadius(state.mapRadius)
+    params.set('raza', `${r.lat},${r.lng},${r.km}`)
+  }
   return params
 }
 

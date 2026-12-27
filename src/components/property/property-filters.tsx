@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, SlidersHorizontal, LayoutGrid, List, ChevronDown, Bookmark, Map, Rotate3D, Search } from 'lucide-react'
+import { X, SlidersHorizontal, LayoutGrid, List, ChevronDown, Bookmark, Map, Columns2, Rotate3D, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -62,6 +62,9 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     priceRange, setPriceRange,
     viewMode, setViewMode,
     mapViewMode, setMapViewMode,
+    splitViewMode, setSplitViewMode,
+    mapBounds, setMapBounds,
+    mapRadius, setMapRadius,
     searchQuery, setSearchQuery,
     rooms, setRooms,
     transaction, setTransaction,
@@ -91,6 +94,9 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     label: virtualTourFilter === 'with' ? 'Cu tur virtual' : 'Fără tur virtual',
     onRemove: () => setVirtualTourFilter('all'),
   })
+
+  if (mapBounds) activeFilters.push({ key: 'mapBounds', label: 'Zona vizibilă de pe hartă', onRemove: () => setMapBounds(null) })
+  if (mapRadius) activeFilters.push({ key: 'mapRadius', label: `Rază ${mapRadius.km.toLocaleString('ro-RO')} km`, onRemove: () => setMapRadius(null) })
 
   const advancedFilterCount = activeFilters.filter((filter) => !['type', 'tx', 'search', 'zone', 'minP', 'maxP'].includes(filter.key)).length
   const clearAll = resetFilters
@@ -237,14 +243,15 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
       <div className="mt-5 flex flex-col gap-3 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
         <div role="group" aria-label="Afișarea proprietăților" className="inline-flex w-fit max-w-full rounded-lg bg-muted p-1">
           {([
-            { value: 'grid', label: 'Grilă', icon: LayoutGrid, active: viewMode === 'grid' && !mapViewMode },
-            { value: 'list', label: 'Listă', icon: List, active: viewMode === 'list' && !mapViewMode },
+            { value: 'grid', label: 'Grilă', icon: LayoutGrid, active: viewMode === 'grid' && !mapViewMode && !splitViewMode },
+            { value: 'list', label: 'Listă', icon: List, active: viewMode === 'list' && !mapViewMode && !splitViewMode },
+            { value: 'split', label: 'Împărțit', icon: Columns2, active: splitViewMode },
             { value: 'map', label: 'Hartă', icon: Map, active: mapViewMode },
           ] as const).map(({ value, label, icon: Icon, active }) => (
             <Button key={value} variant={active ? 'secondary' : 'ghost'}
               className={`h-11 gap-2 px-3 ${active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
               aria-label={`Vizualizare ${label.toLocaleLowerCase('ro-RO')}`} aria-pressed={active}
-              onClick={() => { if (value === 'map') setMapViewMode(true); else { setViewMode(value); setMapViewMode(false) } }}>
+              onClick={() => { if (value === 'map') setMapViewMode(true); else if (value === 'split') setSplitViewMode(true); else { setViewMode(value); setMapViewMode(false); setSplitViewMode(false) } }}>
               <Icon className="h-4 w-4" aria-hidden="true" />{label}
             </Button>
           ))}

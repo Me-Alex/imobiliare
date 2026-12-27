@@ -52,3 +52,28 @@ it('also accepts internal enum values', () => {
   expect(parsed.transaction).toBe('RENT')
   expect(parsed.sort).toBe('priceDesc')
 })
+
+it('round-trips split view with bounds and radius area search', () => {
+  const state = {
+    ...DEFAULT_CATALOG_STATE,
+    splitViewMode: true,
+    mapBounds: { south: 44.45, west: 26.07, north: 44.5, east: 26.12 },
+    mapRadius: { lat: 44.467, lng: 26.099, km: 2 },
+  }
+  const params = serializeCatalogParams(state)
+  expect(params.get('vizualizare')).toBe('impartit')
+  expect(params.get('zona-vizibila')).toBe('44.45,26.07,44.5,26.12')
+  expect(params.get('raza')).toBe('44.467,26.099,2')
+  expect(parseCatalogParams(params)).toEqual(state)
+})
+
+it('keeps legacy harta/lista links working and rejects invalid area params', () => {
+  expect(parseCatalogParams(new URLSearchParams('vizualizare=harta')).mapViewMode).toBe(true)
+  expect(parseCatalogParams(new URLSearchParams('vizualizare=split')).splitViewMode).toBe(true)
+  const invalid = parseCatalogParams(new URLSearchParams(
+    'zona-vizibila=44.5,26.12,44.45,26.07&raza=44.467,26.099,999',
+  ))
+  expect(invalid.mapBounds).toBeNull()
+  expect(invalid.mapRadius).toBeNull()
+  expect(parseCatalogParams(new URLSearchParams('zona-vizibila=abc')).mapBounds).toBeNull()
+})

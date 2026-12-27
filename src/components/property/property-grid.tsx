@@ -9,8 +9,20 @@ import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/use-app-store'
 import { usePropertiesPaginated, type PropertyFilters } from '@/hooks/use-properties'
 import { PropertyCard } from '@/components/property/property-card'
+import type { Property } from '@/lib/types'
 
-export function PropertyGrid() {
+interface PropertyGridProps {
+  /** Pre-filtered properties (map/split/area search). Skips the paginated query. */
+  overrideProperties?: Property[]
+  /** Total before area filtering, for the results count. */
+  overrideTotal?: number
+  /** Narrower columns when the list shares the row with the map. */
+  layout?: 'full' | 'split'
+  highlightedId?: string | null
+  onCardHover?: (id: string | null) => void
+}
+
+export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover }: PropertyGridProps = {}) {
   const {
     selectedType, selectedZone, searchQuery, priceRange, viewMode,
     rooms, transaction, featuredOnly, sort, minArea, maxArea, virtualTourFilter, resetFilters,
@@ -37,17 +49,17 @@ export function PropertyGrid() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = usePropertiesPaginated(filters)
+  } = usePropertiesPaginated(filters, { enabled: overrideProperties === undefined })
 
-  // Flatten all pages
-  const properties = data?.pages.flatMap((page) => page.properties) ?? []
-  const total = data?.pages[0]?.total ?? 0
+  // Flatten all pages (or use the pre-filtered override from map/area search)
+  const properties = overrideProperties ?? data?.pages.flatMap((page) => page.properties) ?? []
+  const total = overrideTotal ?? data?.pages[0]?.total ?? properties.length
   const hasResults = !isLoading && !isError && properties.length > 0
 
-  if (isLoading) {
+  if (isLoading && overrideProperties === undefined) {
     return (
       <div className={viewMode === 'grid'
-        ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
+        ? layout === 'split' ? 'grid grid-cols-1 xl:grid-cols-2 gap-6' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
         : 'flex flex-col gap-4'
       }>
         {Array.from({ length: 6 }).map((_, i) => (
@@ -68,7 +80,7 @@ export function PropertyGrid() {
     )
   }
 
-  if (isError || !data) {
+  if (overrideProperties === undefined && (isError || !data)) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <SearchX className="h-12 w-12 text-muted-foreground/40 mb-4" />
@@ -108,22 +120,34 @@ export function PropertyGrid() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
         className={viewMode === 'grid'
-          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
+          ? layout === 'split' ? 'grid grid-cols-1 xl:grid-cols-2 gap-6' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
           : 'flex flex-col gap-4'
         }
       >
         {properties.map((property, index) => (
-          <PropertyCard
+          <div
             key={property.id}
-            property={property}
-            viewMode={viewMode}
-            eagerImage={index === 0}
-          />
+            id={`catalog-card-${property.id}`}
+            data-property-id={property.id}
+            onMouseEnter={() => onCardHover?.(property.id)}
+            onMouseLeave={() => onCardHover?.(null)}
+            onFocus={() => onCardHover?.(property.id)}
+            onBlur={() => onCardHover?.(null)}
+            className={highlightedId === property.id
+              ? 'rounded-lg outline-2 outline-offset-2 outline-primary transition-shadow'
+              : 'rounded-lg outline-2 outline-offset-2 outline-transparent transition-shadow'}
+          >
+            <PropertyCard
+              property={property}
+              viewMode={viewMode}
+              eagerImage={index === 0}
+            />
+          </div>
         ))}
       </motion.div>
 
       {/* Load More Button */}
-      {hasNextPage && (
+      {overrideProperties === undefined && hasNextPage && (
         <div className="mt-8 flex justify-center">
           <motion.div whileTap={{ scale: 0.98 }}>
             <Button
@@ -150,7 +174,7 @@ export function PropertyGrid() {
       )}
 
       {/* All loaded indicator */}
-      {!hasNextPage && hasResults && properties.length >= total && (
+      {overrideProperties === undefined && !hasNextPage && hasResults && properties.length >= total && (
         <div className="mt-8 flex flex-col items-center gap-4">
           <div className="text-center text-sm text-muted-foreground">
             Toate {total} proprietățile sunt încărcate

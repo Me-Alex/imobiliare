@@ -26,7 +26,7 @@ export function useProperties(filters: PropertyFilters = {}, options: { enabled?
   })
 }
 
-export function usePropertiesPaginated(filters: PropertyFilters = {}) {
+export function usePropertiesPaginated(filters: PropertyFilters = {}, options: { enabled?: boolean } = {}) {
   const search = useDebouncedValue(filters.search)
   const queryFilters = { ...filters, search }
   return useInfiniteQuery({
@@ -34,6 +34,7 @@ export function usePropertiesPaginated(filters: PropertyFilters = {}) {
     queryFn: ({ pageParam }) => getPropertiesPaginated(queryFilters, pageParam),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    enabled: options.enabled ?? true,
     staleTime: 30_000,
   })
 }
