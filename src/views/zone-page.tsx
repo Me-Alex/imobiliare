@@ -1,6 +1,5 @@
 'use client'
 
-import { motion } from 'framer-motion'
 import { MapPin, Navigation, Layers, Compass } from 'lucide-react'
 import { ZoneCards } from '@/components/zone/zone-cards'
 import { ZoneMap } from '@/components/zone/zone-map'
@@ -22,22 +21,19 @@ export function ZonePage() {
             { icon: Compass, label: 'Sectoare', value: '6 sectoare', desc: 'București, pe sectoare' },
             { icon: Layers, label: 'Cartiere', value: 'Cartiere', desc: 'Prețuri orientative, cu limitele datelor' },
             { icon: Navigation, label: 'Hartă interactivă', value: 'Alege o zonă', desc: 'Filtrează după sector' },
-          ].map((stat, i) => (
-            <motion.div
+          ].map((stat) => (
+            <div
               key={stat.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 * i, duration: 0.4 }}
-              className="flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
+              className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
                 <stat.icon className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-sm font-medium">{stat.value}</div>
                 <div className="text-xs text-muted-foreground">{stat.desc}</div>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </PageHero>

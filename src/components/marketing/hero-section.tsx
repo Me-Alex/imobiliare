@@ -1,9 +1,8 @@
 'use client'
 
 import { useState, type KeyboardEvent } from 'react'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Building2, Loader2, MapPin, Search } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Building2, Loader2, MapPin, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -75,25 +74,25 @@ export function HeroSection() {
   }
 
   return (
-    <section className="border-b bg-muted/30">
+    <section className="border-b bg-background">
       <PageContainer className="py-6 sm:py-10 lg:py-12">
         <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
           <div className="relative z-10 min-w-0">
-            <p className="mb-4 flex items-center gap-2 text-sm font-medium text-primary">
+            <p className="eyebrow mb-4 flex items-center gap-2">
               <MapPin className="h-4 w-4" aria-hidden="true" /> București și împrejurimi
             </p>
-            <h1 className="max-w-xl text-3xl font-semibold leading-[1.12] tracking-tight sm:text-5xl">
-              Următorul tău loc.<br /><span className="text-primary">Mai aproape de acasă.</span>
+            <h1 className="max-w-xl text-4xl leading-[1.08] sm:text-6xl">
+              Următorul tău loc.<br />Mai aproape de <em className="text-primary">acasă</em>.
             </h1>
             <p className="mt-4 max-w-lg text-base leading-7 text-muted-foreground">
               Caută proprietăți, compară ofertele și programează o vizionare în ritmul tău.
             </p>
-            <form className="mt-6 rounded-2xl border bg-card p-4 shadow-sm sm:p-5"
+            <form className="mt-6 rounded-lg border bg-card p-4 sm:p-5"
               onSubmit={(event) => { event.preventDefault(); search() }} role="search" aria-label="Caută o proprietate">
-              <div className="mb-4 flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Tipul tranzacției">
+              <div className="mb-4 flex flex-wrap gap-1 rounded-md bg-muted p-1" role="group" aria-label="Tipul tranzacției">
                 {[{ value: '', label: 'Toate' }, { value: 'SALE', label: 'Cumpăr' }, { value: 'RENT', label: 'Închiriez' }].map((item) => (
                   <Button key={item.value} type="button" variant="ghost" aria-pressed={transaction === item.value}
-                    className="h-10 flex-1 px-3 aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm"
+                    className="h-10 flex-1 px-3 aria-pressed:bg-card aria-pressed:text-primary"
                     onClick={() => setTransaction(item.value)}>{item.label}</Button>
                 ))}
               </div>
@@ -113,12 +112,12 @@ export function HeroSection() {
                 </div>
                 {showSuggestions && (
                   <ul id="home-suggestions" role="listbox" aria-label="Sugestii de proprietăți și zone"
-                    className="absolute inset-x-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-xl">
+                    className="absolute inset-x-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-lg border bg-popover p-1 shadow-md">
                     {items.map((item, index) => (
                       <li key={item.type === 'zone' ? item.name : item.slug} id={`home-suggestion-${index}`}
                         role="option" aria-selected={activeIndex === index}>
                         <button type="button" tabIndex={-1}
-                          className={`flex w-full items-center gap-3 rounded-lg p-3 text-left text-sm ${activeIndex === index ? 'bg-accent' : 'hover:bg-accent'}`}
+                          className={`flex w-full items-center gap-3 rounded-md p-3 text-left text-sm ${activeIndex === index ? 'bg-accent' : 'hover:bg-accent'}`}
                           onMouseEnter={() => setActiveIndex(index)} onMouseDown={(event) => event.preventDefault()}
                           onClick={() => selectSuggestion(item)}>
                           {item.type === 'zone' ? <MapPin className="h-4 w-4 shrink-0 text-primary" /> : <Building2 className="h-4 w-4 shrink-0 text-primary" />}
@@ -155,11 +154,51 @@ export function HeroSection() {
               <Button type="submit" className="mt-4 h-12 w-full text-base">Caută proprietăți <ArrowRight className="h-4 w-4" aria-hidden="true" /></Button>
             </form>
           </div>
-          <div className="relative hidden aspect-[4/5] max-h-[570px] overflow-hidden rounded-[2rem] bg-muted lg:block">
-            <Image src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1920&q=80"
-              alt="Casă contemporană cu grădină și terasă" fill sizes="(min-width: 1024px) 42vw, 1px"
-              className="object-cover" loading="eager" />
-          </div>
+          <aside aria-label="Index de zone" className="hidden lg:block">
+            <div className="border-y-2 border-foreground py-4">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="text-xl">Index de zone</h2>
+                <a href="/zone" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                  Toate zonele <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Preț mediu orientativ, €/m², din anunțurile platformei.</p>
+            </div>
+            <ul className="divide-y divide-border">
+              {(zones ?? []).slice(0, 6).map((zone) => (
+                <li key={zone.id}>
+                  <a href={`/zone/${encodeURIComponent(zone.slug)}`}
+                    className="group flex items-baseline justify-between gap-4 py-3">
+                    <span className="min-w-0">
+                      <span className="font-display text-lg leading-snug group-hover:text-primary group-hover:underline">
+                        {zone.name}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {zone.sector ? `Sector ${zone.sector}` : 'București'}
+                        {zone._count ? ` · ${zone._count.properties} anunțuri` : ''}
+                        {zone.isDemo ? ' · Demo' : ''}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-base font-medium tabular-nums">
+                      {zone.avgPriceSqm ? `${zone.avgPriceSqm.toLocaleString('ro-RO')} €` : '—'}
+                    </span>
+                  </a>
+                </li>
+              ))}
+              {(!zones || zones.length === 0) && ['Floreasca', 'Dorobanți', 'Militari', 'Drumul Taberei', 'Pipera', 'Unirii'].map((name) => (
+                <li key={name}>
+                  <a href={buildCatalogUrl({ selectedZone: name })}
+                    className="group flex items-baseline justify-between gap-4 py-3">
+                    <span className="font-display text-lg leading-snug group-hover:text-primary group-hover:underline">{name}</span>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+              Valorile sunt orientative și se calculează din anunțurile afișate; nu sunt o evaluare ANEVAR.
+            </p>
+          </aside>
         </div>
       </PageContainer>
     </section>

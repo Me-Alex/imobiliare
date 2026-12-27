@@ -61,7 +61,7 @@ export function parseGalleryUrls(value: string | null | undefined): string[] {
 
 export function getPropertyImages(property: Property): string[] {
   const gallery = parseGalleryUrls(property.galleryUrls)
-  const fallback = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=85'
+  const fallback = '/property-placeholder.svg'
   const cover = property.coverUrl || gallery[0] || fallback
   return [cover, ...gallery.filter((url) => url !== cover)]
 }

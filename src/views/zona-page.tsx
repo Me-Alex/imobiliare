@@ -76,20 +76,20 @@ export function ZonaPage() {
           {zone._count && <Badge variant="outline">{zone._count.properties} proprietăți listate</Badge>}
         </div>
         <dl className="mt-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border bg-card p-5">
-            <dt className="text-sm text-muted-foreground">Preț mediu orientativ</dt>
-            <dd className="mt-1 text-xl font-semibold">
+          <div className="rounded-lg border border-border bg-card p-5 shadow-none">
+            <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Preț mediu orientativ</dt>
+            <dd className="mt-2 font-display text-2xl font-medium tabular-nums">
               {zone.avgPriceSqm ? `${zone.avgPriceSqm.toLocaleString('ro-RO')} €/m²` : 'La cerere'}
             </dd>
             <p className="mt-1 text-xs text-muted-foreground">Valoare orientativă, fără sursă verificată încă. Verifică anunțurile curente.</p>
           </div>
-          <div className="rounded-2xl border bg-card p-5">
-            <dt className="text-sm text-muted-foreground">Cerere</dt>
-            <dd className="mt-1 text-xl font-semibold">{zone.demand || '—'}</dd>
+          <div className="rounded-lg border border-border bg-card p-5 shadow-none">
+            <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Cerere</dt>
+            <dd className="mt-2 font-display text-2xl font-medium">{zone.demand || '—'}</dd>
           </div>
-          <div className="rounded-2xl border bg-card p-5">
-            <dt className="text-sm text-muted-foreground">Potrivit pentru</dt>
-            <dd className="mt-1 text-base font-medium">{popularFor.length ? popularFor.join(', ') : '—'}</dd>
+          <div className="rounded-lg border border-border bg-card p-5 shadow-none">
+            <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Potrivit pentru</dt>
+            <dd className="mt-2 text-base font-medium">{popularFor.length ? popularFor.join(', ') : '—'}</dd>
           </div>
         </dl>
         <div className="mt-8 flex flex-wrap gap-3">

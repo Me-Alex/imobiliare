@@ -2,7 +2,6 @@
 
 import { priceRangeQuery } from '@/lib/property-price-range'
 
-import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2, MapPinOff } from 'lucide-react'
 import { PageContainer, PageHero } from '@/components/layout'
 import { PropertyFilters } from '@/components/property/property-filters'
@@ -70,53 +69,39 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
 
       {/* Properties Grid */}
       <PageContainer as="section" className="py-6 sm:py-8">
-          <PropertyFilters onSaveSearch={onSaveSearch} />
-          <div className="mt-6">
-            <AnimatePresence mode="wait">
-              {mapViewMode ? (
-                <motion.div
-                  key="map"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.25 }}
-                >
-                  {mapLoading ? (
-                    <PageState
-                      compact
-                      tone="loading"
-                      icon={Loader2}
-                      title="Încărcăm proprietățile pe hartă"
-                      description="Pregătim pozițiile și detaliile ofertelor disponibile."
-                    />
-                  ) : mapError ? (
-                    <PageState
-                      compact
-                      tone="error"
-                      icon={MapPinOff}
-                      title="Harta nu este disponibilă momentan"
-                      description="Lista de proprietăți rămâne disponibilă. Poți încerca din nou fără să pierzi filtrele selectate."
-                      action={(
-                        <div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => void refetchMap()}>Reîncearcă</Button><Button onClick={() => setMapViewMode(false)}>Vezi lista</Button></div>
-                      )}
-                    />
-                  ) : (
-                    <PropertyMapView properties={mapData} />
+        <PropertyFilters onSaveSearch={onSaveSearch} />
+        <div className="mt-6">
+          {mapViewMode ? (
+            <div key="map">
+              {mapLoading ? (
+                <PageState
+                  compact
+                  tone="loading"
+                  icon={Loader2}
+                  title="Încărcăm proprietățile pe hartă"
+                  description="Pregătim pozițiile și detaliile ofertelor disponibile."
+                />
+              ) : mapError ? (
+                <PageState
+                  compact
+                  tone="error"
+                  icon={MapPinOff}
+                  title="Harta nu este disponibilă momentan"
+                description="Lista de proprietăți rămâne disponibilă. Poți încerca din nou fără să pierzi filtrele selectate."
+                  action={(
+                    <div className="flex flex-wrap justify-center gap-2"><Button variant="outline" onClick={() => void refetchMap()}>Reîncearcă</Button><Button onClick={() => setMapViewMode(false)}>Vezi lista</Button></div>
                   )}
-                </motion.div>
+                />
               ) : (
-                <motion.div
-                  key="grid"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.25 }}
-                >
-                  <PropertyGrid />
-                </motion.div>
-              )}
-            </AnimatePresence>
+                  <PropertyMapView properties={mapData} />
+            )}
           </div>
+        ) : (
+              <div key="grid">
+                <PropertyGrid />
+              </div>
+            )}
+        </div>
       </PageContainer>
       <RecentlyViewed />
     </>

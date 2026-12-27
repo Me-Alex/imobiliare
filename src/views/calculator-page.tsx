@@ -1,6 +1,5 @@
 'use client'
 
-import { motion } from 'framer-motion'
 import { Calculator, Euro, Percent, Calendar, Info } from 'lucide-react'
 import { MortgageCalculator } from '@/components/features/mortgage-calculator'
 import { PageHero } from '@/components/layout/page-hero'
@@ -21,22 +20,19 @@ export function CalculatorPage() {
             { icon: Calendar, label: 'Perioadă', value: 'Aleasă de tine', desc: 'în funcție de eligibilitate' },
             { icon: Percent, label: 'Avans', value: 'Stabilit de bancă', desc: 'depinde de tipul creditului' },
             { icon: Info, label: 'DAE', value: 'Compară ofertele', desc: 'costul total al creditului' },
-          ].map((stat, i) => (
-            <motion.div
+          ].map((stat) => (
+            <div
               key={stat.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 * i, duration: 0.4 }}
-              className="flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
+              className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent text-primary">
                 <stat.icon className="h-5 w-5" />
               </div>
               <div>
                 <div className="text-sm font-medium">{stat.value}</div>
                 <div className="text-xs text-muted-foreground">{stat.label} · {stat.desc}</div>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </PageHero>
@@ -47,8 +43,9 @@ export function CalculatorPage() {
       {/* Extra info section below calculator */}
       <section className="py-16 bg-muted/30">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="section-header mb-8 text-center">
-            <h2 className="text-2xl font-bold tracking-tight">Informații utile despre creditele ipotecare</h2>
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Credit ipotecar</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Informații utile despre creditele ipotecare</h2>
             <p className="text-muted-foreground mt-2">Tot ce trebuie să știi înainte de a aplica</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -65,18 +62,11 @@ export function CalculatorPage() {
                 title: 'Documente necesare',
                 text: 'Acte de identitate, adeverință de venit, extras de cont, acte de proprietate, evaluare imobiliară și certificat fiscal. Lista exactă diferă de la o bancă la alta.',
               },
-            ].map((item, i) => (
-              <motion.div
-                key={item.title}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: 0.1 * i, duration: 0.5 }}
-                className="glass-card p-6 rounded-2xl"
-              >
-                <h3 className="font-semibold text-lg mb-3">{item.title}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{item.text}</p>
-              </motion.div>
+            ].map((item) => (
+              <div key={item.title} className="rounded-lg border border-border bg-card p-6 shadow-none">
+                <h3 className="mb-3 font-display text-lg font-medium">{item.title}</h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">{item.text}</p>
+              </div>
             ))}
           </div>
         </div>
