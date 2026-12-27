@@ -11,50 +11,68 @@ import { formatPrice, formatSector } from '@/lib/utils'
 
 const demandColors: Record<string, string> = {
   Ridicata: 'bg-red-500',
+  'Ridicată': 'bg-red-500',
   Mare: 'bg-orange-500',
   Moderata: 'bg-amber-500',
+  'Moderată': 'bg-amber-500',
   Scăzuta: 'bg-emerald-500',
   Scazuta: 'bg-emerald-500',
+  'Scăzută': 'bg-emerald-500',
 }
 
 const demandBorderColors: Record<string, string> = {
   Ridicata: '#ef4444',
+  'Ridicată': '#ef4444',
   Mare: '#f97316',
   Moderata: '#f59e0b',
+  'Moderată': '#f59e0b',
   'Scăzuta': '#10b981',
   Scazuta: '#10b981',
+  'Scăzută': '#10b981',
 }
 
 const demandBarGradients: Record<string, string> = {
   Ridicata: 'linear-gradient(90deg, #ef4444, #f87171)',
+  'Ridicată': 'linear-gradient(90deg, #ef4444, #f87171)',
   Mare: 'linear-gradient(90deg, #f97316, #fb923c)',
   Moderata: 'linear-gradient(90deg, #f59e0b, #fbbf24)',
+  'Moderată': 'linear-gradient(90deg, #f59e0b, #fbbf24)',
   'Scăzuta': 'linear-gradient(90deg, #10b981, #34d399)',
   Scazuta: 'linear-gradient(90deg, #10b981, #34d399)',
+  'Scăzută': 'linear-gradient(90deg, #10b981, #34d399)',
 }
 
 const demandBgGradients: Record<string, string> = {
   Ridicata: 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 25 / 50%) 100%)',
+  'Ridicată': 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 25 / 50%) 100%)',
   Mare: 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 50 / 40%) 100%)',
   Moderata: 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 75 / 30%) 100%)',
+  'Moderată': 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 75 / 30%) 100%)',
   'Scăzuta': 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 160 / 20%) 100%)',
   Scazuta: 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 160 / 20%) 100%)',
+  'Scăzută': 'linear-gradient(135deg, oklch(1 0 0) 0%, oklch(0.98 0.01 160 / 20%) 100%)',
 }
 
 const demandTrend: Record<string, 'up' | 'down' | 'stable'> = {
   Ridicata: 'up',
+  'Ridicată': 'up',
   Mare: 'up',
   Moderata: 'stable',
+  'Moderată': 'stable',
   'Scăzuta': 'down',
   Scazuta: 'down',
+  'Scăzută': 'down',
 }
 
 const demandBadgeVariant: Record<string, 'destructive' | 'secondary' | 'outline'> = {
   Ridicata: 'destructive',
+  'Ridicată': 'destructive',
   Mare: 'destructive',
   Moderata: 'secondary',
+  'Moderată': 'secondary',
   Scăzuta: 'outline',
   Scazuta: 'outline',
+  'Scăzută': 'outline',
 }
 
 export function ZoneCards() {
@@ -90,8 +108,8 @@ export function ZoneCards() {
           transition={{ duration: 0.5 }}
         >
           <div className="mb-10">
-            <h2 className="text-3xl font-bold tracking-tight">Zone din Bucuresti</h2>
-            <p className="text-muted-foreground mt-2">Exploreaza preturile si cererea pentru fiecare zona in parte.</p>
+            <h2 className="text-3xl font-bold tracking-tight">Zone din București</h2>
+            <p className="text-muted-foreground mt-2">Prețuri medii orientative pe zonă. Verifică anunțurile concrete înainte de o decizie; zonele marcate Demo folosesc date demonstrative.</p>
           </div>
 
           <hr className="section-divider mb-8" />
@@ -105,7 +123,7 @@ export function ZoneCards() {
               const barGradient = demandBarGradients[zone.demand] || 'linear-gradient(90deg, #6b7280, #9ca3af)'
               const bgGradient = demandBgGradients[zone.demand] || undefined
               const trend = demandTrend[zone.demand] || 'stable'
-              const barWidth = zone.demand === 'Ridicata' ? '95%' : zone.demand === 'Mare' ? '75%' : zone.demand === 'Moderata' ? '50%' : '25%'
+              const barWidth = ['Ridicata', 'Ridicată'].includes(zone.demand) ? '95%' : zone.demand === 'Mare' ? '75%' : ['Moderata', 'Moderată'].includes(zone.demand) ? '50%' : '25%'
 
               return (
                 <motion.div
@@ -138,13 +156,14 @@ export function ZoneCards() {
                         <div className="flex items-center gap-1.5">
                           <div className={`h-2 w-2 rounded-full ${demandColor}`} />
                           <span className="text-[11px] text-muted-foreground">{zone.demand}</span>
+                          {zone.isDemo && <Badge variant="outline" className="text-[10px] h-5 px-1.5">Demo</Badge>}
                         </div>
                       </div>
 
                       {zone.avgPriceSqm && (
                         <div className="mb-3 flex items-center gap-1.5">
                           <div className="text-lg font-bold text-primary">
-                            {formatPrice(zone.avgPriceSqm)}<span className="text-xs font-normal text-muted-foreground">/m²</span>
+                            {formatPrice(zone.avgPriceSqm)}<span className="text-xs font-normal text-muted-foreground">/m² orientativ</span>
                           </div>
                           {trend === 'up' && (
                             <TrendingUp className="h-4 w-4 text-emerald-500" />
@@ -192,7 +211,7 @@ export function ZoneCards() {
                       {zone._count && zone._count.properties > 0 && (
                         <div className="mt-3 flex items-center gap-1 text-xs text-muted-foreground">
                           <Home className="h-3 w-3" />
-                          {zone._count.properties} proprietati
+                          {zone._count.properties} proprietăți
                         </div>
                       )}
                     </CardContent>

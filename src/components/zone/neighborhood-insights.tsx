@@ -24,50 +24,56 @@ import type { Zone } from '@/lib/types'
 
 const demandTextColors: Record<string, string> = {
   Ridicata: 'text-red-500',
+  'Ridicată': 'text-red-500',
   Mare: 'text-orange-500',
   Moderata: 'text-amber-500',
+  'Moderată': 'text-amber-500',
   Scăzuta: 'text-emerald-500',
   Scazuta: 'text-emerald-500',
+  'Scăzută': 'text-emerald-500',
 }
 
 const demandBadgeVariants: Record<string, 'destructive' | 'secondary' | 'outline'> = {
   Ridicata: 'destructive',
+  'Ridicată': 'destructive',
   Mare: 'destructive',
   Moderata: 'secondary',
+  'Moderată': 'secondary',
   Scăzuta: 'outline',
   Scazuta: 'outline',
+  'Scăzută': 'outline',
 }
 
 const zoneProsCons: Record<string, { pros: string[]; contra: string[] }> = {
   Floreasca: {
-    pros: ['Parcuri si lacuri', 'Zone rezidentiale premium'],
-    contra: ['Preturi ridicate'],
+    pros: ['Parcuri și lacuri', 'Zone rezidențiale premium'],
+    contra: ['Prețuri ridicate'],
   },
   Militari: {
-    pros: ['Acces la metrou', 'Preturi accesibile'],
+    pros: ['Acces la metrou', 'Prețuri accesibile'],
     contra: ['Trafic intens'],
   },
   Unirii: {
     pros: ['Centru istoric', 'Transport excelent'],
-    contra: ['Zgomot si aglomeratie'],
+    contra: ['Zgomot și aglomerație'],
   },
   Cotroceni: {
-    pros: ['Arhitectura frumoasa', 'Universitati'],
-    contra: ['Parcare limitata'],
+    pros: ['Arhitectură frumoasă', 'Universități'],
+    contra: ['Parcare limitată'],
   },
   Pipera: {
     pros: ['Zone noi moderne', 'Parcuri'],
-    contra: ['Distanta de centru'],
+    contra: ['Distanță de centru'],
   },
   Berceni: {
-    pros: ['Preturi mici', 'Spatii noi'],
-    contra: ['Infrastructura in dezvoltare'],
+    pros: ['Prețuri mici', 'Spații noi'],
+    contra: ['Infrastructură în dezvoltare'],
   },
 }
 
 function getDefaultProsCons(zoneName: string) {
   return zoneProsCons[zoneName] || {
-    pros: ['Accesibil', 'In dezvoltare'],
+    pros: ['Accesibil', 'În dezvoltare'],
     contra: ['Transport limitat'],
   }
 }
@@ -75,11 +81,11 @@ function getDefaultProsCons(zoneName: string) {
 function getZoneDescription(zone: Zone): string {
   if (zone.description) return zone.description
 
-  const sectorLabel = zone.sector ? formatSector(zone.sector) : 'Bucuresti'
+  const sectorLabel = zone.sector ? formatSector(zone.sector) : 'București'
   const popularFor: string[] = zone.popularFor ? JSON.parse(zone.popularFor) : []
-  const popularText = popularFor.length > 0 ? `Zona este apreciata pentru ${popularFor.slice(0, 3).join(', ').toLowerCase()}.` : ''
+  const popularText = popularFor.length > 0 ? `Zona este apreciată pentru ${popularFor.slice(0, 3).join(', ').toLowerCase()}.` : ''
 
-  return `${zone.name} este o zona din ${sectorLabel} cu o cerere ${zone.demand?.toLowerCase() || 'moderata'} pe piata imobiliara. ${popularText} Cu un pret mediu de ${zone.avgPriceSqm ? formatPrice(zone.avgPriceSqm) + '/m²' : 'n/a'}, reprezinta o optiune ${zone.avgPriceSqm && zone.avgPriceSqm > 3000 ? 'premium' : 'accesibila'} pentru cei care cauta ${popularFor[0]?.toLowerCase() || 'proprietati'}.`
+  return `${zone.name} este o zonă din ${sectorLabel}. ${popularText} Prețul mediu orientativ este ${zone.avgPriceSqm ? formatPrice(zone.avgPriceSqm) + '/m²' : 'neprecizat'}; verifică anunțurile concrete pentru o estimare reală.`
 }
 
 function ZoneProfileCard({ zone }: { zone: Zone }) {
@@ -120,6 +126,7 @@ function ZoneProfileCard({ zone }: { zone: Zone }) {
           <Activity className="h-3 w-3 mr-1" />
           {zone.demand}
         </Badge>
+        {zone.isDemo && <Badge variant="outline" className="text-xs">Demo · date demonstrative</Badge>}
       </div>
 
       {/* Description */}
@@ -129,7 +136,7 @@ function ZoneProfileCard({ zone }: { zone: Zone }) {
 
       {/* 4 key metrics in 2x2 grid */}
       <div className="grid grid-cols-2 gap-0 mb-6 rounded-lg border border-border/60 overflow-hidden">
-        {/* Pret mediu/m² */}
+        {/* Preț mediu orientativ/m² */}
         <div className="p-4 border-b border-r border-border/60">
           <div className="flex items-center gap-1.5 text-muted-foreground text-xs mb-1.5">
             {zone.avgPriceSqm && zone.avgPriceSqm >= 2500 ? (
@@ -137,7 +144,7 @@ function ZoneProfileCard({ zone }: { zone: Zone }) {
             ) : (
               <TrendingDown className="h-3.5 w-3.5 text-amber-500" />
             )}
-            Pret mediu/m²
+            Preț mediu orientativ/m²
           </div>
           <p className="text-lg font-bold">
             {zone.avgPriceSqm ? formatPrice(zone.avgPriceSqm) : 'N/A'}

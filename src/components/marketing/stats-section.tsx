@@ -107,8 +107,8 @@ export function StatsSection() {
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-10">
-          <h2 className="text-3xl font-bold tracking-tight">Piata Imobiliara Bucuresti</h2>
-          <p className="text-muted-foreground mt-2">Cifre cheie actualizate in timp real</p>
+          <h2 className="text-3xl font-bold tracking-tight">Piața imobiliară din București, în platformă</h2>
+          <p className="text-muted-foreground mt-2">Cifre calculate din anunțurile afișate aici; valorile sunt orientative</p>
         </div>
 
         <hr className="section-divider mb-8" />
@@ -122,9 +122,9 @@ export function StatsSection() {
           <StatCard
             icon={Building2}
             value={totalProperties}
-            suffix="+"
-            label="Total Proprietati"
-            description="Proprietati active in baza de date"
+            
+            label="Proprietăți afișate"
+            description="Anunțuri publicate în catalog"
             inView={inView}
             index={0}
           />
@@ -132,24 +132,24 @@ export function StatsSection() {
             icon={TrendingUp}
             value={avgPriceSqm}
             prefix="€"
-            label="Pret mediu/m²"
-            description="Medie pe toate zonele si tipurile"
+            label="Preț mediu/m²"
+            description="Medie orientativă a anunțurilor încărcate"
             inView={inView}
             index={1}
           />
           <StatCard
             icon={MapPin}
             value={activeZones}
-            label="Zone Active"
-            description="Zone cu proprietati listate"
+            label="Zone"
+            description="Zone prezente în platformă"
             inView={inView}
             index={2}
           />
           <StatCard
             icon={Star}
             value={featuredProperties}
-            label="Oferte Populare"
-            description="Proprietati recomandate de echipa"
+            label="Oferte evidențiate"
+            description="Anunțuri marcate ca populare"
             inView={inView}
             index={3}
           />

@@ -124,7 +124,7 @@ const ROLE_COPY: Record<PropertyPublisherRole, Omit<PropertyPublicationFlow, 'ro
       {
         id: 'owner-documents',
         title: 'Dosar tranzacție',
-        description: 'Când există interes serios, documentele proprietății intră în Deal Room.',
+        description: 'Când există interes serios, documentele proprietății intră în dosarul de tranzacție.',
         ownerLabel: 'Proprietar + HQS',
       },
     ],
@@ -133,7 +133,7 @@ const ROLE_COPY: Record<PropertyPublisherRole, Omit<PropertyPublicationFlow, 'ro
     title: 'Publici ca agent',
     description: 'Anunțul intră direct în portofoliul tău, astfel încât lead-urile, vizionările și documentele să rămână conectate cu responsabilul corect.',
     assurance: 'Publicarea devine începutul pipeline-ului: calificare lead, vizionare, ofertă, contract și jurnal complet al acțiunilor.',
-    primaryActionLabel: 'Deschide CRM',
+    primaryActionLabel: 'Deschide clienții și solicitările',
     primaryActionPage: 'crm',
     secondaryActionLabel: 'Agenda vizionărilor',
     secondaryActionPage: 'vizionarile-mele',
@@ -164,9 +164,9 @@ const ROLE_COPY: Record<PropertyPublisherRole, Omit<PropertyPublicationFlow, 'ro
       },
       {
         id: 'agent-crm-handoff',
-        title: 'Handoff CRM',
+        title: 'Predare către echipă',
         description: 'După publicare, lead-urile și follow-up-urile continuă în pipeline-ul agentului.',
-        actionLabel: 'Vezi CRM',
+        actionLabel: 'Vezi clienții și solicitările',
         targetType: 'page',
         target: 'crm',
       },
@@ -187,12 +187,12 @@ const ROLE_COPY: Record<PropertyPublisherRole, Omit<PropertyPublicationFlow, 'ro
       {
         id: 'agent-leads',
         title: 'Lead-uri și follow-up',
-        description: 'Cererea ajunge în CRM, cu sursă, prioritate și următorul pas pentru client.',
+        description: 'Cererea ajunge în Clienți și solicitări, cu sursă, prioritate și următorul pas pentru client.',
         ownerLabel: 'Agent',
       },
       {
         id: 'agent-deal',
-        title: 'Deal Room',
+        title: 'Dosar de tranzacție',
         description: 'Vizionarea, oferta, contractele și semnăturile se urmăresc într-un singur spațiu.',
         ownerLabel: 'Agent + client',
       },
@@ -204,7 +204,7 @@ const ROLE_COPY: Record<PropertyPublisherRole, Omit<PropertyPublicationFlow, 'ro
     assurance: 'Adminul păstrează controlul operațional: moderare, aprobare tururi, repartizare către agenți și auditul schimbărilor importante.',
     primaryActionLabel: 'Panou admin',
     primaryActionPage: 'admin',
-    secondaryActionLabel: 'CRM echipă',
+    secondaryActionLabel: 'Clienți și solicitări',
     secondaryActionPage: 'crm',
     preflight: [
       {
@@ -298,7 +298,7 @@ export function getPropertyPublicationFlow({
       },
       {
         label: 'Următorul spațiu',
-        value: role === 'OWNER' ? 'Owner dashboard' : role === 'AGENT' ? 'CRM' : 'Admin',
+        value: role === 'OWNER' ? 'Performanța proprietăților' : role === 'AGENT' ? 'Clienți și solicitări' : 'Administrare',
         description: 'După publicare, activitatea continuă în spațiul specific rolului.',
       },
     ],

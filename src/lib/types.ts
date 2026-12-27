@@ -271,6 +271,8 @@ export interface Property {
   galleryUrls: string
   pricePerSqm: number | null
   virtualTour?: VirtualTour | null
+  /** True for mock/demo catalogue entries that must be labelled as such. */
+  isDemo?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -296,6 +298,8 @@ export interface Zone {
   demand: string
   popularFor: string
   sortOrder: number
+  /** True for mock/demo zone data that must be labelled as such. */
+  isDemo?: boolean
   _count?: { properties: number }
 }
 
@@ -304,6 +308,7 @@ export interface ZoneSuggestion {
   name: string
   sector: string | null
   avgPriceSqm: number | null
+  isDemo?: boolean
 }
 
 export interface PropertySuggestion {
@@ -315,6 +320,7 @@ export interface PropertySuggestion {
   transaction: string
   price: number
   areaSqm: number
+  isDemo?: boolean
 }
 
 export type SearchSuggestion = ZoneSuggestion | PropertySuggestion

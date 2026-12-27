@@ -194,7 +194,7 @@ export function getDealRoomJourney({
           ? `Responsabilul urmărește: ${room.next_step}.`
           : nextStepState === 'complete'
             ? 'Tranzacția este închisă; jurnalul rămâne disponibil pentru consultare.'
-            : 'Stabilește următorul pas, responsabilul și termenul ca Deal Room-ul să rămână acționabil.',
+            : 'Stabilește următorul pas, responsabilul și termenul ca dosarul de tranzacție să rămână acționabil.',
       state: nextStepState,
       value: hasNextStep ? 'setat' : nextStepState === 'complete' ? 'închis' : 'de setat',
       target: 'next-step',

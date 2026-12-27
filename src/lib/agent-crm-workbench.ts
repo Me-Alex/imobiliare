@@ -174,8 +174,8 @@ export function getAgentCrmWorkbench({
       id: 'offerContract',
       title: 'Ofertă și contract',
       description: offerContractCount > 0
-        ? 'Mută oportunitatea în Deal Room: ofertă, contraofertă, documente și semnături.'
-        : 'Nu există oferte sau contracte active în CRM-ul filtrat.',
+        ? 'Mută oportunitatea în dosarul de tranzacție: ofertă, contraofertă, documente și semnături.'
+        : 'Nu există oferte sau contracte active pentru filtrele alese.',
       state: stateFor(offerContractCount, false),
       count: offerContractCount,
       actionLabel: offerContractCount > 0 ? 'Vezi ofertele' : 'Așteaptă ofertă',
@@ -200,7 +200,7 @@ export function getAgentCrmWorkbench({
   return {
     headline: activeCount > 0
       ? `Următorul pas: ${primaryStage.title.toLowerCase()}`
-      : 'CRM-ul filtrat este la zi',
+      : 'Solicitările filtrate sunt la zi',
     description: activeCount > 0
       ? primaryStage.description
       : 'Nu există întârzieri vizibile; menține pipeline-ul actualizat pe măsură ce apar lead-uri noi.',

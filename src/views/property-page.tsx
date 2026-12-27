@@ -182,9 +182,13 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                     <Star className="h-3 w-3" /> Recomandată
                   </Badge>
                 )}
-                <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" /> Anunț activ
-                </Badge>
+                {property.isDemo ? (
+                  <Badge className="gap-1 border-0 bg-amber-500 text-white">Demo · anunț demonstrativ</Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3 w-3" /> Anunț activ
+                  </Badge>
+                )}
                 {property.virtualTour ? (
                   <Badge className="gap-1 border-0 bg-violet-600 text-white">
                     <Rotate3D className="h-3 w-3" /> {property.virtualTour.isDemo ? 'Tur virtual demo' : 'Tur virtual'}

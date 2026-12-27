@@ -12,16 +12,16 @@ export function ZonePage() {
     <>
       <PageHero
         icon={MapPin}
-        title="Zone Bucuresti"
-        description="Exploreaza fiecare zona si descopera preturile medii"
-        breadcrumb={[{ label: 'Acasa', page: 'acasa' }, { label: 'Zone' }]}
+        title="Zone din București"
+        description="Explorează fiecare zonă; prețurile medii sunt orientative și trebuie verificate pe anunțuri"
+        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Zone' }]}
       >
         {/* Quick zone stats */}
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-6">
           {[
-            { icon: Compass, label: 'Sectoare', value: '6 sectoare', desc: 'Acoperire completa' },
-            { icon: Layers, label: 'Cartiere', value: '12+ zone', desc: 'Date detaliate' },
-            { icon: Navigation, label: 'Harta Interactiva', value: 'Click pentru detalii', desc: 'Filtreaza dupa sector' },
+            { icon: Compass, label: 'Sectoare', value: '6 sectoare', desc: 'București, pe sectoare' },
+            { icon: Layers, label: 'Cartiere', value: 'Cartiere', desc: 'Prețuri orientative, cu limitele datelor' },
+            { icon: Navigation, label: 'Hartă interactivă', value: 'Alege o zonă', desc: 'Filtrează după sector' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}

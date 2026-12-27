@@ -4,10 +4,10 @@ import { Building2, Calendar, Home, MapPin, Users } from 'lucide-react'
 import { motion, type Variants } from 'framer-motion'
 
 const stats = [
-  { icon: Calendar, value: '5+', label: 'Ani Experienta' },
-  { icon: Home, value: '248+', label: 'Proprietati' },
-  { icon: MapPin, value: '12', label: 'Zone Acoperite' },
-  { icon: Users, value: '1450+', label: 'Clienti Multumiti' },
+  { icon: Calendar, value: 'Vizionări', label: 'Programări și feedback' },
+  { icon: Home, value: 'Proprietăți', label: 'Anunțuri cu detalii de verificat' },
+  { icon: MapPin, value: 'Zone', label: 'București, pe cartiere' },
+  { icon: Users, value: 'Documente', label: 'Dosar urmărit pas cu pas' },
 ]
 
 const containerVariants: Variants = {
@@ -51,7 +51,7 @@ export function AboutUsSection() {
                 <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 backdrop-blur-sm border border-primary/20">
                   <Building2 className="h-10 w-10 text-primary" />
                 </div>
-                <span className="text-2xl font-bold tracking-tight gradient-text-warm">Est. 2024</span>
+                <span className="text-2xl font-bold tracking-tight gradient-text-warm">HQS Imobiliare</span>
               </div>
             </div>
             {/* Decorative accent */}
@@ -80,17 +80,14 @@ export function AboutUsSection() {
               className="mt-6 space-y-4 text-muted-foreground leading-relaxed"
             >
               <p>
-                HQS Imobiliare s-a născut din dorința de a aduce transparența totală în piața imobiliară din
-                București. Ne propunem să transformăm experiența de căutare a proprietăților printr-o
-                platformă bazată exclusiv pe date verificate și analize de piață în timp real. Fiecare
-                proprietate din portofoliul nostru este atent evaluată pentru a te ajuta să iei cele mai
-                bune decizii de investiție.
+                HQS Imobiliare a pornit de la o problemă simplă: anunțurile imobiliare spun adesea prea
+                puțin despre costuri, documente și pașii următori. Construim o platformă în care aceste
+                informații sunt mai ușor de găsit și de verificat, înainte de vizionare.
               </p>
               <p>
-                Suntem dedicați furnizării de informații exacte și instrumente intuitive care simplifică
-                procesul de cumpărare, vânzare sau închiriere. Echipa noastră de experți monitorizează
-                continuu tendințele pieței, astfel încât tu să ai mereu acces la cele mai recente și mai
-                relevante date imobiliare din București.
+                De aceea marcăm datele demonstrative, arătăm limitele estimărilor și păstrăm vizionările,
+                documentele și ofertele într-un dosar ușor de urmărit. Când o informație lipsește dintr-un
+                anunț, preferăm să spunem asta clar decât să o completăm cu presupuneri.
               </p>
             </motion.div>
 

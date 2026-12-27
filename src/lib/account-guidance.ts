@@ -59,9 +59,9 @@ const JOURNEYS: Record<AccountRole, readonly AccountJourneyStep[]> = {
   ],
   AGENT: [
     { label: 'Organizează', description: 'Actualizează disponibilitatea echipei', page: 'disponibilitate-staff' },
-    { label: 'Califică', description: 'Prioritizează lead-urile din CRM', page: 'crm' },
+    { label: 'Califică', description: 'Prioritizează solicitările primite', page: 'crm' },
     { label: 'Planifică', description: 'Coordonează vizionările alocate', page: 'vizionarile-mele' },
-    { label: 'Negociază', description: 'Condu tranzacția în Deal Room', page: 'deal-room' },
+    { label: 'Negociază', description: 'Condu tranzacția în dosarul de tranzacție', page: 'deal-room' },
     { label: 'Închide dosarul', description: 'Verifică documentele și semnăturile', page: 'documente' },
   ],
   ADMIN: [
@@ -122,11 +122,11 @@ export function getClientProcessSteps(snapshot: AccountGuidanceSnapshot): readon
     },
     {
       id: 'deal',
-      label: 'Deal Room',
+      label: 'Dosar de tranzacție',
       description: snapshot.activeDeals > 0
         ? 'Urmărește oferta, contraoferta și persoana responsabilă.'
         : 'Se activează când vizionarea avansează spre ofertă.',
-      actionLabel: 'Deschide Deal Room',
+      actionLabel: 'Deschide dosarul de tranzacție',
       page: 'deal-room',
     },
     {
@@ -196,8 +196,8 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
       label: 'Negociază',
       description: snapshot.activeDeals > 0
         ? 'Urmărește oferta, contraoferta și următorul responsabil.'
-        : 'Deal Room-ul devine activ când o vizionare avansează spre ofertă.',
-      actionLabel: 'Deschide Deal Room',
+        : 'Dosarul de tranzacție devine activ când o vizionare avansează spre ofertă.',
+      actionLabel: 'Deschide dosarul de tranzacție',
       page: 'deal-room',
     },
     {
@@ -240,8 +240,8 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
       label: 'Califică lead-uri',
       description: snapshot.leadCount > 0
         ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead activ' : 'lead-uri active'} așteaptă follow-up.`
-        : 'Lead-urile noi și sursa lor se urmăresc în CRM.',
-      actionLabel: 'Deschide CRM',
+        : 'Solicitările noi și sursa lor se urmăresc în Clienți și solicitări.',
+      actionLabel: 'Deschide clienții și solicitările',
       page: 'crm',
     },
     {
@@ -255,10 +255,10 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'deal',
-      label: 'Condu Deal Room',
+      label: 'Condu tranzacția',
       description: snapshot.activeDeals > 0
         ? 'Setează oferta, contraoferta și următorul pas responsabil.'
-        : 'Deal Room-ul unește vizionarea, documentele și oferta.',
+        : 'Dosarul de tranzacție unește vizionarea, documentele și oferta.',
       actionLabel: 'Deschide tranzacții',
       page: 'deal-room',
     },
@@ -301,7 +301,7 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
       description: snapshot.leadCount > 0
         ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead activ' : 'lead-uri active'} de verificat și distribuit.`
         : 'Alocă lead-uri după zonă, disponibilitate și performanță.',
-      actionLabel: 'Deschide CRM',
+      actionLabel: 'Deschide clienții și solicitările',
       page: 'crm',
     },
     {
@@ -317,9 +317,9 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
       id: 'deals',
       label: 'Auditează',
       description: snapshot.activeDeals > 0
-        ? 'Controlează termenele, responsabilii și istoricul Deal Room-urilor.'
+        ? 'Controlează termenele, responsabilii și istoricul dosarelor de tranzacție.'
         : 'Tranzacțiile active vor apărea aici pentru audit operațional.',
-      actionLabel: 'Deschide Deal Room',
+      actionLabel: 'Deschide dosarul de tranzacție',
       page: 'deal-room',
     },
   ]
@@ -345,7 +345,7 @@ export function getAccountGuidance(
     const fallback: Record<AccountRole, Pick<AccountGuidance, 'title' | 'actionLabel' | 'page'>> = {
       CLIENT: { title: 'Continuă explorarea proprietăților', actionLabel: 'Descoperă proprietăți', page: 'proprietati' },
       OWNER: { title: 'Continuă administrarea portofoliului', actionLabel: 'Vezi performanța', page: 'owner-dashboard' },
-      AGENT: { title: 'Continuă activitatea comercială', actionLabel: 'Deschide CRM-ul', page: 'crm' },
+      AGENT: { title: 'Continuă activitatea comercială', actionLabel: 'Deschide clienții și solicitările', page: 'crm' },
       ADMIN: { title: 'Continuă administrarea platformei', actionLabel: 'Deschide administrarea', page: 'admin' },
     }
     return {
@@ -444,7 +444,7 @@ export function getAccountGuidance(
       return {
         title: `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead așteaptă' : 'lead-uri așteaptă'} follow-up`,
         description: 'Prioritizează contactele noi și mută oportunitățile în etapa următoare.',
-        actionLabel: 'Deschide CRM-ul',
+        actionLabel: 'Deschide clienții și solicitările',
         page: 'crm',
         priority: 'normal',
       }
@@ -452,7 +452,7 @@ export function getAccountGuidance(
     if (snapshot.activeDeals > 0) {
       return {
         title: 'Actualizează tranzacțiile active',
-        description: 'Setează următorul pas și responsabilul pentru fiecare Deal Room.',
+        description: 'Setează următorul pas și responsabilul pentru fiecare dosar de tranzacție.',
         actionLabel: 'Deschide tranzacțiile',
         page: 'deal-room',
         priority: 'normal',

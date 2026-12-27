@@ -187,7 +187,7 @@ function PropertyCompare() {
                   className="gap-2"
                 >
                   <Scale className="h-4 w-4" />
-                  Vezi comparatie
+                  Vezi comparația
                 </Button>
               </div>
             </div>
@@ -206,10 +206,10 @@ function PropertyCompare() {
           <SheetHeader className="pr-8">
             <SheetTitle className="flex items-center gap-2">
               <Scale className="h-5 w-5 text-primary" />
-              Comparare proprietati
+              Comparare proprietăți
             </SheetTitle>
             <SheetDescription>
-              Compară detaliile proprietatilor selectate side by side.
+              Compară detaliile proprietăților selectate, una lângă alta.
             </SheetDescription>
           </SheetHeader>
 
@@ -254,9 +254,10 @@ function PropertyCompare() {
                       </div>
                       <div className="p-3">
                         <h4 className="font-semibold text-sm line-clamp-1">{p.title}</h4>
+                        {p.isDemo && <span className="mt-1 inline-flex rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white">Demo</span>}
                         <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
                           <MapPin className="h-3 w-3 shrink-0" />
-                          <span className="line-clamp-1">{p.zone}, Bucuresti</span>
+                          <span className="line-clamp-1">{p.zone}, București</span>
                         </div>
                       </div>
                     </div>
@@ -268,13 +269,13 @@ function PropertyCompare() {
               <Table>
                 <TableBody>
                   <CompareRow
-                    label="Pret"
+                    label="Preț"
                     values={displayProperties.map((p) => formatPrice(p.price))}
                     bestIndex={bestIndices.price}
                     highlight="low"
                   />
                   <CompareRow
-                    label="Pret/m²"
+                    label="Preț/m²"
                     values={displayProperties.map((p) =>
                       p.pricePerSqm ? formatPricePerSqm(p.pricePerSqm) : '-'
                     )}

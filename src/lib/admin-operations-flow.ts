@@ -109,7 +109,7 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
         : 'Nu există lead-uri întârziate sau vizionări care cer intervenție imediată.',
       state: stageState(transactionCount, input.overdueLeads > 0 || input.pendingAppointments > 0),
       count: transactionCount,
-      actionLabel: input.overdueLeads > 0 ? 'Deschide CRM' : 'Vezi tranzacțiile',
+      actionLabel: input.overdueLeads > 0 ? 'Deschide clienții și solicitările' : 'Vezi tranzacțiile',
       destination: input.overdueLeads > 0 ? 'crm' : 'transactions',
       signals: [
         input.overdueLeads > 0

@@ -111,6 +111,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
           <Badge className="border-0 bg-white text-slate-900 shadow-sm">{transactionLabels[property.transaction] || property.transaction}</Badge>
           {Boolean(property.featured) && <Badge className="border-0 bg-emerald-800 text-white">Popular</Badge>}
+          {property.isDemo && <Badge className="border-0 bg-amber-500 text-white">Demo</Badge>}
         </div>
         <Button variant="secondary" size="icon" className="absolute right-3 top-3 z-20 h-10 w-10 rounded-full bg-white text-slate-900 shadow-sm hover:bg-white/90"
           onClick={handleToggleFavorite} aria-pressed={isFav}

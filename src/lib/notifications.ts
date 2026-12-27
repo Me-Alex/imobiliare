@@ -217,7 +217,7 @@ export async function notifyLeadAssigned(opts: {
     `• Email: ${opts.leadEmail}`,
     opts.propertyTitle ? `• Proprietate: ${opts.propertyTitle}` : null,
     '',
-    'Intră în panoul CRM pentru detalii.',
+    'Intră în Clienți și solicitări pentru detalii.',
   ]
     .filter(Boolean)
     .join('\n')
@@ -291,7 +291,7 @@ export async function notifyNewLeadToTeam(opts: {
     `• Sursă: ${opts.source}`,
     opts.propertyTitle ? `• Proprietate: ${opts.propertyTitle}` : null,
     '',
-    'Asignează-l din panoul CRM.',
+    'Asignează-l din Clienți și solicitări.',
   ]
     .filter(Boolean)
     .join('\n')

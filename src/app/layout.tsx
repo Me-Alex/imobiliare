@@ -15,24 +15,24 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hqs-imobiliare.floreaalexandru2002.workers.dev"),
-  title: "HQS Imobiliare | Analiza Imobiliara Bucuresti",
+  title: "HQS Imobiliare | Proprietăți în București",
   description:
-    "Platforma de analiza imobiliara pentru Bucuresti. Descopera proprietati verificate, tendinte de pret si statistici de piata in timp real.",
+    "Proprietăți de vânzare și închiriere în București, cu zone, prețuri orientative și instrumente pentru cumpărare, vânzare și închiriere.",
   keywords: [
-    "proprietati",
-    "Bucuresti",
+    "proprietăți",
+    "București",
     "imobiliare",
-    "analiza piata",
-    "preturi",
+    "analiză piață",
+    "prețuri",
     "apartamente",
     "case",
     "vile",
   ],
   authors: [{ name: "HQS Imobiliare" }],
   openGraph: {
-    title: "HQS Imobiliare | Analiza Imobiliara Bucuresti",
+    title: "HQS Imobiliare | Proprietăți în București",
     description:
-      "Descopera proprietati verificate si tendinte de piata pentru Bucuresti.",
+      "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
     type: "website",
   },
 };

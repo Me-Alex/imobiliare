@@ -16,39 +16,39 @@ const trustThemes = [
 const features = [
   {
     icon: ShieldCheck,
-    title: 'Date Verificate',
+    title: 'Detalii de verificat',
     description:
-      'Fiecare proprietate este verificata manual de echipa noastra pentru a garanta acuratețea informațiilor.',
+      'Arătăm ce informații sunt completate în anunț și ce trebuie confirmat cu proprietarul sau agentul înainte de o decizie.',
   },
   {
     icon: TrendingUp,
-    title: 'Analiza in Timp Real',
+    title: 'Analiză cu limite clare',
     description:
-      'Dashboard-ul nostru ofera date actualizate zilnic despre preturi, tendinte si cererea de piata.',
+      'Indicatorii de piață sunt calculați din anunțurile platformei și sunt orientativi; sursa și perioada contează.',
   },
   {
     icon: Headphones,
-    title: 'Suport Dedicat',
+    title: 'Pași următori clari',
     description:
-      'Echipa de consultanti imobiliari este disponibila 7 zile din 7 pentru a te ajuta sa iei cea mai buna decizie.',
+      'Vizionarea, feedbackul, oferta și documentele au un parcurs urmărit, ca să știi ce urmează și cine trebuie să acționeze.',
   },
   {
     icon: Scale,
-    title: 'Compara Usor',
+    title: 'Compară ușor',
     description:
-      'Instrumentul de comparare iti permite sa vezi proprietati side-by-side cu analiza detaliata.',
+      'Instrumentul de comparare pune proprietățile selectate una lângă alta, cu preț, suprafață și dotări.',
   },
   {
     icon: Bell,
-    title: 'Alerte de Pret',
+    title: 'Alerte de preț',
     description:
-      'Primeste notificari instantanee cand proprietatile care te intereseaza scad de pret sau apar pe piata.',
+      'Poți urmări proprietăți și căutări salvate, ca să observi mai ușor schimbările de preț sau anunțurile noi.',
   },
   {
     icon: Lock,
-    title: 'Tranzactii Securizate',
+    title: 'Documente urmărite',
     description:
-      'Toate tranzactiile sunt protejate prin procesul nostru de verificare multipla si asistenta juridica.',
+      'Documentele, versiunile și semnăturile sunt păstrate în dosarul tranzacției, cu istoric vizibil pentru participanți.',
   },
 ]
 
@@ -108,9 +108,9 @@ export function TrustSection() {
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section header */}
         <div className="text-center mb-10">
-          <h2 className="text-3xl font-bold tracking-tight gradient-text">De Ce HQS Imobiliare?</h2>
+          <h2 className="text-3xl font-bold tracking-tight gradient-text">De ce HQS Imobiliare?</h2>
           <p className="text-muted-foreground mt-2">
-            Motivele pentru care mii de cumparatori si investitori ne aleg
+            Ce încercăm să facem mai clar decât un anunț obișnuit
           </p>
         </div>
 

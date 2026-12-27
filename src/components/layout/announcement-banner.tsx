@@ -30,14 +30,6 @@ export function AnnouncementBanner() {
     writeBrowserPreference(STORAGE_KEY, 'true')
   }, [])
 
-  const handleScrollToContact = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    const contactEl = document.getElementById('contact')
-    if (contactEl) {
-      contactEl.scrollIntoView({ behavior: 'smooth' })
-    }
-  }
-
   return (
     <AnimatePresence>
       {visible && (
@@ -51,14 +43,14 @@ export function AnnouncementBanner() {
           <div className="bg-gradient-to-r from-emerald-50 to-emerald-100 dark:from-emerald-950/50 dark:to-emerald-900/30 border-b border-emerald-200/60 dark:border-emerald-800/30">
             <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex items-center justify-center gap-2 py-2 relative">
               <p className="text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 text-center pr-8">
-                🎉 Oferta Speciala: Reducere 15% la comision pentru prima tranzactie!{' '}
+                Vinzi sau închiriezi o proprietate? Vezi serviciile pentru proprietari și pașii de publicare.{' '}
                 <Button
                   variant="link"
                   className="text-emerald-700 dark:text-emerald-300 p-0 h-auto font-semibold underline-offset-4 hover:underline text-xs sm:text-sm"
                   asChild
                 >
-                  <a href="#contact" onClick={handleScrollToContact}>
-                    Contacteaza-ne acum →
+                  <a href="/servicii">
+                    Vezi serviciile →
                   </a>
                 </Button>
               </p>
@@ -66,7 +58,7 @@ export function AnnouncementBanner() {
                 type="button"
                 onClick={handleDismiss}
                 className="absolute right-0 top-1/2 -translate-y-1/2 p-1 rounded-full text-emerald-600 hover:text-emerald-900 dark:text-emerald-400 dark:hover:text-emerald-200 hover:bg-emerald-200/50 dark:hover:bg-emerald-800/30 transition-colors"
-                aria-label="Inchide anuntul"
+                aria-label="Închide anunțul"
               >
                 <X className="h-4 w-4" />
               </button>

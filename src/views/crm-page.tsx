@@ -134,7 +134,7 @@ export function CrmPage() {
     <PageShell>
       <PageContainer width="default" className="py-6 sm:py-8">
         <PageHero variant="simple" title="Clienți și solicitări" description="Găsește un client, verifică etapa și stabilește următorul contact.">
-          <Button variant="outline" size="icon" aria-label="Reîncarcă CRM" onClick={() => void load()}><RefreshCw className="h-4 w-4" /></Button>
+          <Button variant="outline" size="icon" aria-label="Reîncarcă clienții și solicitările" onClick={() => void load()}><RefreshCw className="h-4 w-4" /></Button>
         </PageHero>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <label className="grid gap-1.5 text-sm font-medium">Responsabil

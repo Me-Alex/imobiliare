@@ -15,7 +15,7 @@ const EMPTY_STATES: Record<AccountRole, DocumentWorkspaceEmptyState> = {
     description: 'Dosarul se creează automat după ce programezi o vizionare. Acolo vei vedea fișa, documentele și semnăturile.',
     actionPage: 'programare-vizionare',
     actionLabel: 'Programează o vizionare',
-    secondaryHint: 'Poți porni din catalog, iar platforma va lega vizionarea de documente și Deal Room.',
+    secondaryHint: 'Poți porni din catalog, iar platforma va lega vizionarea de documente și dosarul de tranzacție.',
   },
   OWNER: {
     title: 'Nu există dosare pentru proprietățile tale',
@@ -29,7 +29,7 @@ const EMPTY_STATES: Record<AccountRole, DocumentWorkspaceEmptyState> = {
     description: 'Dosarele apar după ce există vizionări alocate sau finalizate. De aici vei genera fișe, contracte și cereri de date.',
     actionPage: 'vizionarile-mele',
     actionLabel: 'Vezi agenda vizionărilor',
-    secondaryHint: 'Dacă nu apar cereri, verifică disponibilitatea și lead-urile din CRM.',
+    secondaryHint: 'Dacă nu apar cereri, verifică disponibilitatea și solicitările primite.',
   },
   ADMIN: {
     title: 'Nu există dosare operaționale',

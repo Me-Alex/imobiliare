@@ -98,7 +98,7 @@ function buildAction(viewing: Vizionare, action: ViewingPrimaryAction): ViewingA
     complete: 'Finalizează vizionarea',
     feedback: 'Adaugă feedback',
     documents: 'Deschide documentele',
-    deal_room: 'Deschide Deal Room',
+    deal_room: 'Deschide dosarul de tranzacție',
     reschedule: 'Reprogramează',
     none: 'Vezi vizionarea',
   }
@@ -272,7 +272,7 @@ export function getViewingAgendaGuide({
           : needsFeedback.length > 0
             ? `${plural(needsFeedback.length, 'vizionare așteaptă feedback', 'vizionări așteaptă feedback')}.`
             : readyForDealRoom.length > 0
-              ? `${plural(readyForDealRoom.length, 'vizionare poate continua în Deal Room', 'vizionări pot continua în Deal Room')}.`
+              ? `${plural(readyForDealRoom.length, 'vizionare poate continua în dosarul de tranzacție', 'vizionări pot continua în dosarul de tranzacție')}.`
               : 'După finalizare vei vedea feedbackul, fișa și pașii tranzacției.',
         badgeLabel: isStaffRole(role) ? `${readyForDocuments.length} dosare` : `${needsFeedback.length} feedback`,
         tone: readyForDocuments.length > 0 || needsFeedback.length > 0 || readyForDealRoom.length > 0 ? 'warning' : 'neutral',

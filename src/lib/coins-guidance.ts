@@ -111,7 +111,7 @@ const ROLE_HIGHLIGHTS: Record<AccountRole, readonly CoinGuidanceHighlight[]> = {
     {
       id: 'agent-earn',
       label: 'Câștigi din',
-      value: 'activitate CRM',
+      value: 'activitate cu clienții',
       description: 'Publicări în portofoliu, revenire zilnică și acțiuni care mută tranzacția înainte.',
       tone: 'emerald',
     },
@@ -221,10 +221,10 @@ const ROLE_EARNING_PATHS: Record<AccountRole, readonly CoinGuidanceStep[]> = {
     {
       id: 'crm',
       title: 'Mută lead-urile prin pipeline',
-      description: 'CRM-ul rămâne locul principal pentru următorul pas comercial.',
-      coinsLabel: 'CRM',
+      description: 'Clienți și solicitări rămâne locul principal pentru următorul pas comercial.',
+      coinsLabel: 'Clienți',
       page: 'crm',
-      actionLabel: 'Deschide CRM',
+      actionLabel: 'Deschide clienții și solicitările',
     },
   ],
   ADMIN: [
@@ -396,9 +396,9 @@ function buildDynamicActions(role: AccountRole, input: CoinGuidanceInput): CoinG
     actions.push({
       id: 'agent-crm',
       title: 'Leagă monedele de follow-up-uri',
-      description: 'Deschide CRM-ul și prioritizează clienții cu interes real, vizionări sau documente în lucru.',
+      description: 'Deschide clienții și solicitările și prioritizează clienții cu interes real, vizionări sau documente în lucru.',
       page: 'crm',
-      actionLabel: 'Deschide CRM',
+      actionLabel: 'Deschide clienții și solicitările',
       tone: 'sky',
     })
   }

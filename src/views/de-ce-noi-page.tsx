@@ -4,10 +4,8 @@ import { motion } from 'framer-motion'
 import { Shield, Users, Award, CheckCircle2 } from 'lucide-react'
 import { TrustSection } from '@/components/marketing/trust-section'
 import { HowItWorks } from '@/components/marketing/how-it-works'
-import { TestimonialsSection } from '@/components/marketing/testimonials-section'
 import { AboutUsSection } from '@/components/marketing/about-us-section'
 import { FaqSection } from '@/components/marketing/faq-section'
-import { PartnersSection } from '@/components/marketing/partners-section'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function DeCeNoiPage() {
@@ -15,17 +13,17 @@ export function DeCeNoiPage() {
     <>
       <PageHero
         icon={Shield}
-        title="De Ce HQS Imobiliare?"
-        description="Incredere, transparenta si rezultate pentru clientii nostri"
-        breadcrumb={[{ label: 'Acasa', page: 'acasa' }, { label: 'De Ce Noi' }]}
+        title="De ce HQS Imobiliare?"
+        description="Cum lucrăm: informații clare, pași previzibili și documente urmărite într-un singur loc"
+        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Despre noi' }]}
       >
         {/* Trust badges */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {[
-            { icon: CheckCircle2, label: 'Date Verificate', value: '100% acuratețe' },
-            { icon: Users, label: 'Clienti Multumiti', value: '1,450+' },
-            { icon: Award, label: 'Experienta', value: '5+ ani' },
-            { icon: Shield, label: 'Tranzactii Sigure', value: 'Securizate' },
+            { icon: CheckCircle2, label: 'Anunțuri', value: 'Detalii de verificat' },
+            { icon: Users, label: 'Vizionări', value: 'Programări urmărite' },
+            { icon: Award, label: 'Proces', value: 'Pași explicați' },
+            { icon: Shield, label: 'Documente', value: 'Versiuni și semnături' },
           ].map((stat, i) => (
             <motion.div
               key={stat.label}
@@ -58,16 +56,6 @@ export function DeCeNoiPage() {
 
       {/* How It Works */}
       <HowItWorks />
-
-      <hr className="section-divider" />
-
-      {/* Testimonials */}
-      <TestimonialsSection />
-
-      <hr className="section-divider" />
-
-      {/* Partners */}
-      <PartnersSection />
 
       <hr className="section-divider" />
 

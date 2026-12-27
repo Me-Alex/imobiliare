@@ -88,7 +88,7 @@ export function openDealRoomForViewing(navigate: Navigate, appointmentId: string
 
 /**
  * Keeps the user inside the active transaction when the document workspace was
- * opened from a Deal Room. When there is no transaction context, callers can
+ * opened from a transaction file. When there is no transaction context, callers can
  * still provide their most useful role-specific destination.
  */
 export function returnToWorkflow(navigate: Navigate, fallback: PageKey) {

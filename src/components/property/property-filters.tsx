@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import type { PropertyPriceRange } from '@/lib/property-price-range'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, SlidersHorizontal, LayoutGrid, List, ChevronDown, Bookmark, Map, Rotate3D, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -93,7 +92,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     onRemove: () => setVirtualTourFilter('all'),
   })
 
-  const advancedFilterCount = activeFilters.filter((filter) => !['type', 'tx', 'search'].includes(filter.key)).length
+  const advancedFilterCount = activeFilters.filter((filter) => !['type', 'tx', 'search', 'zone', 'minP', 'maxP'].includes(filter.key)).length
   const clearAll = resetFilters
 
   return (
@@ -133,14 +132,55 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
           </Select>
         </div>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Rezultatele se actualizează când schimbi criteriile.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <Label htmlFor="catalog-zone" className="mb-2 block">Zonă</Label>
+          <Select value={selectedZone || 'all'} onValueChange={(v) => setSelectedZone(v === 'all' ? '' : v)}>
+            <SelectTrigger id="catalog-zone" className="h-12 w-full data-[size=default]:h-12" aria-label="Zonă">
+              <SelectValue placeholder="Toate zonele" />
+            </SelectTrigger>
+            <SelectContent className="max-h-60">
+              <SelectItem value="all">Toate zonele</SelectItem>
+              {zones?.map((z) => (
+                <SelectItem key={z.id} value={z.name}>{z.name}{z.isDemo ? ' · Demo' : ''}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label className="mb-2 block">Buget (EUR)</Label>
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              placeholder="Min"
+              aria-label="Preț minim în euro" min={0}
+              value={priceRange[0] === 0 ? '' : priceRange[0]}
+              onChange={(e) => setPriceRange([Number(e.target.value) || 0, priceRange[1]])}
+              className="h-12"
+            />
+            <Input
+              type="number"
+              placeholder="Max"
+              aria-label="Preț maxim în euro" min={0}
+              value={priceRange[1] ?? ''}
+              onChange={(e) => setPriceRange([priceRange[0], e.target.value === '' ? null : Number(e.target.value)])}
+              className="h-12"
+            />
+          </div>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+        {activeFilters.length === 0
+          ? 'Rezultatele se actualizează când schimbi criteriile. Nu ai filtre active.'
+          : `Rezultatele se actualizează când schimbi criteriile. ${activeFilters.length} ${activeFilters.length === 1 ? 'filtru activ' : 'filtre active'}: ${activeFilters.map((f) => f.label).join(', ')}.`}
+      </p>
 
           {/* Additional criteria stay together on every screen. */}
           <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen} className="mt-4 w-full">
             <CollapsibleTrigger asChild>
               <Button variant="outline" size="sm" className="h-11 gap-2">
                 <SlidersHorizontal className="h-4 w-4" />
-                {filtersOpen ? 'Ascunde filtrele' : 'Zonă, buget și alte filtre'}
+                {filtersOpen ? 'Ascunde filtrele suplimentare' : 'Camere, suprafață și alte filtre'}
                 {advancedFilterCount > 0 && (
                   <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-xs">{advancedFilterCount}</Badge>
                 )}
@@ -149,11 +189,6 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-4">
               <FilterPanel
-                zones={zones}
-                selectedZone={selectedZone}
-                setSelectedZone={setSelectedZone}
-                priceRange={priceRange}
-                setPriceRange={setPriceRange}
                 rooms={rooms}
                 setRooms={setRooms}
                 minArea={minArea}
@@ -233,11 +268,6 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
 }
 
 function FilterPanel({
-  zones,
-  selectedZone,
-  setSelectedZone,
-  priceRange,
-  setPriceRange,
   rooms,
   setRooms,
   minArea,
@@ -249,11 +279,6 @@ function FilterPanel({
   virtualTourFilter,
   setVirtualTourFilter,
 }: {
-  zones: { id: string; name: string }[] | undefined
-  selectedZone: string
-  setSelectedZone: (z: string) => void
-  priceRange: PropertyPriceRange
-  setPriceRange: (r: PropertyPriceRange) => void
   rooms: number
   setRooms: (r: number) => void
   minArea: string
@@ -268,45 +293,6 @@ function FilterPanel({
   return (
     <div className="border-t pt-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Zone */}
-        <div>
-          <Label className="text-sm font-medium text-muted-foreground mb-1.5 block">Zona</Label>
-          <Select value={selectedZone || 'all'} onValueChange={(v) => setSelectedZone(v === 'all' ? '' : v)}>
-            <SelectTrigger className="h-11 w-full" aria-label="Zonă">
-              <SelectValue placeholder="Toate zonele" />
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectItem value="all">Toate zonele</SelectItem>
-              {zones?.map((z) => (
-                <SelectItem key={z.id} value={z.name}>{z.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Price range */}
-        <div>
-          <Label className="text-sm font-medium text-muted-foreground mb-1.5 block">Preț (EUR)</Label>
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              placeholder="Min"
-              aria-label="Preț minim în euro" min={0}
-              value={priceRange[0] === 0 ? '' : priceRange[0]}
-              onChange={(e) => setPriceRange([Number(e.target.value) || 0, priceRange[1]])}
-              className="h-11"
-            />
-            <Input
-              type="number"
-              placeholder="Max"
-              aria-label="Preț maxim în euro" min={0}
-              value={priceRange[1] ?? ''}
-              onChange={(e) => setPriceRange([priceRange[0], e.target.value === '' ? null : Number(e.target.value)])}
-              className="h-11"
-            />
-          </div>
-        </div>
-
         {/* Rooms */}
         <div>
           <Label className="text-sm font-medium text-muted-foreground mb-1.5 block">Camere</Label>
