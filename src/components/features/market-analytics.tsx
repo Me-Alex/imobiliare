@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { TrendingUp, Minus, BarChart3, PieChartIcon, DollarSign, ArrowUpRight, ArrowDownRight, Clock } from 'lucide-react'
+import { TrendingUp, BarChart3, PieChartIcon, DollarSign, Clock } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, Pie, PieChart, Cell, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,7 +15,7 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart'
 import { useMarketData, useProperties } from '@/hooks/use-properties'
-import { formatPrice } from '@/lib/utils'
+import { computePlatformMedianPricePerSqm, propertyTypeLabel } from '@/lib/zone-evidence'
 
 const priceTrendConfig: ChartConfig = {
   avgPriceSqm: {
@@ -51,55 +51,26 @@ const PIE_COLORS = [
   'oklch(0.55 0.10 290)',
 ]
 
-const typeLabels: Record<string, string> = {
-  APARTMENT: 'Apartament',
-  HOUSE: 'Casă',
-  VILLA: 'Vilă',
-  LAND: 'Teren',
-  COMMERCIAL: 'Comercial',
-}
-
 function StatPill({
   icon: Icon,
   label,
   value,
   description,
-  trend,
 }: {
   icon: React.ElementType
   label: string
   value: string
   description: string
-  trend?: 'up' | 'down' | 'stable'
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-card p-4 transition-all duration-200 hover:shadow-md hover:shadow-primary/5">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-accent">
         <Icon className="h-5 w-5 text-primary" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground truncate">{label}</p>
-        <div className="flex items-center gap-1.5">
-          <span className="text-lg font-bold tracking-tight truncate">{value}</span>
-          {trend === 'up' && (
-            <span className="flex items-center text-xs text-emerald-600 dark:text-emerald-400">
-              <ArrowUpRight className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">orientativ</span>
-            </span>
-          )}
-          {trend === 'down' && (
-            <span className="flex items-center text-xs text-red-500">
-              <ArrowDownRight className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">orientativ</span>
-            </span>
-          )}
-          {trend === 'stable' && (
-            <span className="flex items-center text-xs text-amber-500">
-              <Minus className="h-3.5 w-3.5" />
-            </span>
-          )}
-        </div>
-        <p className="text-[11px] text-muted-foreground truncate">{description}</p>
+        <p className="text-lg font-semibold tabular-nums tracking-tight truncate">{value}</p>
+        <p className="text-[11px] text-muted-foreground">{description}</p>
       </div>
     </div>
   )
@@ -107,7 +78,7 @@ function StatPill({
 
 export function MarketAnalytics() {
   const { data: marketData, isLoading } = useMarketData()
-  const { data: properties } = useProperties()
+  const { data: properties } = useProperties({}, { allPages: true })
 
   const priceTrendData = useMemo(() => {
     if (!marketData?.length) return []
@@ -140,24 +111,30 @@ export function MarketAnalytics() {
     return Object.values(byZone).sort((a, b) => b.totalListed - a.totalListed).slice(0, 8)
   }, [marketData])
 
+  const realProperties = useMemo(
+    () => (properties ?? []).filter((p) => !p.isDemo),
+    [properties],
+  )
+  const demoCount = (properties?.length ?? 0) - realProperties.length
+
   const typeDistribution = useMemo(() => {
-    if (!properties?.length) return []
+    if (!realProperties.length) return []
     const byType: Record<string, number> = {}
-    for (const p of properties) {
-      byType[p.type] = (byType[p.type] || 0) + 1
+    for (const p of realProperties) {
+      const label = propertyTypeLabel(p.type)
+      byType[label] = (byType[label] || 0) + 1
     }
     return Object.entries(byType).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value)
-  }, [properties])
+  }, [realProperties])
 
-  const totalVolume = useMemo(() => {
-    if (!properties?.length) return 0
-    return properties.reduce((sum, p) => sum + p.price, 0)
-  }, [properties])
-
-  const avgPrice = useMemo(() => {
-    if (!properties?.length) return 0
-    return Math.round(properties.reduce((sum, p) => sum + p.price, 0) / properties.length)
-  }, [properties])
+  const platformMedian = useMemo(
+    () => computePlatformMedianPricePerSqm(properties ?? []),
+    [properties],
+  )
+  const zonesWithRealListings = useMemo(
+    () => new Set(realProperties.map((p) => p.zone)).size,
+    [realProperties],
+  )
 
   if (isLoading) {
     return (
@@ -166,12 +143,12 @@ export function MarketAnalytics() {
           <Skeleton className="h-8 w-64 mb-8" />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 rounded-2xl" />
+              <Skeleton key={i} className="h-28 rounded-lg" />
             ))}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Skeleton className="h-80 rounded-2xl" />
-            <Skeleton className="h-80 rounded-2xl" />
+            <Skeleton className="h-80 rounded-lg" />
+            <Skeleton className="h-80 rounded-lg" />
           </div>
         </div>
       </section>
@@ -180,13 +157,6 @@ export function MarketAnalytics() {
 
   return (
     <section id="analiza" className="py-16 scroll-mt-20 relative overflow-hidden">
-      {/* Subtle animated gradient orbs in the background */}
-      <div className="floating-blob w-[400px] h-[400px] top-10 -left-32" style={{ background: 'oklch(0.527 0.14 160)' }} />
-      <div className="floating-blob w-[350px] h-[350px] bottom-10 -right-24" style={{ background: 'oklch(0.65 0.17 140)' }} />
-
-      {/* Grid lines background pattern */}
-      <div className="absolute inset-0 grid-lines pointer-events-none z-0" />
-
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -199,7 +169,7 @@ export function MarketAnalytics() {
               <h2 className="text-3xl font-bold tracking-tight">Analiză de piață</h2>
               <p className="text-muted-foreground mt-2">Indicatori calculați din anunțurile platformei. Sunt orientativi și nu înlocuiesc o evaluare sau o sursă oficială de piață.</p>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary shrink-0 badge-glow">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-border bg-card text-muted-foreground shrink-0">
               <Clock className="h-3.5 w-3.5" />
               Perioadă: datele disponibile în platformă
             </span>
@@ -211,41 +181,37 @@ export function MarketAnalytics() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <StatPill
               icon={DollarSign}
-              label="Valoarea anunțurilor"
-              value={formatPrice(totalVolume)}
-              description="Suma prețurilor anunțurilor încărcate"
-              trend="up"
+              label="Mediană €/m² · vânzare"
+              value={platformMedian.median !== null ? `${Math.round(platformMedian.median).toLocaleString('ro-RO')} €/m²` : 'Eșantion insuficient'}
+              description={`Calculată din anunțuri reale, n=${platformMedian.sample}`}
             />
             <StatPill
               icon={TrendingUp}
-              label="Preț mediu"
-              value={formatPrice(avgPrice)}
-              description="Medie orientativă per anunț încărcat"
-              trend="up"
+              label="Anunțuri reale"
+              value={realProperties.length.toLocaleString('ro-RO')}
+              description={demoCount > 0 ? `${demoCount} anunțuri demo excluse din calcule` : 'Fără anunțuri demo în eșantion'}
             />
             <StatPill
               icon={BarChart3}
-              label="Zone active"
-              value={listingSoldData.length?.toString() || '0'}
-              description="Zone prezente în datele încărcate"
-              trend="stable"
+              label="Zone cu anunțuri reale"
+              value={zonesWithRealListings.toLocaleString('ro-RO')}
+              description="Zone prezente în anunțurile reale încărcate"
             />
             <StatPill
               icon={PieChartIcon}
               label="Tip frecvent"
-              value={typeLabels[typeDistribution[0]?.name] || '-'}
-              description={`${typeDistribution[0]?.value || 0} proprietăți`}
-              trend="up"
+              value={typeDistribution[0]?.name || '—'}
+              description={`${typeDistribution[0]?.value || 0} anunțuri reale`}
             />
           </div>
 
           {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Area chart - Price trend */}
-            <Card className="glass-card py-0 gap-0 rounded-2xl overflow-hidden relative">
+            <Card className="py-0 gap-0 rounded-lg overflow-hidden relative">
               <CardHeader className="pb-2 relative z-10">
                 <CardTitle className="text-base">Evoluție preț mediu/m²</CardTitle>
-                <CardDescription>Preț mediu pe metru pătrat, din datele disponibile</CardDescription>
+                <CardDescription>Serie săptămânală din baza de date a platformei; fără date, graficul rămâne gol</CardDescription>
               </CardHeader>
               <CardContent className="pb-6 relative z-10">
                 {priceTrendData.length > 0 ? (
@@ -267,17 +233,17 @@ export function MarketAnalytics() {
                   </ChartContainer>
                 ) : (
                   <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
-                    Nu sunt date disponibile
+                    Nu sunt date săptămânale disponibile — nu completăm cu valori inventate
                   </div>
                 )}
               </CardContent>
             </Card>
 
             {/* Bar chart - Listed vs Sold */}
-            <Card className="glass-card py-0 gap-0 rounded-2xl overflow-hidden relative">
+            <Card className="py-0 gap-0 rounded-lg overflow-hidden relative">
               <CardHeader className="pb-2 relative z-10">
                 <CardTitle className="text-base">Listate vs. vândute</CardTitle>
-                <CardDescription>Comparație între proprietăți listate și vândute, pe zone</CardDescription>
+                <CardDescription>Din seriile săptămânale ale platformei, pe zone; fără date, graficul rămâne gol</CardDescription>
               </CardHeader>
               <CardContent className="pb-6 relative z-10">
                 {listingSoldData.length > 0 ? (
@@ -294,7 +260,7 @@ export function MarketAnalytics() {
                   </ChartContainer>
                 ) : (
                   <div className="flex items-center justify-center h-[280px] text-muted-foreground text-sm">
-                    Nu sunt date disponibile
+                    Nu sunt date săptămânale disponibile — nu completăm cu valori inventate
                   </div>
                 )}
               </CardContent>
@@ -302,7 +268,7 @@ export function MarketAnalytics() {
 
             {/* Pie chart - Type distribution */}
             {typeDistribution.length > 0 && (
-              <Card className="glass-card py-0 gap-0 lg:col-span-2 rounded-2xl overflow-hidden relative">
+              <Card className="py-0 gap-0 lg:col-span-2 rounded-lg overflow-hidden relative">
                 <CardHeader className="pb-2 relative z-10">
                   <CardTitle className="text-base">Distribuția pe tip de proprietate</CardTitle>
                   <CardDescription>Proporția fiecărui tip între anunțurile încărcate</CardDescription>
