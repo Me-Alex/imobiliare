@@ -1,4 +1,5 @@
 import { deriveTrustChecklist, daysOnMarket } from '@/lib/listing-trust'
+import { trustFieldsFromSupabaseRow } from '@/lib/trust-fields'
 import type { Property } from '@/lib/types'
 import type { CrmLead, PropertyMetric, WorkspaceProperty } from '@/lib/transaction-workspace'
 
@@ -44,9 +45,9 @@ export interface TrustCompleteness {
 
 /**
  * How much of the buyer-facing trust checklist (slice 3) this listing
- * answers. Kept out of the quality score: most trust fields have no
- * column or edit field yet, so scoring them would punish owners for a
- * platform gap. Shown as its own line instead.
+ * answers, now computed from the real declared fields (Phase 5). Kept as
+ * its own line next to the quality score rather than folded into it, so
+ * the rubric stays comparable with earlier listings.
  */
 export function trustCompleteness(property: WorkspaceProperty): TrustCompleteness {
   const asProperty = {
@@ -74,6 +75,7 @@ export function trustCompleteness(property: WorkspaceProperty): TrustCompletenes
     coverUrl: property.cover_image_url ?? null,
     galleryUrls: JSON.stringify(property.gallery_urls ?? []),
     pricePerSqm: null,
+    ...trustFieldsFromSupabaseRow(property as unknown as Record<string, unknown>),
     createdAt: property.created_at ?? '',
     updatedAt: property.updated_at ?? '',
   } satisfies Property

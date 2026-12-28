@@ -55,8 +55,31 @@ model Property {
   coverUrl    String?
   galleryUrls String   @default("[]")
   pricePerSqm Float?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  // Listing trust fields (Phase 5 slice 1) — mirror of the Supabase
+  // `properties` trust columns; canonical writes go to Supabase, D1/SQLite
+  // rows are legacy read-only inventory. Enum values are validated in
+  // src/lib/trust-fields.ts (SQLite has no enum type here).
+  responsibleName            String?
+  responsibleRole            String?
+  commissionType             String?
+  commissionPercent          Float?
+  commissionAmount           Float?
+  commissionCurrency         String?
+  commissionPayer            String?
+  commissionNote             String?
+  monthlyCosts               Float?
+  monthlyCostsCurrency       String?
+  energyClass                String?
+  energyCertificateNumber    String?
+  energyCertificateExpiresAt DateTime?
+  cadastreStatus             String?
+  cadastralNumber            String?
+  documentsStatus            String?
+  trustVerificationStatus    String    @default("UNVERIFIED")
+  verifiedAt                 DateTime?
+  trustReviewedAt            DateTime?
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
 
   analytics PropertyAnalytics[]
   leads     Lead[]

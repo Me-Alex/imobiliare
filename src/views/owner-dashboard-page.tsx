@@ -302,7 +302,7 @@ export function OwnerDashboardPage() {
               {trust && (
                 <div className="mt-4 border-t pt-3 text-sm leading-6">
                   <p><span className="font-medium">Transparență pentru cumpărător: {trust.complete}/{trust.total}</span> <span className="text-muted-foreground">elemente declarate în anunț.</span></p>
-                  {trust.missingLabels.length > 0 && <p className="mt-1 text-xs leading-5 text-muted-foreground">Necompletate: {trust.missingLabels.join(', ')}. Aceste câmpuri nu pot fi încă editate din platformă; pregătește-le pentru vizionare și ofertă.</p>}
+                  {trust.missingLabels.length > 0 && <p className="mt-1 text-xs leading-5 text-muted-foreground">Necompletate: {trust.missingLabels.join(', ')}. Le poți completa din editarea anunțului, la secțiunea de transparență.</p>}
                 </div>
               )}
               <Button variant="outline" className="mt-4 w-full" onClick={() => navigateTo('proprietatile-mele')}>Editează anunțul</Button>

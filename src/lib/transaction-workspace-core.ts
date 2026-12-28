@@ -45,6 +45,26 @@ export interface WorkspaceProperty {
   amenities?: string[] | null
   agent_id?: string | null
   owner_id?: string | null
+  // Declared trust fields (Phase 5); absent pre-migration.
+  responsible_name?: string | null
+  responsible_role?: string | null
+  commission_type?: string | null
+  commission_percent?: number | string | null
+  commission_amount?: number | string | null
+  commission_currency?: string | null
+  commission_payer?: string | null
+  commission_note?: string | null
+  monthly_costs?: number | string | null
+  monthly_costs_currency?: string | null
+  energy_class?: string | null
+  energy_certificate_number?: string | null
+  energy_certificate_expires_at?: string | null
+  cadastre_status?: string | null
+  cadastral_number?: string | null
+  documents_status?: string | null
+  trust_verification_status?: string | null
+  trust_verified_at?: string | null
+  trust_reviewed_at?: string | null
   created_at?: string | null
   updated_at?: string | null
   virtual_tours?: Array<{

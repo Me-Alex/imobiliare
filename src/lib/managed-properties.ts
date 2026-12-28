@@ -5,16 +5,29 @@ import { loadFromLS, saveToLS } from '@/lib/storage'
 import type { AccountRole } from '@/lib/account-roles'
 import type { UserProperty } from '@/lib/types'
 import type { VirtualTour } from '@/lib/virtual-tours'
+import {
+  isTrustSchemaMissingError,
+  TRUST_SELECT_COLUMNS,
+  trustFieldsFromSupabaseRow,
+  type PropertyTrustFields,
+} from '@/lib/trust-fields'
 import { uploadListingImages } from '@/lib/virtual-tour-publishing'
 
 const PROPERTY_CACHE_PREFIX = 'hqs_managed_property_snapshot'
 
-const MANAGED_PROPERTY_SELECT = `
+const MANAGED_PROPERTY_BASE_SELECT = `
   id,title,slug,description,type,transaction_type,price,currency,area_sqm,rooms,bathrooms,
   floor,total_floors,year_built,address,zone,sector,city,lat,lng,status,featured,cover_image_url,
   gallery_urls,owner_id,agent_id,created_at,updated_at,
   virtual_tours(id,status,provider,external_url,entry_scene_id,title)
 `
+
+/** Trust columns included once the Phase 5 migration is applied; callers
+ * retry with the base select pre-migration (honest absence, no crash). */
+const MANAGED_PROPERTY_SELECT = MANAGED_PROPERTY_BASE_SELECT.replace(
+  'gallery_urls,owner_id,agent_id,created_at,updated_at,',
+  `gallery_urls,owner_id,agent_id,created_at,updated_at,${TRUST_SELECT_COLUMNS.join(',')},`,
+)
 
 interface ManagedVirtualTourRow {
   id: string
@@ -171,6 +184,7 @@ export function toManagedUserProperty(value: unknown): UserProperty {
     virtual_tour: toManagedVirtualTour(row.virtual_tours),
     price_per_sqm: areaSqm > 0 ? Math.round(price / areaSqm) : null,
     status: row.status,
+    ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
     owner_id: row.owner_id,
     agent_id: row.agent_id,
     created_at: row.created_at || new Date().toISOString(),
@@ -184,16 +198,22 @@ export async function fetchManagedProperties(params: {
 }): Promise<UserProperty[]> {
   requireSupabaseConfiguration()
 
-  const query = supabase
-    .from('properties')
-    .select(MANAGED_PROPERTY_SELECT)
-    .neq('status', 'ARCHIVED')
-  const scopedQuery = params.role === 'ADMIN'
-    ? query
-    : query.eq(params.role === 'OWNER' ? 'owner_id' : 'agent_id', params.userId)
-  const { data, error } = await scopedQuery
-    .order('updated_at', { ascending: false })
-    .limit(200)
+  const runQuery = (select: string) => {
+    const query = supabase
+      .from('properties')
+      .select(select)
+      .neq('status', 'ARCHIVED')
+    const scopedQuery = params.role === 'ADMIN'
+      ? query
+      : query.eq(params.role === 'OWNER' ? 'owner_id' : 'agent_id', params.userId)
+    return scopedQuery
+      .order('updated_at', { ascending: false })
+      .limit(200)
+  }
+  let { data, error } = await runQuery(MANAGED_PROPERTY_SELECT)
+  if (error && isTrustSchemaMissingError(error)) {
+    ;({ data, error } = await runQuery(MANAGED_PROPERTY_BASE_SELECT))
+  }
 
   if (error) throw new Error(error.message)
 
@@ -217,35 +237,71 @@ export async function updateManagedProperty(params: {
       })
     : params.values.galleryUrls
 
-  const { data, error } = await supabase
+  const payload: Record<string, unknown> = {
+    title: params.values.title,
+    description: params.values.description,
+    type: toSupabasePropertyType(params.values.type),
+    transaction_type: params.values.transaction,
+    price: params.values.price,
+    currency: params.values.currency,
+    area_sqm: params.values.areaSqm,
+    rooms: params.values.rooms,
+    bathrooms: params.values.bathrooms,
+    floor: params.values.floor,
+    total_floors: params.values.totalFloors,
+    year_built: params.values.yearBuilt,
+    address: params.values.address,
+    zone: params.values.zone,
+    sector: params.values.sector,
+    featured: params.values.featured,
+    cover_image_url: galleryUrls[0] || null,
+    gallery_urls: galleryUrls,
+    updated_at: new Date().toISOString(),
+  }
+
+  const runUpdate = (body: Record<string, unknown>, select: string) => supabase
     .from('properties')
-    .update({
-      title: params.values.title,
-      description: params.values.description,
-      type: toSupabasePropertyType(params.values.type),
-      transaction_type: params.values.transaction,
-      price: params.values.price,
-      currency: params.values.currency,
-      area_sqm: params.values.areaSqm,
-      rooms: params.values.rooms,
-      bathrooms: params.values.bathrooms,
-      floor: params.values.floor,
-      total_floors: params.values.totalFloors,
-      year_built: params.values.yearBuilt,
-      address: params.values.address,
-      zone: params.values.zone,
-      sector: params.values.sector,
-      featured: params.values.featured,
-      cover_image_url: galleryUrls[0] || null,
-      gallery_urls: galleryUrls,
-      updated_at: new Date().toISOString(),
-    })
+    .update(body)
     .eq('id', params.propertyId)
-    .select(MANAGED_PROPERTY_SELECT)
+    .select(select)
     .single()
+
+  let { data, error } = await runUpdate(payload, MANAGED_PROPERTY_SELECT)
+  if (error && isTrustSchemaMissingError(error)) {
+    ;({ data, error } = await runUpdate(payload, MANAGED_PROPERTY_BASE_SELECT))
+  }
 
   if (error || !data) throw new Error(error?.message || 'Proprietatea nu a putut fi actualizata.')
   return toManagedUserProperty(data)
+}
+
+/**
+ * Declared trust fields are saved through the API route, never directly:
+ * the server validates them, rejects verification fields, and checks
+ * ownership (RLS + DB trigger are the second wall). Throws with the
+ * server's Romanian message, including the pre-migration 503.
+ */
+export async function savePropertyTrustFields(params: {
+  accessToken: string
+  propertyId: string
+  trust: PropertyTrustFields
+}): Promise<PropertyTrustFields> {
+  const response = await fetch('/api/properties/trust', {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${params.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ propertyId: params.propertyId, trust: params.trust }),
+  })
+  const payload = await response.json().catch(() => ({})) as {
+    trust?: PropertyTrustFields
+    error?: string
+  }
+  if (!response.ok) {
+    throw new Error(payload.error || 'Datele de transparență nu au putut fi salvate.')
+  }
+  return payload.trust ?? {}
 }
 
 export async function archiveManagedProperty(propertyId: string): Promise<void> {

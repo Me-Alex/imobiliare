@@ -46,9 +46,11 @@ import {
 import {
   archiveManagedProperty,
   fetchManagedProperties,
+  savePropertyTrustFields,
   toSupabasePropertyType,
   userPropertyCacheKey,
 } from '@/lib/managed-properties'
+import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
 import type { PageKey } from '@/store/slices/navigation'
 
 const MANAGED_ROLES = ['OWNER', 'AGENT', 'ADMIN'] as const
@@ -333,7 +335,7 @@ function PropertyPreviewDialog({
 }
 
 export function AdaugaProprietatePage() {
-  const { user, profile, loading: authLoading } = useAuth()
+  const { user, session, profile, loading: authLoading } = useAuth()
   const navigateTo = useAppStore((s) => s.navigateTo)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [previewMode, setPreviewMode] = useState(false)
@@ -468,6 +470,23 @@ export function AdaugaProprietatePage() {
           throw new Error(propertyError.message)
         } else {
           remotePropertySaved = true
+          const trustValidation = validateTrustFields(form.trust)
+          if (trustValidation.ok && hasDeclaredTrustFields(trustValidation.value)) {
+            try {
+              if (!session?.access_token) throw new Error('Sesiunea a expirat. Autentifică-te din nou.')
+              await savePropertyTrustFields({
+                accessToken: session.access_token,
+                propertyId,
+                trust: trustValidation.value,
+              })
+            } catch (error) {
+              // The listing is published; say plainly that the declared
+              // trust values were not saved instead of implying they were.
+              toast.warning('Anunțul este publicat, dar datele de transparență nu au fost salvate', {
+                description: error instanceof Error ? error.message : 'Reîncearcă din editarea anunțului.',
+              })
+            }
+          }
           if (form.virtualTour.mode !== 'NONE') {
             try {
               submittedTour = await submitVirtualTour({

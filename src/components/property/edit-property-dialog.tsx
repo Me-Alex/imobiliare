@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, type FormEvent } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Tag, Euro, Building2, MapPin, Ruler, BedDouble, Bath, Calendar,
-  ImagePlus, Plus, Loader2, X, Pencil,
+  ImagePlus, Plus, Loader2, X, Pencil, ShieldCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +32,15 @@ import { PROPERTY_TYPES, TRANSACTIONS, CURRENCIES, SECTOARE, ZONES } from '@/lib
 import type { UserProperty } from '@/lib/types'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
-import { updateManagedProperty } from '@/lib/managed-properties'
+import { savePropertyTrustFields, updateManagedProperty } from '@/lib/managed-properties'
+import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
+import {
+  createEmptyTrustFormFields,
+  trustFormFieldsFromProperty,
+  validateTrustFields,
+  type PropertyTrustFields,
+  type TrustFormFields,
+} from '@/lib/trust-fields'
 
 /* ─── Form data (camelCase for UI) ─── */
 
@@ -54,6 +62,7 @@ interface EditFormData {
   sector: string
   featured: boolean
   galleryUrls: string[]
+  trust: TrustFormFields
 }
 
 function emptyForm(): EditFormData {
@@ -62,6 +71,7 @@ function emptyForm(): EditFormData {
     price: '', currency: 'EUR', areaSqm: '', rooms: '', bathrooms: '',
     floor: '', totalFloors: '', yearBuilt: '', address: '',
     zone: '', sector: '', featured: false, galleryUrls: [],
+    trust: createEmptyTrustFormFields(),
   }
 }
 
@@ -102,6 +112,7 @@ function propertyToForm(prop: UserProperty): EditFormData {
     sector: (prop.sector as string) || '',
     featured: !!(prop.featured),
     galleryUrls,
+    trust: trustFormFieldsFromProperty(prop as unknown as PropertyTrustFields),
   }
 }
 
@@ -242,7 +253,7 @@ export function EditPropertyDialog({
   property,
   onSaved,
 }: EditPropertyDialogProps) {
-  const { user } = useAuth()
+  const { user, session } = useAuth()
   const [form, setForm] = useState<EditFormData>(emptyForm)
   const [isSaving, setIsSaving] = useState(false)
   const [initialized, setInitialized] = useState(false)
@@ -292,6 +303,14 @@ export function EditPropertyDialog({
       return
     }
 
+    const trustValidation = validateTrustFields(form.trust)
+    if (!trustValidation.ok) {
+      toast.error('Verifică datele de transparență', {
+        description: trustValidation.errors.join(' '),
+      })
+      return
+    }
+
     setIsSaving(true)
     try {
       if (!user) {
@@ -321,6 +340,19 @@ export function EditPropertyDialog({
           galleryUrls: form.galleryUrls,
         },
       })
+
+      try {
+        if (!session?.access_token) throw new Error('Sesiunea a expirat. Autentifică-te din nou.')
+        await savePropertyTrustFields({
+          accessToken: session.access_token,
+          propertyId: property.id,
+          trust: trustValidation.value,
+        })
+      } catch (trustError) {
+        toast.warning('Anunțul a fost salvat, dar datele de transparență nu', {
+          description: trustError instanceof Error ? trustError.message : 'Reîncearcă salvarea.',
+        })
+      }
 
       toast.success('Proprietate actualizata cu succes!', {
         description: `"${form.title}" a fost salvata.`,
@@ -710,6 +742,24 @@ export function EditPropertyDialog({
                 <ImageEditor
                   urls={form.galleryUrls}
                   onChange={(urls) => updateField('galleryUrls', urls)}
+                />
+              </motion.section>
+
+              {/* ── Transparență ── */}
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              >
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  Transparență: comision, costuri, acte
+                </h3>
+                <TrustFieldsEditor
+                  idPrefix="edit-trust"
+                  value={form.trust}
+                  onChange={(trust) => updateField('trust', trust)}
                 />
               </motion.section>
             </div>

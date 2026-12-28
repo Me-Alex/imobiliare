@@ -8,15 +8,26 @@ import {
   type AdminPriceAlert,
 } from '@/lib/admin-dashboard'
 import { requireAdmin } from '@/lib/server-admin-auth'
+import {
+  hasDeclaredTrustFields,
+  isTrustSchemaMissingError,
+  TRUST_ADMIN_SELECT_COLUMNS,
+  trustFieldsFromSupabaseRow,
+} from '@/lib/trust-fields'
 
 type QueryResult = { data: unknown; error: { message: string } | null }
 
-const ADMIN_PROPERTY_SELECT = `
+const ADMIN_PROPERTY_BASE_SELECT = `
   id,title,slug,description,price,currency,type,transaction_type,status,area_sqm,rooms,bathrooms,
   year_built,address,city,zone,sector,lat,lng,cover_image_url,gallery_urls,amenities,
   owner_id,agent_id,featured,published_at,created_at,updated_at,
   virtual_tours(id,status,provider,external_url,entry_scene_id,title)
 `
+
+const ADMIN_PROPERTY_SELECT = ADMIN_PROPERTY_BASE_SELECT.replace(
+  'owner_id,agent_id,featured,',
+  `owner_id,agent_id,${TRUST_ADMIN_SELECT_COLUMNS.join(',')},featured,`,
+)
 
 async function readList(
   source: string,
@@ -64,6 +75,7 @@ export async function GET(request: NextRequest) {
   if ('response' in auth) return auth.response
 
   const warnings: string[] = []
+  let trustSchemaAvailable = true
   const db = await getSafeDb()
 
   const legacyPromise = db
@@ -103,11 +115,23 @@ export async function GET(request: NextRequest) {
       .select('id,email,full_name,name,phone,role,is_active,created_at,updated_at')
       .order('created_at', { ascending: false })
       .limit(200), warnings),
-    readList('Supabase proprietati', auth.client
-      .from('properties')
-      .select(ADMIN_PROPERTY_SELECT)
-      .order('updated_at', { ascending: false })
-      .limit(200), warnings),
+    (async () => {
+      const runQuery = (select: string) => auth.client
+        .from('properties')
+        .select(select)
+        .order('updated_at', { ascending: false })
+        .limit(200)
+      let result = await runQuery(ADMIN_PROPERTY_SELECT)
+      if (result.error && isTrustSchemaMissingError(result.error)) {
+        trustSchemaAvailable = false
+        result = await runQuery(ADMIN_PROPERTY_BASE_SELECT)
+      }
+      if (result.error) {
+        warnings.push(`Supabase proprietati: ${result.error.message}`)
+        return []
+      }
+      return Array.isArray(result.data) ? result.data as unknown as Record<string, unknown>[] : []
+    })(),
     readList('Supabase lead-uri', auth.client
       .from('leads')
       .select('id,name,email,phone,status,source,score,agent_id,property_id,response_due_at,next_follow_up_at,created_at')
@@ -175,6 +199,7 @@ export async function GET(request: NextRequest) {
 
   const response: AdminDashboardData = {
     generatedAt: new Date().toISOString(),
+    trustSchemaAvailable,
     contacts,
     newsletters,
     alerts,
@@ -356,6 +381,71 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'No property changes supplied' }, { status: 400 })
     }
 
+    let { data, error } = await auth.client
+      .from('properties')
+      .update(updates)
+      .eq('id', propertyId)
+      .select(ADMIN_PROPERTY_SELECT)
+      .single()
+    if (error && isTrustSchemaMissingError(error)) {
+      ;({ data, error } = await auth.client
+        .from('properties')
+        .update(updates)
+        .eq('id', propertyId)
+        .select(ADMIN_PROPERTY_BASE_SELECT)
+        .single())
+    }
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    await writeAudit(auth.client, auth.email, 'UPDATE_PROPERTY', 'property', propertyId, updates)
+    return NextResponse.json({ ok: true, property: data })
+  }
+
+  if (action === 'REVIEW_TRUST') {
+    const propertyId = body.propertyId
+    const decision = typeof body.decision === 'string' ? body.decision.trim().toUpperCase() : ''
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : ''
+    if (!isUuid(propertyId) || !['VERIFIED', 'REJECTED'].includes(decision)) {
+      return NextResponse.json({ error: 'Invalid trust review action' }, { status: 400 })
+    }
+    if (decision === 'REJECTED' && !note) {
+      return NextResponse.json(
+        { error: 'Adaugă motivul respingerii, ca proprietarul să știe ce să corecteze.' },
+        { status: 400 },
+      )
+    }
+
+    const { data: property, error: propertyError } = await auth.client
+      .from('properties')
+      .select(`id,title,${TRUST_ADMIN_SELECT_COLUMNS.join(',')}`)
+      .eq('id', propertyId)
+      .maybeSingle()
+    if (propertyError && isTrustSchemaMissingError(propertyError)) {
+      return NextResponse.json(
+        { error: 'Câmpurile de transparență nu sunt încă disponibile. Aplică migrarea Phase 5 în Supabase.' },
+        { status: 503 },
+      )
+    }
+    if (propertyError) return NextResponse.json({ error: propertyError.message }, { status: 500 })
+    if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 })
+
+    const declared = trustFieldsFromSupabaseRow(property as unknown as Record<string, unknown>)
+    if (!hasDeclaredTrustFields(declared)) {
+      return NextResponse.json(
+        { error: 'Anunțul nu are date de transparență declarate de verificat.' },
+        { status: 409 },
+      )
+    }
+
+    const now = new Date().toISOString()
+    const updates: Record<string, unknown> = {
+      trust_verification_status: decision,
+      trust_verified_at: decision === 'VERIFIED' ? now : null,
+      trust_reviewed_at: now,
+      trust_verified_by: auth.userId,
+      trust_verification_note: note || null,
+      updated_at: now,
+    }
     const { data, error } = await auth.client
       .from('properties')
       .update(updates)
@@ -364,7 +454,11 @@ export async function PATCH(request: NextRequest) {
       .single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    await writeAudit(auth.client, auth.email, 'UPDATE_PROPERTY', 'property', propertyId, updates)
+    await writeAudit(auth.client, auth.email, 'REVIEW_TRUST', 'property', propertyId, {
+      decision,
+      note: note || null,
+      previousStatus: declared.trustVerificationStatus ?? 'UNVERIFIED',
+    })
     return NextResponse.json({ ok: true, property: data })
   }
 

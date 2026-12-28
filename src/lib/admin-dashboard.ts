@@ -67,6 +67,29 @@ export interface AdminPropertyRow {
   amenities: string[] | string | null
   owner_id: string | null
   agent_id: string | null
+  // Declared trust fields + admin verification (Phase 5). Optional because
+  // the columns are absent until the migration is applied.
+  responsible_name?: string | null
+  responsible_role?: string | null
+  commission_type?: string | null
+  commission_percent?: number | string | null
+  commission_amount?: number | string | null
+  commission_currency?: string | null
+  commission_payer?: string | null
+  commission_note?: string | null
+  monthly_costs?: number | string | null
+  monthly_costs_currency?: string | null
+  energy_class?: string | null
+  energy_certificate_number?: string | null
+  energy_certificate_expires_at?: string | null
+  cadastre_status?: string | null
+  cadastral_number?: string | null
+  documents_status?: string | null
+  trust_verification_status?: string | null
+  trust_verified_at?: string | null
+  trust_reviewed_at?: string | null
+  trust_verified_by?: string | null
+  trust_verification_note?: string | null
   featured: boolean
   published_at: string | null
   created_at: string
@@ -195,6 +218,8 @@ export interface AdminLegalProfileRow {
 
 export interface AdminDashboardData {
   generatedAt: string
+  /** False until the Phase 5 trust-fields migration is applied. */
+  trustSchemaAvailable?: boolean
   contacts: AdminContact[]
   newsletters: AdminNewsletter[]
   alerts: AdminPriceAlert[]

@@ -27,6 +27,7 @@ import {
   Rotate3D,
   Ruler,
   Save,
+  ShieldCheck,
   Tag,
   Trash2,
   Upload,
@@ -37,6 +38,8 @@ import { PageSurface } from '@/components/layout/page-shell'
 import { AiDescriptionGenerator } from '@/components/property/ai-description-generator'
 import { ImageGalleryUploader } from '@/components/property/image-gallery-uploader'
 import { PropertyLocationPicker } from '@/components/property/property-location-picker'
+import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
+import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
 import { VirtualTourEditor } from '@/components/property/virtual-tour-editor'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -247,6 +250,18 @@ export function PropertyForm({
       window.setTimeout(() => document.getElementById(firstMissing.fieldId)?.focus(), 450)
       toast.error('Completează câmpurile obligatorii', {
         description: `Mai lipsesc: ${requiredItems.map((item) => item.label).join(', ')}.`,
+      })
+      return
+    }
+
+    const trustValidation = validateTrustFields(form.trust)
+    if (!trustValidation.ok) {
+      document.getElementById('property-step-trust')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+      toast.error('Verifică datele de transparență', {
+        description: trustValidation.errors.join(' '),
       })
       return
     }
@@ -822,6 +837,21 @@ export function PropertyForm({
             <VirtualTourEditor
               value={form.virtualTour}
               onChange={(virtualTour) => updateField('virtualTour', virtualTour)}
+            />
+          </ListingSection>
+
+          <ListingSection
+            id="property-step-trust"
+            step={6}
+            icon={ShieldCheck}
+            title="Transparență: comision, costuri, acte"
+            description="Comision, costuri lunare, clasă energetică și situația cadastrală, declarate în anunț."
+            complete={hasDeclaredTrustFields(validateTrustFields(form.trust).value)}
+            optional
+          >
+            <TrustFieldsEditor
+              value={form.trust}
+              onChange={(trust) => updateField('trust', trust)}
             />
           </ListingSection>
         </div>
