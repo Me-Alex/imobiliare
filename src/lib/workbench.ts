@@ -1,3 +1,9 @@
+import {
+  firstResponseMs,
+  leadResponseState,
+  LEAD_SLA_DEFAULT_MINUTES,
+  type LeadResponseState,
+} from '@/lib/lead-sla'
 import { deriveTrustChecklist, daysOnMarket } from '@/lib/listing-trust'
 import { recentPriceCut } from '@/lib/price-history'
 import { trustFieldsFromSupabaseRow } from '@/lib/trust-fields'
@@ -12,14 +18,14 @@ import type { CrmLead, PropertyMetric, WorkspaceProperty } from '@/lib/transacti
  * on favorites/leads/appointments), appointment feedback, and lead
  * timestamps. Nothing is estimated silently: stale and SLA rules are
  * named constants shown in the UI, and the lead response target comes
- * from `leads.response_due_at`, which the schema defaults to
- * created_at + 30 minutes.
+ * from `leads.response_due_at`, frozen at creation from the configurable
+ * platform setting (default 30 minutes, Phase 5 slice 6).
  */
 
 /** A published listing is stale after this many days without inquiries/viewings. */
 export const STALE_AFTER_DAYS = 30
-/** Schema default for `leads.response_due_at` (created_at + 30 minutes). */
-export const LEAD_RESPONSE_TARGET_MINUTES = 30
+/** Default first-response target; the live value is the platform setting. */
+export const LEAD_RESPONSE_TARGET_MINUTES = LEAD_SLA_DEFAULT_MINUTES
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -266,8 +272,12 @@ export function summarizeFeedback(appointments: Array<Record<string, unknown>>):
 const TERMINAL_LEAD_STATUSES = new Set(['WON', 'CLOSED', 'LOST'])
 
 export interface LeadSla {
+  /** awaiting | responded | unrecorded (worked pre-activation) | terminal. */
+  responseState: LeadResponseState
   /** No first response recorded and the lead is still in NEW. */
   awaitingFirstResponse: boolean
+  /** Recorded creation→first-response duration, when both stamps exist. */
+  firstResponseMs: number | null
   /** Milliseconds since the request arrived (awaiting leads only). */
   waitingMs: number | null
   dueAt: string | null
@@ -278,23 +288,24 @@ export interface LeadSla {
 }
 
 /**
- * `first_response_at` exists in the schema but nothing writes it yet, so
- * "awaiting" is proxied by status NEW — the stage a lead leaves when an
- * agent first works it. The target is the stored `response_due_at`;
- * legacy rows without one fall back to created_at + the schema default.
+ * `first_response_at` is stamped by the database (stage change, manual
+ * assignment, or the explicit "Am răspuns" action — never automatic
+ * assignment). A worked lead without a stamp predates recording and is
+ * "unrecorded", not awaiting. The target is the stored `response_due_at`;
+ * legacy rows without one fall back to created_at + the default target.
  */
 export function leadSla(lead: CrmLead, now: Date = new Date()): LeadSla {
   const createdMs = parseTime(lead.created_at)
-  const awaiting =
-    !TERMINAL_LEAD_STATUSES.has(lead.status) &&
-    lead.status === 'NEW' &&
-    !lead.first_response_at
+  const responseState = leadResponseState(lead)
+  const awaiting = responseState === 'awaiting'
   const dueMs =
     parseTime(lead.response_due_at) ??
     (createdMs === null ? null : createdMs + LEAD_RESPONSE_TARGET_MINUTES * 60 * 1000)
   const overdue = awaiting && dueMs !== null && now.getTime() > dueMs
   return {
+    responseState,
     awaitingFirstResponse: awaiting,
+    firstResponseMs: firstResponseMs(lead),
     waitingMs: awaiting && createdMs !== null ? Math.max(0, now.getTime() - createdMs) : null,
     dueAt: dueMs === null ? null : new Date(dueMs).toISOString(),
     overdue,

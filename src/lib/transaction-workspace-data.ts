@@ -8,6 +8,12 @@ import {
   lastChangeSummariesByProperty,
   PRICE_HISTORY_CATALOG_LIMIT,
 } from '@/lib/price-history'
+import {
+  isLeadSlaSchemaMissingError,
+  leadSlaMinutesFromSetting,
+  LEAD_SLA_SETTING_KEY,
+  type PlatformSettingRow,
+} from '@/lib/lead-sla'
 import { supabase } from '@/lib/supabase'
 import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
 import type { AccountRole } from '@/lib/account-roles'
@@ -200,6 +206,53 @@ export async function completeFollowUp(followUpId: string) {
     .update({ status: 'DONE', completed_at: new Date().toISOString() })
     .eq('id', followUpId)
   if (error) throw error
+}
+
+export interface LeadSlaSetting {
+  /** Current first-response target for new leads, in minutes. */
+  minutes: number
+  /** False until the slice-6 migration is applied (target is the default). */
+  available: boolean
+}
+
+export async function fetchLeadSlaSetting(): Promise<LeadSlaSetting> {
+  const { data, error } = await supabase
+    .from('platform_settings')
+    .select('key,value')
+    .eq('key', LEAD_SLA_SETTING_KEY)
+    .maybeSingle()
+  if (error) {
+    if (isLeadSlaSchemaMissingError(error)) {
+      return { minutes: leadSlaMinutesFromSetting(null), available: false }
+    }
+    throw error
+  }
+  return {
+    minutes: leadSlaMinutesFromSetting(data as PlatformSettingRow | null),
+    available: true,
+  }
+}
+
+/**
+ * Explicit "Am răspuns": stamps first_response_at in the database (assigned
+ * agent or admin only, first stamp wins). Pre-migration the RPC does not
+ * exist; we still record the contact time and report recorded=false so the
+ * UI can say plainly that the response time was not recorded.
+ */
+export async function markLeadResponded(
+  leadId: string,
+): Promise<{ recorded: boolean; firstResponseAt: string | null }> {
+  const { data, error } = await supabase.rpc('mark_lead_responded', { p_lead_id: leadId })
+  if (!error) {
+    return { recorded: true, firstResponseAt: typeof data === 'string' ? data : null }
+  }
+  if (!isLeadSlaSchemaMissingError(error)) throw error
+  const { error: contactError } = await supabase
+    .from('leads')
+    .update({ last_contact_at: new Date().toISOString() })
+    .eq('id', leadId)
+  if (contactError) throw contactError
+  return { recorded: false, firstResponseAt: null }
 }
 
 export async function autoAssignLeads() {

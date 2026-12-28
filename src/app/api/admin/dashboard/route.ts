@@ -7,6 +7,14 @@ import {
   type AdminDashboardData,
   type AdminPriceAlert,
 } from '@/lib/admin-dashboard'
+import {
+  isLeadSlaSchemaMissingError,
+  leadResponseState,
+  leadSlaMinutesFromSetting,
+  validateLeadSlaMinutes,
+  LEAD_SLA_SETTING_KEY,
+  type PlatformSettingRow,
+} from '@/lib/lead-sla'
 import { requireAdmin } from '@/lib/server-admin-auth'
 import {
   hasDeclaredTrustFields,
@@ -76,6 +84,8 @@ export async function GET(request: NextRequest) {
 
   const warnings: string[] = []
   let trustSchemaAvailable = true
+  let leadSlaSchemaAvailable = true
+  let leadResponseTargetMinutes = leadSlaMinutesFromSetting(null)
   const db = await getSafeDb()
 
   const legacyPromise = db
@@ -134,7 +144,7 @@ export async function GET(request: NextRequest) {
     })(),
     readList('Supabase lead-uri', auth.client
       .from('leads')
-      .select('id,name,email,phone,status,source,score,agent_id,property_id,response_due_at,next_follow_up_at,created_at')
+      .select('id,name,email,phone,status,source,score,agent_id,property_id,response_due_at,first_response_at,next_follow_up_at,created_at')
       .order('created_at', { ascending: false })
       .limit(200), warnings),
     readList('Supabase vizionari', auth.client
@@ -190,6 +200,23 @@ export async function GET(request: NextRequest) {
     active: item.active === true || item.active === 1 || item.active === '1',
   })) as unknown as AdminPriceAlert[]
 
+  const slaSettingResult = await auth.client
+    .from('platform_settings')
+    .select('key,value')
+    .eq('key', LEAD_SLA_SETTING_KEY)
+    .maybeSingle()
+  if (slaSettingResult.error) {
+    if (isLeadSlaSchemaMissingError(slaSettingResult.error)) {
+      leadSlaSchemaAvailable = false
+    } else {
+      warnings.push(`Supabase setari SLA: ${slaSettingResult.error.message}`)
+    }
+  } else {
+    leadResponseTargetMinutes = leadSlaMinutesFromSetting(
+      slaSettingResult.data as PlatformSettingRow | null,
+    )
+  }
+
   const now = Date.now()
   const activeLeadStatuses = new Set(['NEW', 'CONTACTED', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT'])
   const upcomingStatuses = new Set(['PENDING', 'REQUESTED', 'CONFIRMED', 'CHECKED_IN'])
@@ -200,6 +227,8 @@ export async function GET(request: NextRequest) {
   const response: AdminDashboardData = {
     generatedAt: new Date().toISOString(),
     trustSchemaAvailable,
+    leadSlaSchemaAvailable,
+    leadResponseTargetMinutes,
     contacts,
     newsletters,
     alerts,
@@ -227,9 +256,12 @@ export async function GET(request: NextRequest) {
       openLeads: leads.filter((item) => activeLeadStatuses.has(String(item.status))).length,
       overdueLeads: leads.filter((item) => {
         const dueAt = item.response_due_at ? Date.parse(String(item.response_due_at)) : 0
-        // Same definition as the CRM SLA queue: still NEW past its stored
-        // response target. Worked leads are not "awaiting first response".
-        return String(item.status) === 'NEW' && dueAt > 0 && dueAt < now
+        // Same definition as the CRM SLA queue: awaiting first response
+        // (still NEW, no recorded stamp) past its stored target.
+        return leadResponseState({
+          status: String(item.status),
+          first_response_at: typeof item.first_response_at === 'string' ? item.first_response_at : null,
+        }) === 'awaiting' && dueAt > 0 && dueAt < now
       }).length,
       upcomingViewings: appointments.filter((item) => {
         const startAt = item.start_at ? Date.parse(String(item.start_at)) : 0
@@ -485,6 +517,38 @@ export async function PATCH(request: NextRequest) {
       note: note || null,
     })
     return NextResponse.json({ ok: true, redemption: data })
+  }
+
+  if (action === 'SET_LEAD_SLA') {
+    const minutes = validateLeadSlaMinutes(body.minutes)
+    if (minutes === null) {
+      return NextResponse.json(
+        { error: 'Termenul trebuie să fie un număr întreg de minute între 5 și 1440.' },
+        { status: 400 },
+      )
+    }
+    const { error } = await auth.client
+      .from('platform_settings')
+      .upsert(
+        {
+          key: LEAD_SLA_SETTING_KEY,
+          value: minutes,
+          updated_by: auth.userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' },
+      )
+    if (error) {
+      if (isLeadSlaSchemaMissingError(error)) {
+        return NextResponse.json(
+          { error: 'Setarea SLA nu este încă disponibilă: migrarea Phase 5 slice 6 nu este aplicată în Supabase.' },
+          { status: 503 },
+        )
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    await writeAudit(auth.client, auth.email, 'SET_LEAD_SLA', 'platform_setting', LEAD_SLA_SETTING_KEY, { minutes })
+    return NextResponse.json({ ok: true, minutes })
   }
 
   if (action === 'DELETE_LEGACY') {

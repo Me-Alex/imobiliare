@@ -60,7 +60,9 @@ import {
   getAdminOperationsFlow,
   type AdminOperationsFlow,
 } from '@/lib/admin-operations-flow'
+import { leadSlaStats, validateLeadSlaMinutes } from '@/lib/lead-sla'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
+import { formatWaiting } from '@/lib/workbench'
 import {
   declaredTrustSummaryLines,
   hasDeclaredTrustFields,
@@ -175,6 +177,7 @@ export function AdminPage() {
   }, [fetchDashboard, session?.access_token])
 
   const [alertRunResult, setAlertRunResult] = useState<string | null>(null)
+  const [leadSlaMinutesInput, setLeadSlaMinutesInput] = useState<string | null>(null)
   const runAlertsNow = useCallback(async () => {
     if (!session?.access_token) return
     setBusyKey('alerts-run')
@@ -289,6 +292,7 @@ export function AdminPage() {
     () => data?.redemptions.filter((item) => item.status === 'REQUESTED') || [],
     [data],
   )
+  const leadSla = useMemo(() => leadSlaStats(data?.leads ?? []), [data])
   const adminOperationsFlow = useMemo<AdminOperationsFlow | null>(() => {
     if (!data) return null
 
@@ -990,6 +994,11 @@ export function AdminPage() {
               {(!focusedRecordId || focusedRecordId.startsWith('lead-')) && <Card className="min-w-0">
                 <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-base"><Handshake className="h-5 w-5 text-primary" /> {focusedRecordId ? 'Solicitarea găsită' : 'Solicitări active'}</CardTitle><CardDescription>{focusedRecordId ? 'Detalii pentru solicitarea selectată, inclusiv dacă este încheiată.' : `${stats.overdueLeads} depășesc timpul de răspuns.`}</CardDescription></div><Button variant="outline" size="sm" onClick={() => navigateTo('crm')}>Lista clienților</Button></div></CardHeader>
                 <CardContent className="space-y-2">
+                  {!focusedRecordId && <p className="rounded-xl border border-dashed p-3 text-xs leading-5 text-muted-foreground tabular-nums">
+                    Prim răspuns (30 zile, n={leadSla.responded}): median {leadSla.medianResponseMs === null ? '—' : formatWaiting(leadSla.medianResponseMs)} · p90 {leadSla.p90ResponseMs === null ? '—' : formatWaiting(leadSla.p90ResponseMs)} · în termen {leadSla.withinTargetShare === null ? '—' : `${Math.round(leadSla.withinTargetShare * 100)}%`}
+                    {leadSla.responded === 0 ? ' — niciun răspuns înregistrat încă în fereastră.' : ''}
+                    {leadSla.unrecorded > 0 ? ` ${leadSla.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calcul.` : ''}
+                  </p>}
                   {activeLeads.map((lead) => <div key={lead.id} data-testid={`admin-lead-${lead.id}`} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="break-words text-sm font-medium">{lead.name}</p><p className="break-all text-xs text-muted-foreground">{lead.email} · scor {lead.score}</p>{focusedRecordId && <div className="mt-3 space-y-1 text-sm text-muted-foreground">{lead.phone && <p>Telefon: {lead.phone}</p>}<p>Următoarea contactare: {formatDate(lead.next_follow_up_at)}</p></div>}</div><StatusBadge status={lead.status} /></div>)}
                   {activeLeads.length === 0 ? <EmptyState icon={Handshake} title="Nicio solicitare activă" description="Nu există solicitări active." /> : null}
                 </CardContent>
@@ -1042,6 +1051,52 @@ export function AdminPage() {
                 </button>
               ))}
             </div>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Termen de prim răspuns (SLA)</CardTitle>
+                <CardDescription>
+                  Termenul se aplică solicitărilor noi, de la primire, și este stocat pe fiecare
+                  solicitare la creare. Schimbarea lui nu rescrie termenele existente.
+                  Repartizarea automată nu contează ca răspuns.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {data.leadSlaSchemaAvailable === false ? (
+                  <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                    Setarea nu este încă disponibilă: migrarea Phase 5 slice 6
+                    (20261228160000_lead_sla.sql) nu este aplicată în Supabase.
+                    Până atunci termenul rămâne valoarea implicită de 30 de minute.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="grid gap-1.5 text-sm font-medium">
+                      Minute până la primul răspuns
+                      <Input
+                        type="number"
+                        min={5}
+                        max={1440}
+                        step={1}
+                        className="h-11 w-36 tabular-nums"
+                        value={leadSlaMinutesInput ?? String(data.leadResponseTargetMinutes ?? 30)}
+                        onChange={(event) => setLeadSlaMinutesInput(event.target.value)}
+                      />
+                    </label>
+                    <Button
+                      disabled={busyKey === 'lead-sla' || validateLeadSlaMinutes(leadSlaMinutesInput ?? data.leadResponseTargetMinutes ?? 30) === null}
+                      onClick={() => {
+                        const minutes = validateLeadSlaMinutes(leadSlaMinutesInput ?? data.leadResponseTargetMinutes ?? 30)
+                        if (minutes === null) return
+                        setLeadSlaMinutesInput(null)
+                        void runAction('lead-sla', { action: 'SET_LEAD_SLA', minutes }, `Termenul de prim răspuns pentru solicitările noi este acum ${minutes} de minute.`)
+                      }}
+                    >
+                      Salvează termenul
+                    </Button>
+                    <p className="text-xs text-muted-foreground">Între 5 și 1440 de minute. Actual: {data.leadResponseTargetMinutes ?? 30} de minute.</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader><CardTitle className="text-base">Starea platformei</CardTitle><CardDescription>Aceste informații sunt tehnice și nu necesită verificare în activitatea zilnică.</CardDescription></CardHeader>
               <CardContent className="flex flex-wrap gap-2">

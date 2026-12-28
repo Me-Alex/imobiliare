@@ -13,15 +13,16 @@ import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import {
   CRM_STAGES, type CrmLead, type CrmStage, autoAssignLeads,
-  completeFollowUp, createFollowUp, fetchCrmSnapshot,
-  normalizeCrmStage, relationOne, updateLeadStage,
+  completeFollowUp, createFollowUp, fetchCrmSnapshot, fetchLeadSlaSetting,
+  markLeadResponded, normalizeCrmStage, relationOne, updateLeadStage,
+  type LeadSlaSetting,
 } from '@/lib/transaction-workspace'
+import { leadSlaStats } from '@/lib/lead-sla'
 import {
   formatWaiting,
   leadSla,
   sortLeadsBySla,
   summarizeLeadSla,
-  LEAD_RESPONSE_TARGET_MINUTES,
 } from '@/lib/workbench'
 
 const STAGE_META: Record<CrmStage, { label: string }> = {
@@ -49,14 +50,16 @@ export function CrmPage() {
   const [leadScope, setLeadScope] = useState<'mine' | 'all'>('all')
   const [query, setQuery] = useState('')
   const [stageFilter, setStageFilter] = useState('active')
+  const [slaSetting, setSlaSetting] = useState<LeadSlaSetting | null>(null)
   const load = useCallback(async () => {
     if (!user || !profile || !['AGENT', 'ADMIN'].includes(profile.role)) { setLoading(false); return }
     setLoading(true)
     setError('')
     try {
-      const snapshot = await fetchCrmSnapshot()
+      const [snapshot, setting] = await Promise.all([fetchCrmSnapshot(), fetchLeadSlaSetting()])
       setLeads(snapshot.leads)
       setFollowUps(snapshot.followUps)
+      setSlaSetting(setting)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Clienții nu au putut fi încărcați.')
     } finally { setLoading(false) }
@@ -76,6 +79,7 @@ export function CrmPage() {
   }), [scopedLeads, stageFilter, query])
   const orderedLeads = useMemo(() => sortLeadsBySla(visibleLeads), [visibleLeads])
   const slaSummary = useMemo(() => summarizeLeadSla(scopedLeads), [scopedLeads])
+  const slaStats = useMemo(() => leadSlaStats(scopedLeads), [scopedLeads])
   const unassignedCount = leads.filter(lead => !isLeadTerminal(lead) && !lead.agent_id).length
 
   if (authLoading || loading) return <div role="status" className="flex min-h-[50vh] items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> Se încarcă clienții…</div>
@@ -95,6 +99,23 @@ export function CrmPage() {
       await load()
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Etapa nu a putut fi actualizată.')
+    } finally {
+      setWorkingId('')
+    }
+  }
+
+  const handleMarkResponded = async (lead: CrmLead) => {
+    setWorkingId(lead.id)
+    try {
+      const result = await markLeadResponded(lead.id)
+      if (result.recorded) {
+        toast.success(`Primul răspuns pentru ${lead.name} a fost înregistrat.`)
+      } else {
+        toast.warning('Contactul a fost notat, dar timpul de răspuns nu a putut fi înregistrat: migrarea SLA nu este încă aplicată în Supabase.')
+      }
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Răspunsul nu a putut fi înregistrat.')
     } finally {
       setWorkingId('')
     }
@@ -184,11 +205,22 @@ export function CrmPage() {
               <div><p className="text-xs text-muted-foreground">Peste termen</p><p className="mt-1 text-xl font-semibold">{slaSummary.overdue}</p></div>
               <div><p className="text-xs text-muted-foreground">Cea mai veche așteptare</p><p className="mt-1 text-xl font-semibold">{slaSummary.oldestWaitingMs === null ? '—' : formatWaiting(slaSummary.oldestWaitingMs)}</p></div>
             </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">Termenul de prim răspuns este {LEAD_RESPONSE_TARGET_MINUTES} de minute de la primirea solicitării, stocat pe fiecare solicitare. Lista este ordonată ca o coadă: întâi cele peste termen (cea mai veche prima), apoi cele care așteaptă în termen. „Fără prim răspuns” înseamnă solicitări încă în etapa Nou.</p>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">Termenul de prim răspuns pentru solicitările noi este {slaSetting?.minutes ?? 30} de minute de la primire{slaSetting && !slaSetting.available ? ' (valoarea implicită; setarea configurabilă devine activă după aplicarea migrării SLA în Supabase)' : ''}, stocat pe fiecare solicitare la creare — schimbarea termenului nu rescrie solicitările existente. Lista este ordonată ca o coadă: întâi cele peste termen (cea mai veche prima), apoi cele care așteaptă în termen. Repartizarea automată nu contează ca răspuns; contează schimbarea etapei, repartizarea manuală sau butonul „Am răspuns”.</p>
+            <div className="mt-4 grid grid-cols-2 gap-4 border-t pt-4 text-sm tabular-nums sm:grid-cols-4">
+              <div><p className="text-xs text-muted-foreground">Timp median de prim răspuns (30 zile)</p><p className="mt-1 text-xl font-semibold">{slaStats.medianResponseMs === null ? '—' : formatWaiting(slaStats.medianResponseMs)}</p></div>
+              <div><p className="text-xs text-muted-foreground">p90 prim răspuns (30 zile)</p><p className="mt-1 text-xl font-semibold">{slaStats.p90ResponseMs === null ? '—' : formatWaiting(slaStats.p90ResponseMs)}</p></div>
+              <div><p className="text-xs text-muted-foreground">În termen (30 zile)</p><p className="mt-1 text-xl font-semibold">{slaStats.withinTargetShare === null ? '—' : `${Math.round(slaStats.withinTargetShare * 100)}%`}</p></div>
+              <div><p className="text-xs text-muted-foreground">Răspunsuri înregistrate (30 zile)</p><p className="mt-1 text-xl font-semibold">n={slaStats.responded}</p></div>
+            </div>
+            {slaStats.responded === 0
+              ? <p className="mt-3 text-xs leading-5 text-muted-foreground">Niciun prim răspuns înregistrat în ultimele 30 de zile, deci nu există încă o statistică de timp de răspuns.{slaStats.unrecorded > 0 ? ` ${slaStats.unrecorded} solicitări au fost lucrate înainte de activarea înregistrării și nu intră în calcul.` : ''}</p>
+              : slaStats.unrecorded > 0
+                ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{slaStats.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calculul timpului de răspuns.</p>
+                : null}
           </section>
           <p role="status" className="mb-3 text-sm text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>
           <div className="divide-y rounded-xl border">
-            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
+            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} onMarkResponded={() => void handleMarkResponded(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
             {visibleLeads.length === 0 && <div className="p-8 text-center"><p>Nu există clienți pentru această selecție.</p>{(query || stageFilter !== 'active') && <Button variant="link" onClick={() => { setQuery(''); setStageFilter('active') }}>Resetează filtrele</Button>}</div>}
           </div>
         </TabsContent><TabsContent value="contacts">
@@ -206,7 +238,7 @@ export function CrmPage() {
   )
 }
 
-function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp }: { lead: CrmLead; isWorking: boolean; hasFollowUp: boolean; onAdvance: () => void; onFollowUp: () => void }) {
+function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp, onMarkResponded }: { lead: CrmLead; isWorking: boolean; hasFollowUp: boolean; onAdvance: () => void; onFollowUp: () => void; onMarkResponded: () => void }) {
   const property = relationOne(lead.properties)
   const stage = normalizeCrmStage(lead.status)
   const closed = isLeadTerminal(lead)
@@ -230,8 +262,13 @@ function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp }: { lead
           ? `Peste termen cu ${formatWaiting(sla.overdueMs ?? 0)} · așteaptă de ${formatWaiting(sla.waitingMs ?? 0)}`
           : `Așteaptă primul răspuns de ${formatWaiting(sla.waitingMs ?? 0)} · termen ${shortDate(sla.dueAt)}`}
       </p>
+    ) : sla.responseState === 'responded' && sla.firstResponseMs !== null ? (
+      <p className="mt-3 text-sm tabular-nums text-muted-foreground">Prim răspuns în {formatWaiting(sla.firstResponseMs)} · {shortDate(lead.first_response_at)}</p>
+    ) : sla.responseState === 'unrecorded' ? (
+      <p className="mt-3 text-sm text-muted-foreground">Răspuns neînregistrat — solicitarea a fost lucrată înainte de activarea înregistrării timpului de răspuns.</p>
     ) : null })()}
     {!closed && <div className="mt-4 flex flex-wrap items-center gap-2">
+      {leadSla(lead).awaitingFirstResponse && <Button onClick={onMarkResponded} disabled={isWorking}>Am răspuns</Button>}
       {next && <Button variant="outline" onClick={onAdvance} disabled={isWorking}>Mută în etapa „{STAGE_META[next].label}”</Button>}
       <Button variant="ghost" onClick={onFollowUp} disabled={isWorking || hasFollowUp}>{hasFollowUp ? 'Contactare deja planificată' : 'Amintește-mi mâine la 10:00'}</Button>
     </div>}

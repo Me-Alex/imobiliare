@@ -122,6 +122,7 @@ export interface AdminLeadRow {
   agent_id: string | null
   property_id: string | null
   response_due_at: string | null
+  first_response_at?: string | null
   next_follow_up_at: string | null
   created_at: string
 }
@@ -220,6 +221,10 @@ export interface AdminDashboardData {
   generatedAt: string
   /** False until the Phase 5 trust-fields migration is applied. */
   trustSchemaAvailable?: boolean
+  /** False until the Phase 5 slice-6 lead-SLA migration is applied. */
+  leadSlaSchemaAvailable?: boolean
+  /** Configured first-response target for new leads, in minutes. */
+  leadResponseTargetMinutes?: number
   contacts: AdminContact[]
   newsletters: AdminNewsletter[]
   alerts: AdminPriceAlert[]
