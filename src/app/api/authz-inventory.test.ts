@@ -1,0 +1,125 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * Route authorization inventory (Phase 6 slice 2).
+ *
+ * Every API route must be classified here. Adding a route without a
+ * classification fails this test, so a new endpoint cannot silently ship
+ * without an explicit auth decision. Guarded routes must actually call a
+ * server-admin-auth guard (or the alert-run secret check); public mutating
+ * routes must be rate-limited, read-only, or closed.
+ */
+
+const API_ROOT = path.join(process.cwd(), 'src/app/api')
+
+type Classification =
+  | 'admin'
+  | 'staff'
+  | 'authenticated'
+  | 'role:OWNER,AGENT,ADMIN'
+  | 'secret-or-admin'
+  | 'public-read'
+  | 'public-rate-limited'
+  | 'public-readonly-post'
+  | 'closed'
+
+const CLASSIFICATION: Record<string, Classification> = {
+  'admin/dashboard/route.ts': 'admin',
+  'admin/virtual-tours/route.ts': 'admin',
+  'ai-chat/route.ts': 'public-rate-limited',
+  'ai-listing-description/route.ts': 'role:OWNER,AGENT,ADMIN',
+  'alerts/run/route.ts': 'secret-or-admin',
+  'appointments-v2/[id]/route.ts': 'authenticated',
+  'appointments-v2/document-checklists/[id]/route.ts': 'authenticated',
+  'appointments-v2/document-checklists/route.ts': 'authenticated',
+  'appointments-v2/notification-preferences/route.ts': 'authenticated',
+  'appointments-v2/notify/route.ts': 'authenticated',
+  'appointments-v2/route.ts': 'authenticated',
+  'appointments-v2/signatures/[id]/route.ts': 'authenticated',
+  'appointments-v2/signatures/route.ts': 'authenticated',
+  'contact/route.ts': 'public-rate-limited',
+  'deals/messages/notify/route.ts': 'authenticated',
+  'geocode/route.ts': 'public-rate-limited',
+  'health/route.ts': 'public-read',
+  'leads/[id]/route.ts': 'staff',
+  'leads/route.ts': 'staff',
+  'market-data/route.ts': 'public-read',
+  'newsletter/route.ts': 'public-rate-limited',
+  'notifications/route.ts': 'authenticated',
+  'offers/[id]/route.ts': 'staff',
+  'offers/route.ts': 'staff',
+  'price-alerts/[id]/route.ts': 'authenticated',
+  'price-alerts/route.ts': 'authenticated',
+  'properties/[slug]/osm/route.ts': 'public-read',
+  'properties/[slug]/route.ts': 'public-read',
+  'properties/compare/route.ts': 'public-readonly-post',
+  'properties/route.ts': 'public-read',
+  'properties/trust/route.ts': 'role:OWNER,AGENT,ADMIN',
+  'search/suggestions/route.ts': 'public-read',
+  'valuation/route.ts': 'public-rate-limited',
+  'vizionari/route.ts': 'closed',
+  'zones/[slug]/osm/route.ts': 'public-read',
+  'zones/route.ts': 'public-read',
+}
+
+const GUARD_BY_CLASS: Partial<Record<Classification, RegExp>> = {
+  admin: /requireAdmin\(/,
+  staff: /requireStaff\(/,
+  authenticated: /requireAuthenticatedAccount\(|requireStaff\(/,
+  'role:OWNER,AGENT,ADMIN': /requireAccountRole\(/,
+  'secret-or-admin': /secretMatches\(/,
+}
+
+function routeFiles(dir: string, prefix = ''): string[] {
+  const found: string[] = []
+  for (const entry of readdirSync(dir)) {
+    const full = path.join(dir, entry)
+    const rel = prefix ? `${prefix}/${entry}` : entry
+    if (statSync(full).isDirectory()) found.push(...routeFiles(full, rel))
+    else if (entry === 'route.ts') found.push(rel)
+  }
+  return found.sort()
+}
+
+describe('API route authorization inventory', () => {
+  const files = routeFiles(API_ROOT)
+
+  it('classifies every API route (new routes must declare their auth)', () => {
+    expect(files).toEqual(Object.keys(CLASSIFICATION).sort())
+  })
+
+  it.each(Object.entries(CLASSIFICATION))('%s enforces its classification (%s)', (file, classification) => {
+    const source = readFileSync(path.join(API_ROOT, file), 'utf8')
+    const guard = GUARD_BY_CLASS[classification]
+    if (guard) {
+      expect(source).toMatch(guard)
+      expect(source).toContain("from '@/lib/server-admin-auth'")
+    }
+    if (classification === 'public-rate-limited') {
+      expect(source).toMatch(/rateLimiter|RateLimiter|rateLimit|429/)
+    }
+    if (classification === 'closed') {
+      expect(source).toContain('410')
+    }
+    if (classification === 'public-read' || classification === 'public-readonly-post') {
+      // Public reads must not write: no insert/update/delete/upsert calls.
+      expect(source).not.toMatch(/\.(insert|update|delete|upsert)\(/)
+    }
+  })
+
+  it('every mutating handler is guarded, rate-limited, read-only, or closed', () => {
+    for (const file of files) {
+      const source = readFileSync(path.join(API_ROOT, file), 'utf8')
+      const mutates = /export async function (POST|PUT|PATCH|DELETE)/.test(source)
+        || /export const (POST|PUT|PATCH|DELETE) =/.test(source)
+      if (!mutates) continue
+      const classification = CLASSIFICATION[file]
+      expect(
+        classification,
+        `${file} mutates but is classified ${classification}`,
+      ).not.toBe('public-read')
+    }
+  })
+})

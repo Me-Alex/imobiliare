@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
-import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
+import { MotionConfig } from 'framer-motion'
 import dynamic from 'next/dynamic'
 import { PageState } from '@/components/ui/page-state'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -207,20 +207,16 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       <div className={isAccountWorkspacePage(currentPage) && user && profile ? 'mx-auto w-full flex-1' : 'flex-1'}>
       {isAccountWorkspacePage(currentPage) && <AccountWorkspaceNav />}
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentPage}
-            data-page={currentPage}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: 'easeInOut' }}
-          >
+        {/* Page enter transition is CSS (.page-enter); the global
+            prefers-reduced-motion rule in globals.css disables it.
+            MotionConfig below still governs remaining framer-motion
+            components. Exit animation intentionally dropped: mode="wait"
+            delayed the incoming page by the exit duration. */}
+          <div key={currentPage} data-page={currentPage} className="page-enter">
             {currentPage !== 'profil' && currentPage !== 'deal-room' && <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
               {pageContent}
             </InactiveAccountGate>}
-          </motion.div>
-        </AnimatePresence>
+          </div>
         <ProfileWorkspace key={`profile:${user?.id || 'anonymous'}`} active={currentPage === 'profil'} />
         <TransactionAccountWorkspace key={`transactions:${user?.id || 'anonymous'}`} active={currentPage === 'deal-room'} />
       </main>

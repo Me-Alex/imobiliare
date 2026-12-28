@@ -106,7 +106,7 @@ export const DOC_TYPE_CONFIG: Array<{
     icon: ScrollText,
     color: 'text-indigo-700 dark:text-indigo-300',
     bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800',
-    description: 'Reprezentare si promovare proprietate',
+    description: 'Reprezentare și promovare proprietate',
   },
   {
     type: 'reservation_offer',
@@ -195,7 +195,7 @@ export function DocumentTypeSelector({
                   <div className="flex flex-col items-center gap-2 w-3/4">
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                     <Progress value={uploadProgress} className="h-1.5" />
-                    <span className="text-xs text-muted-foreground">Se incarca...</span>
+                    <span className="text-xs text-muted-foreground">Se încarcă...</span>
                   </div>
                 </motion.div>
               )}
