@@ -95,7 +95,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                 }}
                 className="flex items-center justify-between"
               >
-                <span>{DOC_TYPE_LABELS[type] ?? type}</span>
+                <span>{(DOC_TYPE_LABELS as Record<string, string>)[type] ?? type}</span>
                 {filter.types.has(type) && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
               </DropdownMenuItem>
             ))}
@@ -153,7 +153,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                   onFilterChange({ ...filter, types: next })
                 }}
               >
-                {DOC_TYPE_LABELS[type] ?? type}
+                {(DOC_TYPE_LABELS as Record<string, string>)[type] ?? type}
                 <X className="h-3 w-3" />
               </Badge>
             ))}

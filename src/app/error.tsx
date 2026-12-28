@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect } from 'react'
-import { Building2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -18,46 +17,41 @@ export default function Error({
   reset: () => void
 }) {
   useEffect(() => {
-    console.error('Eroare neasteptata:', error)
+    console.error('Eroare neașteptată:', error)
   }, [error])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-16">
-      <Card className="w-full max-w-md border-emerald-200 bg-card shadow-xl dark:border-emerald-800">
+    <div className="flex min-h-[60vh] items-center justify-center bg-background px-4 py-16">
+      <Card className="w-full max-w-md">
         <CardHeader className="flex flex-col items-center gap-4 pb-2 text-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-900/40">
-            <Building2 className="h-10 w-10 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight text-foreground">
+          <p className="eyebrow">Eroare</p>
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
             Ceva nu a mers bine
           </h2>
           <p className="text-muted-foreground">
-            A aparut o eroare neasteptata. Te rugam sa incerci din nou sau sa revii
-            mai tarziu.
+            A apărut o eroare neașteptată. Te rugăm să încerci din nou sau să
+            revii mai târziu.
           </p>
         </CardHeader>
 
         <CardContent className="text-center">
           {error.digest && (
-            <p className="rounded-lg bg-muted px-4 py-2 text-xs text-muted-foreground">
-              Cod de referinta: {error.digest}
+            <p className="rounded-md bg-muted px-4 py-2 text-xs tabular-nums text-muted-foreground">
+              Cod de referință: {error.digest}
             </p>
           )}
         </CardContent>
 
         <CardFooter className="flex-col gap-3">
-          <Button
-            onClick={reset}
-            className="w-full bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-500"
-          >
-            Reincearca
+          <Button onClick={reset} className="w-full">
+            Reîncearcă
           </Button>
           <Button
             variant="outline"
-            className="w-full border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950"
+            className="w-full"
             onClick={() => (window.location.href = '/')}
           >
-            Mergi la pagina principala
+            Mergi la pagina principală
           </Button>
         </CardFooter>
       </Card>
