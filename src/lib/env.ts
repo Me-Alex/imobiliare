@@ -38,6 +38,10 @@ const CHECKS: Array<{
   // Server-only integrations: absent means the feature is off, not broken.
   { name: 'ZAI_API_KEY', required: false },
   { name: 'RESEND_API_KEY', required: false },
+  // Email delivery needs a verified sender too; alert runner needs its
+  // shared secret. Absent = feature off (in-app only / admin manual run).
+  { name: 'NOTIFICATION_FROM_EMAIL', required: false },
+  { name: 'ALERT_RUN_SECRET', required: false },
   { name: 'DATABASE_URL', required: false },
   // Explicit demo catalogue opt-in; absent means demo only when unconfigured.
   { name: 'NEXT_PUBLIC_DEMO_MODE', required: false },

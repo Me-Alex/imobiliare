@@ -12,7 +12,10 @@
  *   await notify({ channel: 'email', to: 'user@example.com', subject: '...', body: '...' })
  */
 
+import { emailDeliveryState } from '@/lib/alert-delivery'
 import { getSafeDb } from '@/lib/edge-db'
+
+export { emailDeliveryState }
 
 export type NotificationChannel = 'email' | 'sms' | 'push' | 'in_app' | 'console'
 
@@ -47,14 +50,23 @@ async function sendConsole(payload: NotifyPayload): Promise<NotifyResult> {
 }
 
 async function sendEmail(payload: NotifyPayload): Promise<NotifyResult> {
-  const apiKey = process.env.RESEND_API_KEY
-  const from = process.env.NOTIFICATION_FROM_EMAIL || 'HQS Imobiliare <noreply@hqsimobiliare.ro>'
-
-  if (!apiKey) {
-    // Fallback to console in dev / when not configured
-    const fallback = await sendConsole({ ...payload, channel: 'console' })
-    return { ...fallback, channel: 'email', status: 'SKIPPED', error: 'RESEND_API_KEY not configured' }
+  const state = emailDeliveryState(process.env)
+  if (!state.configured) {
+    // Not configured = not sent. No console fallback: logging the recipient
+    // and body would leak personal data into Worker logs while delivering
+    // nothing. Callers record SKIPPED with this reason.
+    return {
+      ok: false,
+      channel: 'email',
+      status: 'SKIPPED',
+      error:
+        state.reason === 'missing_api_key'
+          ? 'RESEND_API_KEY not configured'
+          : 'NOTIFICATION_FROM_EMAIL not configured',
+    }
   }
+  const apiKey = process.env.RESEND_API_KEY as string
+  const from = process.env.NOTIFICATION_FROM_EMAIL as string
 
   if (payload.dryRun) {
     return { ok: true, channel: 'email', status: 'SKIPPED', error: 'dryRun' }

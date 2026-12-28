@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { emailDeliveryState } from '@/lib/alert-delivery'
+import { ensureAlertTables } from '@/lib/alert-runner'
 import { getSafeDb } from '@/lib/edge-db'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { z } from 'zod'
@@ -34,7 +36,16 @@ export async function GET(request: NextRequest) {
       where: { email },
       orderBy: { createdAt: 'desc' },
     })
-    return NextResponse.json(alerts)
+    // Delivery state so the panel can say exactly what will happen:
+    // in-app notifications are produced by the runner; email only when a
+    // provider + verified sender are configured. Names/states, no secrets.
+    return NextResponse.json({
+      alerts,
+      delivery: {
+        inApp: true,
+        emailConfigured: emailDeliveryState(process.env).configured,
+      },
+    })
   } catch (error) {
     console.error('Price alert list error:', error)
     return NextResponse.json({ error: 'Eroare la incarcarea alertelor.' }, { status: 500 })
@@ -80,9 +91,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    await ensureAlertTables(db)
     const alert = await db.priceAlert.create({
       data: {
         email,
+        userId: account.userId,
         zone: zone || null,
         propertyType: propertyType || null,
         minPrice: minPrice ?? null,

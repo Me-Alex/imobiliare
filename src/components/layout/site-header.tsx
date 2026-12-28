@@ -31,16 +31,35 @@ import { getAccountMenuItems, isAccountWorkspacePage, PUBLIC_NAVIGATION, type Na
 import { getPageDestination } from '@/lib/route-config'
 
 function NotificationsBadge() {
-  const [count, setCount] = useState(0)
+  const { session } = useAuth()
+  const [localCount, setLocalCount] = useState(0)
+  const [serverCount, setServerCount] = useState(0)
+  const count = localCount + (session?.access_token ? serverCount : 0)
+
+  // Server alert notifications (produced by the alert runner) count too.
+  useEffect(() => {
+    const token = session?.access_token
+    if (!token) return
+    let cancelled = false
+    fetch('/api/notifications', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setServerCount(Number(data.unread) || 0)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [session?.access_token])
 
   useEffect(() => {
     const update = () => {
       try {
         const raw = localStorage.getItem(LS_KEYS.NOTIFICATIONS)
         const notifs = raw ? JSON.parse(raw) : []
-        setCount(Array.isArray(notifs) ? notifs.filter((n: { read: boolean }) => !n.read).length : 0)
+        setLocalCount(Array.isArray(notifs) ? notifs.filter((n: { read: boolean }) => !n.read).length : 0)
       } catch {
-        setCount(0)
+        setLocalCount(0)
       }
     }
     update()

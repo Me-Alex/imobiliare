@@ -1,0 +1,336 @@
+/**
+ * Alert delivery runner (Phase 5 slice 3) — server orchestration.
+ *
+ * Flow: active D1 PriceAlert rows × recent Supabase property_price_history
+ * events × published listings → pure matcher (alert-delivery.ts) → in-app
+ * AlertNotification rows in D1 (deduped by UNIQUE dedupeKey) → best-effort
+ * email per notification, with the real outcome recorded on the row.
+ *
+ * Honesty / grace rules:
+ * - price_history migration not applied → status 'price_history_unavailable',
+ *   zero notifications, no error theatre. Same for unconfigured Supabase/D1.
+ * - Email unconfigured → notifications still created in-app, emailStatus
+ *   'SKIPPED_NOT_CONFIGURED'. 'SENT' only after provider success.
+ * - A unique-violation on insert means a concurrent/previous run already
+ *   notified that (alert, change) — counted, never duplicated, and no
+ *   second email is attempted for it.
+ */
+
+import {
+  ALERT_HISTORY_WINDOW_DAYS,
+  ALERT_HISTORY_WINDOW_ROWS,
+  alertNotificationCopy,
+  emailDeliveryState,
+  planAlertMatches,
+  type AlertCriteria,
+  type AlertListing,
+  type AlertPriceEvent,
+} from '@/lib/alert-delivery'
+import { getSafeDb } from '@/lib/edge-db'
+import { notify } from '@/lib/notifications'
+import { isPriceHistoryMissingError } from '@/lib/price-history'
+import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+
+export interface AlertRunReport {
+  status:
+    | 'ok'
+    | 'price_history_unavailable'
+    | 'supabase_unconfigured'
+    | 'alert_store_unavailable'
+  alertsConsidered: number
+  eventsConsidered: number
+  notificationsCreated: number
+  alreadyNotified: number
+  deferredByCap: number
+  emailsSent: number
+  emailsSkippedNotConfigured: number
+  emailsFailed: number
+  emailConfigured: boolean
+}
+
+const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
+  alertsConsidered: 0,
+  eventsConsidered: 0,
+  notificationsCreated: 0,
+  alreadyNotified: 0,
+  deferredByCap: 0,
+  emailsSent: 0,
+  emailsSkippedNotConfigured: 0,
+  emailsFailed: 0,
+}
+
+type Db = NonNullable<Awaited<ReturnType<typeof getSafeDb>>>
+
+/**
+ * D1 tables are not auto-provisioned anywhere else in the codebase
+ * (D1_SCHEMA_SQL is never executed), so the runner creates its own tables
+ * idempotently. On local SQLite/Prisma these CREATEs are harmless no-ops
+ * once `prisma db push` has run; if the tables are absent there too, this
+ * still provisions them with the same shape.
+ */
+export async function ensureAlertTables(db: Db): Promise<void> {
+  await db.$executeRaw`CREATE TABLE IF NOT EXISTS AlertNotification (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    userId TEXT,
+    alertId TEXT NOT NULL,
+    propertyId TEXT NOT NULL,
+    propertySlug TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    dedupeKey TEXT NOT NULL UNIQUE,
+    emailStatus TEXT NOT NULL DEFAULT 'PENDING',
+    emailError TEXT,
+    readAt TEXT,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+  )`
+  await db.$executeRaw`CREATE TABLE IF NOT EXISTS NotificationLog (
+    id TEXT PRIMARY KEY,
+    channel TEXT NOT NULL,
+    "to" TEXT NOT NULL,
+    subject TEXT,
+    body TEXT NOT NULL,
+    template TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    error TEXT,
+    metadata TEXT NOT NULL DEFAULT '{}',
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+    sentAt TEXT
+  )`
+  // PriceAlert predates the userId column in D1; add it when missing so
+  // alert creation can record the account id (email remains the key).
+  try {
+    const columns = await db.$queryRaw<Array<{ name: string }>>`PRAGMA table_info(PriceAlert)`
+    if (columns.length > 0 && !columns.some((column: { name: string }) => column.name === 'userId')) {
+      await db.$executeRaw`ALTER TABLE PriceAlert ADD COLUMN userId TEXT`
+    }
+  } catch {
+    // Non-SQLite backing or table absent: alert reads below surface it.
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /unique|constraint/i.test(message)
+}
+
+function siteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '')
+}
+
+export async function runAlertDelivery(): Promise<AlertRunReport> {
+  const emailConfigured = emailDeliveryState(process.env).configured
+  const db = await getSafeDb()
+  if (!db) return { ...EMPTY, status: 'alert_store_unavailable', emailConfigured }
+  if (!isSupabaseConfigured) {
+    return { ...EMPTY, status: 'supabase_unconfigured', emailConfigured }
+  }
+
+  try {
+    await ensureAlertTables(db)
+  } catch (error) {
+    console.error('[alerts] table provisioning failed:', error)
+    return { ...EMPTY, status: 'alert_store_unavailable', emailConfigured }
+  }
+
+  const alertRows = await db.priceAlert.findMany({ take: 1000 })
+  const alerts: AlertCriteria[] = alertRows
+    .filter((row: { active: unknown }) => row.active === true || (row.active as unknown) === 1)
+    .map((row: (typeof alertRows)[number]) => ({
+      id: row.id,
+      email: row.email,
+      userId: row.userId,
+      zone: row.zone,
+      propertyType: row.propertyType,
+      minPrice: row.minPrice,
+      maxPrice: row.maxPrice,
+      minRooms: row.minRooms,
+      active: true,
+      createdAt:
+        row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
+    }))
+
+  const since = new Date(Date.now() - ALERT_HISTORY_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+  const history = await supabase
+    .from('property_price_history')
+    .select('id,property_id,old_price,new_price,currency,old_currency,changed_at,source')
+    .gte('changed_at', since.toISOString())
+    .order('changed_at', { ascending: false })
+    .limit(ALERT_HISTORY_WINDOW_ROWS)
+  if (history.error) {
+    if (isPriceHistoryMissingError(history.error)) {
+      return {
+        ...EMPTY,
+        status: 'price_history_unavailable',
+        alertsConsidered: alerts.length,
+        emailConfigured,
+      }
+    }
+    console.error('[alerts] price history read failed:', history.error.message)
+    return {
+      ...EMPTY,
+      status: 'price_history_unavailable',
+      alertsConsidered: alerts.length,
+      emailConfigured,
+    }
+  }
+
+  // Supabase client is untyped (no Database generic), so annotate the
+  // history row shape explicitly. (Previously annotated with the PriceAlert
+  // row type, which type-checks only where Prisma types are absent and
+  // fails in CI where the client is generated.)
+  interface PriceHistoryRow {
+    id: string | number
+    property_id: string | number
+    old_price: number | string | null
+    new_price: number | string
+    currency: string
+    old_currency: string | null
+    changed_at: string
+    source: string
+  }
+  const events: AlertPriceEvent[] = ((history.data ?? []) as PriceHistoryRow[]).map((row) => ({
+    id: String(row.id),
+    propertyId: String(row.property_id),
+    oldPrice: row.old_price == null ? null : Number(row.old_price),
+    newPrice: Number(row.new_price),
+    currency: String(row.currency),
+    oldCurrency: row.old_currency == null ? null : String(row.old_currency),
+    changedAt: String(row.changed_at),
+    source: row.source as AlertPriceEvent['source'],
+  }))
+
+  const propertyIds = [...new Set(events.map((event) => event.propertyId))]
+  const listingsById = new Map<string, AlertListing>()
+  if (propertyIds.length > 0) {
+    const { data, error } = await supabase
+      .from('properties')
+      .select('id,slug,title,zone,type,rooms,status')
+      .in('id', propertyIds)
+      .eq('status', 'PUBLISHED')
+    if (error) {
+      console.error('[alerts] listing read failed:', error.message)
+      return {
+        ...EMPTY,
+        status: 'price_history_unavailable',
+        alertsConsidered: alerts.length,
+        eventsConsidered: events.length,
+        emailConfigured,
+      }
+    }
+    for (const row of data ?? []) {
+      listingsById.set(String(row.id), {
+        id: String(row.id),
+        slug: String(row.slug),
+        title: String(row.title),
+        zone: row.zone == null ? null : String(row.zone),
+        type: row.type == null ? null : String(row.type),
+        rooms: row.rooms == null ? null : Number(row.rooms),
+        status: String(row.status),
+        // Supabase rows are real listings; demo rows live in mock/D1 legacy
+        // data and have no price_history, so they can never reach here.
+        isDemo: false,
+      })
+    }
+  }
+
+  const existing = await db.alertNotification.findMany({
+    select: { dedupeKey: true },
+    take: 5000,
+    orderBy: { createdAt: 'desc' },
+  })
+  const plan = planAlertMatches({
+    alerts,
+    listingsById,
+    events,
+    existingDedupeKeys: new Set(existing.map((row: { dedupeKey: string }) => row.dedupeKey)),
+  })
+
+  const report: AlertRunReport = {
+    ...EMPTY,
+    status: 'ok',
+    alertsConsidered: alerts.length,
+    eventsConsidered: events.length,
+    alreadyNotified: plan.alreadyNotified,
+    deferredByCap: plan.deferredByCap,
+    emailConfigured,
+  }
+
+  for (const match of plan.matches) {
+    const copy = alertNotificationCopy(match)
+    let notificationId: string
+    try {
+      const created = await db.alertNotification.create({
+        data: {
+          email: match.alert.email.toLowerCase(),
+          userId: match.alert.userId ?? null,
+          alertId: match.alert.id,
+          propertyId: match.listing.id,
+          propertySlug: match.listing.slug,
+          kind: match.kind,
+          title: copy.title,
+          message: copy.message,
+          dedupeKey: match.dedupeKey,
+          emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
+          emailError: emailConfigured ? null : 'Email provider not configured',
+        },
+      })
+      notificationId = created.id
+      report.notificationsCreated += 1
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        report.alreadyNotified += 1
+        continue
+      }
+      console.error('[alerts] notification insert failed:', error)
+      continue
+    }
+
+    if (!emailConfigured) {
+      report.emailsSkippedNotConfigured += 1
+      continue
+    }
+
+    const base = siteUrl()
+    const listingUrl = base ? `${base}/proprietati/${match.listing.slug}` : `/proprietati/${match.listing.slug}`
+    const result = await notify({
+      channel: 'email',
+      to: match.alert.email,
+      subject: copy.title,
+      body: [
+        copy.message,
+        '',
+        `Vezi proprietatea: ${listingUrl}`,
+        '',
+        'Primești acest email pentru că ai o alertă de preț activă în contul tău HQS Imobiliare.',
+        'O poți dezactiva oricând din cont, la Alerte de preț (autentificare necesară).',
+      ].join('\n'),
+      template: `price_alert_${match.kind}`,
+      metadata: { alertId: match.alert.id, propertyId: match.listing.id },
+    })
+
+    const emailStatus =
+      result.status === 'SENT'
+        ? 'SENT'
+        : result.status === 'SKIPPED'
+          ? 'SKIPPED_NOT_CONFIGURED'
+          : 'FAILED'
+    if (emailStatus === 'SENT') report.emailsSent += 1
+    else if (emailStatus === 'SKIPPED_NOT_CONFIGURED') report.emailsSkippedNotConfigured += 1
+    else report.emailsFailed += 1
+
+    try {
+      await db.alertNotification.update({
+        where: { id: notificationId },
+        data: { emailStatus, emailError: result.error ?? null },
+      })
+    } catch (error) {
+      console.error('[alerts] email status update failed:', error)
+    }
+  }
+
+  return report
+}

@@ -177,6 +177,34 @@ model PriceAlert {
   createdAt    DateTime @default(now())
 }
 
+// In-app alert notifications (Phase 5 slice 3). Same D1/SQLite store as
+// PriceAlert because the server has no Supabase service-role key: the
+// runner writes here, the account API reads by authenticated email.
+// dedupeKey is `${alertId}:${priceHistoryId}` — UNIQUE is the guarantee
+// that one recorded price change never notifies the same alert twice.
+model AlertNotification {
+  id            String    @id @default(cuid())
+  email         String
+  userId        String?
+  alertId       String
+  propertyId    String
+  propertySlug  String
+  kind          String // new_listing | new_match | price_drop
+  title         String
+  message       String
+  dedupeKey     String    @unique
+  // PENDING | SENT | SKIPPED_NOT_CONFIGURED | FAILED — SENT only after a
+  // provider success response, never assumed.
+  emailStatus   String    @default("PENDING")
+  emailError    String?
+  readAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([alertId])
+}
+
 model Vizionare {
   id            String   @id @default(cuid())
   userId        String
@@ -328,6 +356,7 @@ model NotificationLog {
   error     String?
   metadata  String   @default("{}")
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now())
   sentAt    DateTime?
 
   @@index([channel, status])
