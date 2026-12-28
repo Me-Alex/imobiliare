@@ -289,6 +289,17 @@ function ShortlistItemInner({
             </>
           )}
         </p>
+        {!property.isDemo && property.priceLastChangeAt && property.previousPrice ? (
+          <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+            Ultima modificare înregistrată în istoric:{' '}
+            {formatPrice(property.previousPrice, property.previousCurrency ?? property.currency)}{' '}
+            → {formatPrice(property.price, property.currency)}
+            {property.priceChangePercent !== null && property.priceChangePercent !== undefined
+              ? ` (${property.priceChangePercent > 0 ? '+' : ''}${property.priceChangePercent.toLocaleString('ro-RO', { maximumFractionDigits: 1 })}%)`
+              : ''}
+            , {formatDateRO(property.priceLastChangeAt.slice(0, 10))}.
+          </p>
+        ) : null}
 
         <label className="mt-3 block text-sm">
           <span className="eyebrow">Notița ta (doar în acest browser)</span>

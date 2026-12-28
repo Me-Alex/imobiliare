@@ -1,4 +1,5 @@
 import { deriveTrustChecklist, daysOnMarket } from '@/lib/listing-trust'
+import { recentPriceCut } from '@/lib/price-history'
 import { trustFieldsFromSupabaseRow } from '@/lib/trust-fields'
 import type { Property } from '@/lib/types'
 import type { CrmLead, PropertyMetric, WorkspaceProperty } from '@/lib/transaction-workspace'
@@ -152,6 +153,28 @@ export function assessStaleListing(
     if (activity.views === 0) reasons.push('nicio vizualizare înregistrată în ultimele 30 de zile')
     if (daysSinceUpdate !== null && daysSinceUpdate >= STALE_AFTER_DAYS) {
       reasons.push(`anunțul nu a fost actualizat de ${daysSinceUpdate} zile`)
+    }
+    // Recorded price history (Phase 5 slice 2): a recent cut that still
+    // produced no demand is noted, so the advice is not just "reduce".
+    const cut = recentPriceCut(
+      {
+        priceLastChangeAt: property.price_last_change_at ?? undefined,
+        previousPrice: property.previous_price ?? undefined,
+        previousCurrency: property.previous_currency ?? undefined,
+        priceChangePercent: property.price_change_percent ?? undefined,
+      },
+      now,
+      STALE_AFTER_DAYS,
+    )
+    if (cut) {
+      const percent = Math.abs(cut.percent).toLocaleString('ro-RO', {
+        maximumFractionDigits: 1,
+      })
+      reasons.push(
+        cut.daysAgo === 0
+          ? `preț redus azi cu ${percent}% (înregistrat), încă fără cereri`
+          : `preț redus acum ${cut.daysAgo} ${cut.daysAgo === 1 ? 'zi' : 'zile'} cu ${percent}% (înregistrat), încă fără cereri`,
+      )
     }
   }
 

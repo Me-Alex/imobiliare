@@ -1,3 +1,4 @@
+import type { PriceHistoryEntry } from './price-history'
 import type { PropertyPriceRange } from './property-price-range'
 import type { PropertyTrustFields } from './trust-fields'
 import type { VirtualTour } from '@/lib/virtual-tours'
@@ -273,6 +274,17 @@ export interface Property extends PropertyTrustFields {
   galleryUrls: string
   pricePerSqm: number | null
   virtualTour?: VirtualTour | null
+  /**
+   * Recorded price history (Phase 5 slice 2), newest first, bounded.
+   * Detail payloads only; absent pre-migration, for demo entries, and for
+   * D1-legacy rows — absence is shown as "Indisponibil", never filled in.
+   */
+  priceHistory?: PriceHistoryEntry[]
+  /** Last recorded price change (catalog/compare/favorites summary). */
+  priceLastChangeAt?: string | null
+  previousPrice?: number | null
+  previousCurrency?: string | null
+  priceChangePercent?: number | null
   /** True for mock/demo catalogue entries that must be labelled as such. */
   isDemo?: boolean
   createdAt: string

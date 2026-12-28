@@ -81,9 +81,31 @@ model Property {
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
 
-  analytics PropertyAnalytics[]
-  leads     Lead[]
-  offers    Offer[]
+  analytics    PropertyAnalytics[]
+  leads        Lead[]
+  offers       Offer[]
+  priceHistory PropertyPriceHistory[]
+}
+
+// Recorded price changes (Phase 5 slice 2) — mirror of the Supabase
+// `property_price_history` table; canonical rows are written only by the
+// `record_property_price_change` DB trigger on Supabase `properties`.
+// D1/SQLite legacy rows have no trigger and no history (honest absence).
+// Source values: initial | update | admin | import (validated in
+// src/lib/price-history.ts; SQLite has no enum type here).
+model PropertyPriceHistory {
+  id          String   @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  oldPrice    Float?
+  newPrice    Float
+  currency    String   @default("EUR")
+  oldCurrency String?
+  changedAt   DateTime @default(now())
+  changedBy   String?
+  source      String   @default("update")
+
+  @@index([propertyId, changedAt])
 }
 
 model PropertyAnalytics {
