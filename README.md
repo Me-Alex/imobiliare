@@ -32,10 +32,31 @@ Copy `.env.example` to `.env` and keep real credentials out of version control. 
 ```bash
 bun run lint
 bun run typecheck
+bun run test
 bun run build
-# or run all three
+# or lint + typecheck + unit tests
 bun run check
 ```
+
+`bun run build` generates the Prisma client before `next build`, so every
+build entry point (local, CI, OpenNext, Workers Builds) produces it; a
+missing client previously failed type-checking on `prisma/seed.ts` whenever
+a builder bypassed `cf:build`. Type-checking requires that generated
+client — run `bun run db:generate` first on a fresh clone.
+
+Public-route browser smoke (no credentials needed) runs in CI and locally
+against a production build:
+
+```bash
+bun run build && bun run start &
+bunx playwright install chromium
+bun run test:e2e:smoke
+```
+
+`GET /api/health` reports liveness plus configuration state (variable
+names only, never values): `200` when required configuration is present,
+`503` when the deployment is misconfigured. Use it for uptime checks and
+post-deploy verification instead of scraping the home page.
 
 ## Authentication checks
 
@@ -65,4 +86,4 @@ If the project hostname does not resolve, restore the existing project in the Su
 
 Build for Cloudflare with `bun run cf:build`. Preview with `bun run cf:preview`, or deploy with `bun run cf:deploy` after configuring Cloudflare credentials outside the repository. Configure `ZAI_API_KEY` in the Worker secrets dashboard before enabling live AI responses; the deploy command preserves dashboard-managed variables and secrets. The `Deploy Cloudflare Worker` GitHub Actions workflow validates lint, types, and the OpenNext build before each production deployment. It requires the `CLOUDFLARE_API_TOKEN` repository secret and `CLOUDFLARE_ACCOUNT_ID` repository variable.
 
-This project targets Cloudflare **Workers**, not the legacy static Pages export. For Workers Builds, use `bun run cf:build` as the build command and `bun run cf:deploy` as the deploy command. Remove or reconfigure any older Cloudflare Pages integration that still calls `pages:build`.
+This project targets Cloudflare **Workers**, not the legacy static Pages export. For Workers Builds, use `bun run cf:build` as the build command and `bun run cf:deploy` as the deploy command. Because `bun run build` now generates the Prisma client itself, a Workers Builds configuration that invokes the OpenNext build directly also works; a configuration that only runs `wrangler deploy` without building first does not. Remove or reconfigure any older Cloudflare Pages integration that still calls `pages:build`.

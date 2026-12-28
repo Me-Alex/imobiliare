@@ -1,0 +1,56 @@
+/**
+ * Environment configuration checks.
+ *
+ * Pure and side-effect free: callers decide what to do with the result.
+ * Reports variable *names* and coarse states only — never values — so the
+ * output is safe to expose from a health endpoint.
+ */
+
+export type EnvCheckState = 'ok' | 'missing' | 'invalid'
+
+export interface EnvCheck {
+  name: string
+  state: EnvCheckState
+  required: boolean
+}
+
+type EnvSource = Record<string, string | undefined>
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+const CHECKS: Array<{
+  name: string
+  required: boolean
+  validate?: (value: string) => boolean
+}> = [
+  // Auth and all account data depend on Supabase; without these the app
+  // silently degrades to demo/mock paths, which must be visible, not silent.
+  { name: 'NEXT_PUBLIC_SUPABASE_URL', required: true, validate: isHttpUrl },
+  { name: 'NEXT_PUBLIC_SUPABASE_ANON_KEY', required: true },
+  { name: 'NEXT_PUBLIC_SITE_URL', required: false, validate: isHttpUrl },
+  // Server-only integrations: absent means the feature is off, not broken.
+  { name: 'ZAI_API_KEY', required: false },
+  { name: 'RESEND_API_KEY', required: false },
+  { name: 'DATABASE_URL', required: false },
+]
+
+export function checkEnvironment(env: EnvSource): EnvCheck[] {
+  return CHECKS.map(({ name, required, validate }) => {
+    const value = env[name]?.trim()
+    if (!value) return { name, state: 'missing', required }
+    if (validate && !validate(value)) return { name, state: 'invalid', required }
+    return { name, state: 'ok', required }
+  })
+}
+
+/** True when every required variable is present and well-formed. */
+export function isEnvironmentReady(checks: EnvCheck[]): boolean {
+  return checks.every((check) => !check.required || check.state === 'ok')
+}
