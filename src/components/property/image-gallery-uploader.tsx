@@ -16,6 +16,13 @@ import {
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
+import {
+  PHOTO_GUIDANCE,
+  PHOTO_MAX_COUNT,
+  PHOTO_MAX_DIMENSION,
+  PHOTO_MAX_FILE_BYTES,
+  photoDimensionVerdict,
+} from '@/lib/photo-standards'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -24,9 +31,9 @@ interface ImageGalleryUploaderProps {
   onChange: (urls: string[]) => void
 }
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10 MB raw input
-const MAX_IMAGES = 15
-const MAX_DIMENSION = 1280 // maximum width/height in pixels
+const MAX_FILE_SIZE = PHOTO_MAX_FILE_BYTES
+const MAX_IMAGES = PHOTO_MAX_COUNT
+const MAX_DIMENSION = PHOTO_MAX_DIMENSION
 const JPEG_QUALITY = 0.75
 const REMOTE_IMAGE_TIMEOUT = 10_000
 
@@ -88,6 +95,11 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
       reader.onload = (event) => {
         const image = new Image()
         image.onload = () => {
+          if (photoDimensionVerdict(image.width, image.height) === 'small') {
+            toast.warning(
+              `„${file.name}” este mică (${image.width}×${image.height} px) și poate părea neclară. O acceptăm, dar recomandăm cel puțin 1280 px lățime.`,
+            )
+          }
           const canvas = document.createElement('canvas')
           let { width, height } = image
 
@@ -369,7 +381,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                   Alege fotografii
                 </span>
                 <p className="relative max-w-lg text-[11px] leading-relaxed text-muted-foreground">
-                  JPG, PNG sau WebP · maximum 10 MB per fișier · imaginile sunt redimensionate automat
+                  {PHOTO_GUIDANCE}
                 </p>
               </>
             )}
@@ -380,7 +392,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png,image/webp"
         multiple
         className="hidden"
         onChange={handleFileSelect}

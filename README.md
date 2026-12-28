@@ -24,6 +24,16 @@ The development server runs at `http://localhost:3000`. The included SQLite data
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public/publishable Supabase browser key |
 | `ZAI_API_KEY` | Server-only AI provider credential; configure it as a Cloudflare Worker secret |
 | `ZAI_API_URL` | Optional server-only AI chat-completions endpoint |
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin for metadata/sitemap/email links; falls back to the workers.dev origin |
+| `RESEND_API_KEY` + `NOTIFICATION_FROM_EMAIL` | Notification email (both required, verified sender) |
+| `ALERT_RUN_SECRET` | Scheduler auth for `POST /api/alerts/run` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional saved-search matching; Worker secret only, bypasses RLS |
+
+Full inventory (every variable the code reads, build-time vs runtime,
+deploy credentials, test-only names): [`docs/environment.md`](docs/environment.md).
+Launch runbooks: [`docs/legal-launch.md`](docs/legal-launch.md),
+[`docs/demo-cleanup.md`](docs/demo-cleanup.md),
+[`docs/listing-photo-standards.md`](docs/listing-photo-standards.md).
 
 Copy `.env.example` to `.env` and keep real credentials out of version control. Never place GitHub tokens, Cloudflare API tokens, Supabase secret keys, or service-role keys in client variables or committed files.
 

@@ -50,6 +50,7 @@ import { LegalCompliancePanel } from '@/components/features/documents/legal-comp
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { selectDealRoom } from '@/lib/document-navigation'
+import { isSuspectedDemo } from '@/lib/demo-detection'
 import { ACCOUNT_ROLES, ACCOUNT_ROLE_DEFINITIONS, type AccountRole } from '@/lib/account-roles'
 import {
   ADMIN_PROPERTY_STATUSES,
@@ -362,6 +363,19 @@ export function AdminPage() {
         destination: 'properties',
         actionLabel: 'Verifică proprietățile',
         icon: Building2,
+      })
+    }
+    const suspectedDemoCount = data.properties.filter(isSuspectedDemo).length
+    if (suspectedDemoCount > 0) {
+      items.push({
+        id: 'suspected-demo-properties',
+        title: 'Anunțuri suspecte demo/seed',
+        description: 'Marcaje demo (slug din catalog, text demonstrativ, foto Unsplash sau rânduri vechi). Verifică manual înainte de lansare; curățarea se face cu supabase/manual/demo-cleanup.sql.',
+        count: suspectedDemoCount,
+        priority: 'urgent',
+        destination: 'properties',
+        actionLabel: 'Verifică proprietățile',
+        icon: ShieldAlert,
       })
     }
     if (propertyQualitySummary.needsOptimization.length > 0) {
