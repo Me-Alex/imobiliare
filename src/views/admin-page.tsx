@@ -141,18 +141,18 @@ type AdminTab =
   | 'virtual-tours'
   | 'audit'
 
-const ADMIN_SECTION_GROUPS = ['Activitate zilnică', 'Verificări', 'Organizare'] as const
+const ADMIN_SECTION_GROUPS = ['Cozi de lucru', 'Verificări', 'Audit și setări'] as const
 const ADMIN_SECTIONS: { value: AdminTab; label: string; group: typeof ADMIN_SECTION_GROUPS[number]; description: string }[] = [
-  { value: 'home', label: 'Prezentare', group: 'Activitate zilnică', description: 'Prioritățile și situația curentă a agenției.' },
-  { value: 'tasks', label: 'De rezolvat', group: 'Activitate zilnică', description: 'Acțiunile care necesită atenția ta, în ordinea priorității.' },
-  { value: 'properties', label: 'Proprietăți', group: 'Activitate zilnică', description: 'Anunțuri, publicare și repartizarea către agenți.' },
-  { value: 'people', label: 'Clienți și agenți', group: 'Activitate zilnică', description: 'Conturile utilizatorilor și drepturile lor de acces.' },
-  { value: 'transactions', label: 'Tranzacții', group: 'Activitate zilnică', description: 'Solicitări, vizionări, tranzacții și documentele aferente.' },
-  { value: 'settings', label: 'Setări', group: 'Organizare', description: 'Configurările și instrumentele agenției.' },
-  { value: 'inbox', label: 'Mesaje și abonamente', group: 'Organizare', description: 'Mesajele primite, abonamentele și alertele de preț.' },
+  { value: 'home', label: 'Priorități', group: 'Cozi de lucru', description: 'Ce necesită atenție acum, în ordinea impactului operațional.' },
+  { value: 'tasks', label: 'De rezolvat', group: 'Cozi de lucru', description: 'Toate cozile de lucru într-o singură listă, în ordinea priorității.' },
+  { value: 'properties', label: 'Moderare proprietăți', group: 'Cozi de lucru', description: 'Anunțuri de verificat, calitate, publicare și repartizarea către agenți.' },
+  { value: 'transactions', label: 'Tranzacții și solicitări', group: 'Cozi de lucru', description: 'Solicitări peste termen, vizionări, tranzacții și documentele aferente.' },
+  { value: 'people', label: 'Clienți și agenți', group: 'Cozi de lucru', description: 'Conturile utilizatorilor și drepturile lor de acces.' },
+  { value: 'inbox', label: 'Mesaje și abonamente', group: 'Cozi de lucru', description: 'Mesajele primite, abonamentele și alertele de preț înregistrate.' },
   { value: 'compliance', label: 'Conformitate juridică', group: 'Verificări', description: 'Datele agenției, informarea GDPR și avizele documentelor.' },
   { value: 'virtual-tours', label: 'Tururi virtuale', group: 'Verificări', description: 'Verificarea tururilor virtuale asociate proprietăților.' },
-  { value: 'audit', label: 'Jurnal administrativ', group: 'Organizare', description: 'Istoricul acțiunilor administrative sensibile.' },
+  { value: 'audit', label: 'Jurnal de audit', group: 'Audit și setări', description: 'Istoricul acțiunilor administrative sensibile, pentru verificare ulterioară.' },
+  { value: 'settings', label: 'Setări', group: 'Audit și setări', description: 'Configurările și instrumentele agenției.' },
 ]
 
 function AdminSectionContent({ value, activeTab, className, children }: { value: AdminTab; activeTab: AdminTab; className?: string; children: ReactNode }) {
@@ -359,9 +359,9 @@ function AdminOperationsCockpit({
             <div className="flex items-end justify-between gap-3">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  sănătate operațională
+                  etape fără blocaje
                 </p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{flow.healthPercent}%</p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{flow.healthyStages}/{flow.stages.length}</p>
               </div>
               <Badge variant={flow.activeCount > 0 ? 'secondary' : 'default'}>
                 {flow.activeCount > 0 ? `${flow.activeCount} acțiuni` : 'la zi'}
@@ -837,10 +837,10 @@ export function AdminPage() {
 
   return (
     <div className="min-h-screen">
-      <header aria-label="Antet administrare" className="border-b bg-background">
+      <header aria-label="Antet operațiuni și audit" className="border-b bg-background">
         <div className="mx-auto max-w-[1500px] px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-xl font-semibold sm:text-2xl">Administrare</h1>
+            <h1 className="text-xl font-semibold sm:text-2xl">Operațiuni și audit</h1>
             <Button variant="outline" className="min-h-11 shrink-0" onClick={() => void fetchDashboard()} disabled={loading}>
               <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
               {loading ? 'Actualizare…' : 'Actualizează'}
@@ -862,7 +862,7 @@ export function AdminPage() {
             value={globalSearch}
             onChange={(event) => setGlobalSearch(event.target.value)}
             placeholder="Caută un client, agent, proprietate sau tranzacție..."
-            aria-label="Căutare globală în administrare"
+            aria-label="Căutare globală în operațiuni"
             className="h-12 rounded-xl bg-card pl-12 text-base shadow-sm"
           />
           {globalSearch.trim().length >= 2 ? (
@@ -888,7 +888,7 @@ export function AdminPage() {
           <nav aria-label="Secțiunile administrării" className="grid gap-3 border-b pb-5 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-end md:gap-6">
             <div className="min-w-0">
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <label htmlFor="admin-section" className="text-sm font-medium">Secțiunea administrativă</label>
+                <label htmlFor="admin-section" className="text-sm font-medium">Coada sau secțiunea</label>
                 <span className="shrink-0 text-xs text-muted-foreground">{ADMIN_SECTIONS.length} secțiuni</span>
               </div>
               <select id="admin-section" value={activeTab} onChange={event => openTab(event.target.value as AdminTab)} aria-controls="admin-section-panel" aria-describedby="admin-section-description" className="h-12 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -1218,7 +1218,7 @@ export function AdminPage() {
                 { id: 'inbox' as const, icon: Inbox, title: 'Mesaje și abonamente', description: 'Contacte, newsletter și alerte de preț.', badge: `${stats.totalContacts} contacte` },
                 { id: 'compliance' as const, icon: FileCheck2, title: 'Juridic și GDPR', description: 'Profilul firmei și avizele șabloanelor.', badge: stats.templatesPendingReview ? `${stats.templatesPendingReview} de verificat` : 'La zi' },
                 { id: 'virtual-tours' as const, icon: Rotate3D, title: 'Tururi virtuale', description: 'Moderarea tururilor 360° încărcate.', badge: 'Moderare' },
-                { id: 'audit' as const, icon: Activity, title: 'Jurnal administrativ', description: 'Istoricul operațiunilor sensibile.', badge: `${data.audit.length} evenimente` },
+                { id: 'audit' as const, icon: Activity, title: 'Jurnal de audit', description: 'Istoricul operațiunilor sensibile.', badge: `${data.audit.length} evenimente` },
               ].map((item) => (
                 <button key={item.id} type="button" onClick={() => openTab(item.id)} className="group rounded-2xl border bg-card p-5 text-left shadow-sm transition-all hover:border-primary/50 hover:shadow-md">
                   <div className="flex items-start justify-between gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><item.icon className="h-5 w-5" /></div><Badge variant="secondary">{item.badge}</Badge></div>
@@ -1263,7 +1263,7 @@ export function AdminPage() {
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="audit" className="space-y-5">
-            <SectionHeader icon={Activity} title="Jurnal administrativ" description="Ultimele acțiuni sensibile realizate din centrul de administrare." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
+            <SectionHeader icon={Activity} title="Jurnal de audit" description="Ultimele acțiuni sensibile, înregistrate pentru audit." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
             <Card>
               <CardContent className="space-y-2 p-4 sm:p-6">
                 {data.audit.slice(0, 50).map((event) => <div key={event.id} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-start"><div className="flex min-w-0 flex-1 items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Activity className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium">{event.action.replaceAll('_', ' ')}</p><p className="truncate text-xs text-muted-foreground">{event.entity} · {event.actor || 'sistem'}</p></div></div><span className="pl-11 text-[11px] text-muted-foreground sm:pl-0">{formatDate(event.created_at)}</span></div>)}

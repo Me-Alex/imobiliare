@@ -17,6 +17,7 @@ export interface AdminOperationsFlow {
   headline: string
   description: string
   healthPercent: number
+  healthyStages: number
   activeCount: number
   stages: AdminOperationsStage[]
   primaryStage: AdminOperationsStage
@@ -160,6 +161,7 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
       ? primaryStage.description
       : 'Nu există blocaje vizibile în conformitate, portofoliu, tranzacții sau documente.',
     healthPercent,
+    healthyStages,
     activeCount,
     primaryStage,
     stages,

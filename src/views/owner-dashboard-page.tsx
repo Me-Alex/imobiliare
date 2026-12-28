@@ -5,7 +5,6 @@ import { AccountHelp } from '@/components/account/account-help'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
-  ArrowDownRight,
   ArrowRight,
   BarChart3,
   Building2,
@@ -48,7 +47,13 @@ import {
   type OwnerDashboardJourney,
 } from '@/lib/owner-dashboard-journey'
 
-import { analyzeOwnerProperty, ownerFeedbackText, ownerEventSummary } from '@/lib/owner-performance'
+import { analyzeOwnerProperty, ownerEventSummary } from '@/lib/owner-performance'
+import {
+  buildStaleQueue,
+  summarizeFeedback,
+  trustCompleteness,
+  STALE_AFTER_DAYS,
+} from '@/lib/workbench'
 
 type OwnerSnapshot = Awaited<ReturnType<typeof fetchOwnerSnapshot>>
 
@@ -74,11 +79,11 @@ export function OwnerDashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const role = profile?.role
-  const canViewOwnerPerformance = role === 'OWNER' || role === 'ADMIN'
+  const canViewOwnerPerformance = role === 'OWNER' || role === 'AGENT' || role === 'ADMIN'
   const isAdminPerformance = role === 'ADMIN'
 
   const load = useCallback(async () => {
-    if (!user || (role !== 'OWNER' && role !== 'ADMIN')) {
+    if (!user || (role !== 'OWNER' && role !== 'AGENT' && role !== 'ADMIN')) {
       setLoading(false)
       return
     }
@@ -104,15 +109,29 @@ export function OwnerDashboardPage() {
   const events = useMemo(() => snapshot?.events.filter((item) => relationPropertyId(item.deal_rooms) === selectedId) || [], [selectedId, snapshot?.events])
   const analysis = useMemo(() => property ? analyzeOwnerProperty(property, snapshot?.comparables || []) : null, [property, snapshot?.comparables])
   const quality = useMemo(() => property ? listingQuality(property) : null, [property])
+  const staleQueue = useMemo(
+    () => (snapshot ? buildStaleQueue(snapshot.properties, snapshot.metrics) : []),
+    [snapshot],
+  )
+  const feedbackSummary = useMemo(() => summarizeFeedback(appointments), [appointments])
+  const trust = useMemo(() => (property ? trustCompleteness(property) : null), [property])
+  const lowQualityCount = useMemo(
+    () => (snapshot ? snapshot.properties.filter((item) => listingQuality(item).score < 70).length : 0),
+    [snapshot],
+  )
+  const totalFeedbackResponses = useMemo(
+    () => (snapshot ? summarizeFeedback(snapshot.appointments).responses : 0),
+    [snapshot],
+  )
 
   if (authLoading || loading) return <div className="flex min-h-[65vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
   if (!user || !profile) return <StateBlock icon={Users} title="Autentificare necesară" description="Dashboardul proprietarului conține date private despre anunț și tranzacții." />
-  if (!canViewOwnerPerformance) return <StateBlock icon={Building2} title="Profil de proprietar sau administrator necesar" description="Acest dashboard este disponibil proprietarilor și administratorilor care auditează portofoliul." />
+  if (!canViewOwnerPerformance) return <StateBlock icon={Building2} title="Profil de proprietar, agent sau administrator necesar" description="Acest spațiu de lucru este disponibil proprietarilor, agenților care gestionează anunțuri și administratorilor care auditează portofoliul." />
   if (error) return <StateBlock icon={HelpCircle} title="Date indisponibile" description={error} action={<Button onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" /> Reîncearcă</Button>} />
   if (!snapshot || !property || !analysis || !quality) {
     return <StateBlock
       icon={ImagePlus}
-      title={isAdminPerformance ? 'Nu există proprietăți de analizat' : 'Publică prima proprietate'}
+      title={isAdminPerformance ? 'Nu există proprietăți de analizat' : role === 'AGENT' ? 'Nu gestionezi încă proprietăți' : 'Publică prima proprietate'}
       description={isAdminPerformance
         ? 'Când există proprietăți publicate sau în lucru, admin-ul va vedea aici interesul, feedbackul, documentele și recomandările de preț.'
         : 'După publicare vei vedea aici vizualizările, cererile, feedbackul și recomandările de optimizare.'}
@@ -123,10 +142,6 @@ export function OwnerDashboardPage() {
   const totals = sumMetrics(metrics)
   const openSelectedDeal = () => navigateTo('deal-room')
   const feedbackRows = appointments.filter((item) => (typeof item.rating === 'number' && item.rating > 0) || (typeof item.feedback === 'string' && item.feedback.trim().length > 0) || typeof item.would_proceed === 'boolean')
-  const ratedRows = feedbackRows.filter((item) => Number(item.rating || 0) > 0)
-  const averageRating = ratedRows.length
-    ? ratedRows.reduce((sum, item) => sum + Number(item.rating || 0), 0) / ratedRows.length
-    : 0
   const missingDocuments = requirements.filter((item) => !['APPROVED', 'WAIVED'].includes(String(item.status)))
   const ownerPriority = getOwnerDashboardPriority({
     qualityScore: quality.score,
@@ -183,7 +198,7 @@ export function OwnerDashboardPage() {
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                {isAdminPerformance ? 'Performanța proprietăților administrate' : 'Performanța proprietății tale'}
+                {isAdminPerformance ? 'Performanța proprietăților administrate' : role === 'AGENT' ? 'Performanța proprietăților gestionate' : 'Performanța proprietății tale'}
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 {isAdminPerformance
@@ -208,12 +223,24 @@ export function OwnerDashboardPage() {
 
         <OwnerPriorityPanel priority={ownerPriority} onAction={handleOwnerPriority} />
 
+        <section aria-label="Cozi de lucru" className="border-y py-5">
+          <h2 className="mb-4 text-lg font-semibold">Cozi de lucru</h2>
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
+            <QueueCount label="Anunțuri învechite" value={staleQueue.length} detail={`publicate de ${STALE_AFTER_DAYS}+ zile, fără cereri sau vizionări în ultimele 30 de zile`} onClick={() => scrollToOwnerSection('owner-stale')} />
+            <QueueCount label="Calitate sub 70/100" value={lowQualityCount} detail="anunțuri cu criterii de completat" onClick={() => scrollToOwnerSection('owner-listing-quality')} />
+            <QueueCount label="Răspunsuri după vizionări" value={totalFeedbackResponses} detail="evaluări, comentarii sau decizii înregistrate" onClick={() => scrollToOwnerSection('owner-feedback')} />
+            <QueueCount label="Documente de rezolvat" value={missingDocuments.length} detail="cerințe nefinalizate pentru proprietatea selectată" onClick={openSelectedDocuments} />
+          </div>
+        </section>
+
         <section id="owner-metrics" className="scroll-mt-36"><h2 className="mb-4 text-lg font-semibold">Rezultate în ultimele 30 de zile</h2><div className="grid grid-cols-2 gap-x-6 gap-y-5 border-y py-5 lg:grid-cols-4">
           <MetricCard icon={Eye} label="Vizualizări" value={totals.views} detail="accesări ale anunțului" />
           <MetricCard icon={Heart} label="Favorite" value={totals.favorites} detail={ratio(totals.favorites, totals.views, 'din vizualizări')} />
           <MetricCard icon={MessageSquare} label="Cereri" value={totals.inquiries} detail={ratio(totals.inquiries, totals.views, 'rată de interes')} />
           <MetricCard icon={CalendarCheck} label="Vizionări" value={totals.viewings} detail="înregistrate în statisticile anunțului" />
-        </div></section>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">Contorizare reală, din ultimele 30 de zile: vizualizările numără vizitatori unici înregistrați, iar favoritele, cererile și vizionările sunt adăugate la înregistrare. Lipsa rândurilor înseamnă zero evenimente, nu date lipsă.</p>
+        </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
           <Card>
@@ -224,10 +251,23 @@ export function OwnerDashboardPage() {
           <Card id="owner-pricing" className="scroll-mt-36">
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Scale className="h-4 w-4 text-primary" /> Poziționare în piață</CardTitle></CardHeader>
             <CardContent className="space-y-4">
-              <div><p className="text-sm text-muted-foreground">Prețul tău / m²</p><p className="text-2xl font-bold">{analysis.propertyPricePerSqm === null ? 'Suprafață sau preț lipsă' : formatMoney(analysis.propertyPricePerSqm, property.currency || 'EUR')}</p></div>
-              <div className="grid grid-cols-2 gap-3 border-y py-3 text-sm"><div><p className="text-xs text-muted-foreground">Media comparabilelor</p><p className="mt-1 font-semibold">{analysis.marketAverage === null ? 'Date insuficiente' : formatMoney(analysis.marketAverage, property.currency || 'EUR')}</p></div><div><p className="text-xs text-muted-foreground">Anunțuri comparate</p><p className="mt-1 font-semibold">{analysis.comparableCount}</p></div></div>
-              {!analysis.hasComparison ? <p className="text-sm text-muted-foreground">Nu sunt suficiente anunțuri comparabile în aceeași zonă, pentru același tip de tranzacție și aceeași monedă. Discută prețul cu agentul.</p> : analysis.adjustmentPercent > 0 ? <div className="flex gap-3 rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200"><ArrowDownRight className="mt-0.5 h-4 w-4 shrink-0" /><p>Ia în calcul o ajustare de aproximativ <strong>{analysis.adjustmentPercent}%</strong> pentru a ajunge la {formatMoney(analysis.recommendedPrice, property.currency || 'EUR')}.</p></div> : <div className="flex gap-3 rounded-xl bg-emerald-100 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /><p>Prețul nu depășește semnificativ media anunțurilor comparate.</p></div>}
-              <p className="text-[11px] leading-relaxed text-muted-foreground">Estimare orientativă, nu raport de evaluare ANEVAR. Se bazează pe anunțurile publice comparabile disponibile.</p>
+              <div><p className="text-sm text-muted-foreground">Prețul tău / m²</p><p className="text-2xl font-bold tabular-nums">{analysis.propertyPricePerSqm === null ? 'Suprafață sau preț lipsă' : formatMoney(analysis.propertyPricePerSqm, property.currency || 'EUR')}</p></div>
+              <div className="grid grid-cols-2 gap-3 border-y py-3 text-sm tabular-nums">
+                <div><p className="text-xs text-muted-foreground">Mediana comparabilelor</p><p className="mt-1 font-semibold">{analysis.marketMedian === null ? 'Date insuficiente' : formatMoney(analysis.marketMedian, property.currency || 'EUR')}</p></div>
+                <div><p className="text-xs text-muted-foreground">Anunțuri comparate</p><p className="mt-1 font-semibold">n={analysis.comparableCount}</p></div>
+                <div><p className="text-xs text-muted-foreground">Interval intercuartilic (Q1–Q3)</p><p className="mt-1 font-semibold">{analysis.marketQ1 === null || analysis.marketQ3 === null ? 'Necesită n≥4' : `${formatMoney(analysis.marketQ1, property.currency || 'EUR')} – ${formatMoney(analysis.marketQ3, property.currency || 'EUR')}`}</p></div>
+                <div><p className="text-xs text-muted-foreground">Față de mediană</p><p className="mt-1 font-semibold">{analysis.differencePercent === null ? '—' : `${analysis.differencePercent > 0 ? '+' : ''}${analysis.differencePercent.toFixed(1)}%`}</p></div>
+              </div>
+              {!analysis.hasComparison ? <p className="text-sm leading-6 text-muted-foreground">Nu sunt cel puțin 3 anunțuri comparabile publicate în aceeași zonă, pentru același tip, aceeași tranzacție și aceeași monedă, deci nu afișăm o referință de preț. Discută prețul cu agentul.</p> : (
+                <p className="text-sm leading-6">
+                  {analysis.position === 'above-quartiles' && <>Prețul pe m² este <strong>peste intervalul obișnuit</strong> al comparabilelor (peste Q3). Revizuiește prețul sau justifică diferența în descriere.</>}
+                  {analysis.position === 'within-quartiles' && <>Prețul pe m² este <strong>în intervalul obișnuit</strong> al comparabilelor (între Q1 și Q3).</>}
+                  {analysis.position === 'below-quartiles' && <>Prețul pe m² este <strong>sub intervalul obișnuit</strong> al comparabilelor (sub Q1). Verifică dacă prețul și suprafața sunt corecte.</>}
+                  {analysis.position === 'unknown' && <>Comparația are n={analysis.comparableCount}; intervalul intercuartilic apare de la n≥4.</>}
+                </p>
+              )}
+              {analysis.suggestedRange && <p className="text-sm leading-6 text-muted-foreground">Interval orientativ pentru suprafața ta, din Q1–Q3: <span className="font-medium text-foreground tabular-nums">{formatMoney(analysis.suggestedRange.min, property.currency || 'EUR')} – {formatMoney(analysis.suggestedRange.max, property.currency || 'EUR')}</span>.</p>}
+              <p className="text-[11px] leading-relaxed text-muted-foreground">Estimare orientativă din anunțurile comparabile publicate pe platformă (aceeași zonă, tip, tranzacție și monedă), nu raport de evaluare ANEVAR. Prețurile cerute nu sunt prețuri de tranzacție.</p>
             </CardContent>
           </Card>
         </div>
@@ -245,27 +285,49 @@ export function OwnerDashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="mb-4 h-2.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${quality.score}%` }} /></div>
-              {quality.recommendations.length ? (
-                <div className="space-y-2">
-                  {quality.recommendations.slice(0, 3).map((item) => (
-                    <div key={item.id} className="flex gap-2 border-b py-3 text-sm last:border-0">
-                      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                      <div>
-                        <p className="font-medium">{item.title}</p>
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.description}</p>
-                      </div>
+              <p className="mb-3 text-xs leading-5 text-muted-foreground">Scorul este ponderea criteriilor îndeplinite din {quality.criteria.length}; toate cântăresc egal. Nu este o evaluare a proprietății.</p>
+              <ul className="divide-y">
+                {quality.criteria.map((criterion) => (
+                  <li key={criterion.id} className="flex items-start gap-2 py-2 text-sm">
+                    {criterion.passed
+                      ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      : <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />}
+                    <div className="min-w-0">
+                      <p className={criterion.passed ? 'text-muted-foreground' : 'font-medium'}>{criterion.label}{criterion.passed ? '' : ' — lipsește'}</p>
+                      {!criterion.passed && <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{criterion.fixTitle}. {criterion.fixDescription}</p>}
                     </div>
-                  ))}
+                  </li>
+                ))}
+              </ul>
+              {trust && (
+                <div className="mt-4 border-t pt-3 text-sm leading-6">
+                  <p><span className="font-medium">Transparență pentru cumpărător: {trust.complete}/{trust.total}</span> <span className="text-muted-foreground">elemente declarate în anunț.</span></p>
+                  {trust.missingLabels.length > 0 && <p className="mt-1 text-xs leading-5 text-muted-foreground">Necompletate: {trust.missingLabels.join(', ')}. Aceste câmpuri nu pot fi încă editate din platformă; pregătește-le pentru vizionare și ofertă.</p>}
                 </div>
-              ) : (
-                <div className="flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" /> Anunț complet și convingător.</div>
               )}
+              <Button variant="outline" className="mt-4 w-full" onClick={() => navigateTo('proprietatile-mele')}>Editează anunțul</Button>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="owner-feedback" className="scroll-mt-36">
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Star className="h-4 w-4 text-primary" /> Feedback după vizionări</CardTitle></CardHeader>
-            <CardContent>{feedbackRows.length ? <><div className="flex items-end gap-2"><span className="text-3xl font-bold">{ratedRows.length ? averageRating.toFixed(1) : '—'}</span><span className="pb-1 text-sm text-muted-foreground">{ratedRows.length ? `din 5 · ${ratedRows.length} evaluări` : 'fără evaluări numerice'} · {feedbackRows.length} răspunsuri</span></div><div className="mt-4 space-y-2">{feedbackRows.slice(0, 3).map((item, index) => <div key={String(item.id || index)} className="border-b py-3 text-sm text-muted-foreground last:border-0">{ownerFeedbackText(item)}</div>)}</div></> : <Empty message="Feedbackul apare după vizionările finalizate, fără datele de contact ale clientului." />}</CardContent>
+            <CardContent>
+              {feedbackSummary.responses ? <>
+                <div className="flex items-end gap-2"><span className="text-3xl font-bold tabular-nums">{feedbackSummary.averageRating !== null ? feedbackSummary.averageRating.toFixed(1) : '—'}</span><span className="pb-1 text-sm text-muted-foreground">{feedbackSummary.ratedCount ? `din 5 · n=${feedbackSummary.ratedCount} evaluări` : 'fără evaluări numerice'} · {feedbackSummary.responses} răspunsuri</span></div>
+                <dl className="mt-4 grid grid-cols-3 gap-3 border-y py-3 text-center text-sm tabular-nums">
+                  <div><dt className="text-xs text-muted-foreground">Vor să continue</dt><dd className="mt-1 font-semibold">{feedbackSummary.wouldProceed}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Nu continuă</dt><dd className="mt-1 font-semibold">{feedbackSummary.wouldNotProceed}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Fără decizie</dt><dd className="mt-1 font-semibold">{feedbackSummary.undecided}</dd></div>
+                </dl>
+                {feedbackSummary.comments.length ? <div className="mt-2 divide-y">{feedbackSummary.comments.slice(0, 4).map((comment, index) => (
+                  <figure key={index} className="py-3 text-sm">
+                    <blockquote className="leading-6">„{comment.text}”</blockquote>
+                    <figcaption className="mt-1 text-xs text-muted-foreground">{comment.at ? formatDate(comment.at) : 'Dată nespecificată'}{comment.rating ? ` · ${comment.rating}/5` : ''}</figcaption>
+                  </figure>
+                ))}</div> : <p className="mt-3 text-sm text-muted-foreground">Răspunsuri fără comentarii scrise.</p>}
+                <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Comentariile sunt afișate exact cum au fost înregistrate, fără datele de contact ale clientului.</p>
+              </> : <Empty message="Feedbackul apare după vizionările finalizate, fără datele de contact ale clientului." />}
+            </CardContent>
           </Card>
 
           <Card>
@@ -273,6 +335,37 @@ export function OwnerDashboardPage() {
             <CardContent className="space-y-2">{requirements.length ? requirements.slice(0, 6).map((item) => <div key={String(item.id)} className="flex items-center gap-3 border-b py-3 last:border-0"><ClipboardCheck className={`h-4 w-4 shrink-0 ${['APPROVED', 'WAIVED'].includes(String(item.status)) ? 'text-emerald-500' : 'text-amber-500'}`} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{String(item.label)}</p><p className="text-xs text-muted-foreground">{getStatusLabel(item.status)}</p></div></div>) : <Empty message="Cerințele apar automat după prima vizionare." />}<Button variant="outline" className="mt-2 w-full" onClick={openSelectedDocuments}>Alege dosarul pentru documente</Button></CardContent>
           </Card>
         </div>
+
+        <section id="owner-stale" aria-label="Anunțuri învechite" className="scroll-mt-36 border-y py-6">
+          <h2 className="text-lg font-semibold">Anunțuri învechite</h2>
+          <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">Publicate de cel puțin {STALE_AFTER_DAYS} de zile și fără cereri sau vizionări înregistrate în ultimele 30 de zile, ordonate după vechime și lipsa interesului. Nu există promovare plătită; acțiunile sunt revizuirea prețului, fotografiilor și completarea anunțului.</p>
+          {staleQueue.length ? <div className="mt-4 divide-y">
+            {staleQueue.map(({ property: item, assessment, activity }) => {
+              const itemAnalysis = analyzeOwnerProperty(item, snapshot.comparables)
+              const galleryCount = Array.isArray(item.gallery_urls) ? item.gallery_urls.length : 0
+              const actions = [
+                itemAnalysis.position === 'above-quartiles' ? 'Revizuiește prețul: este peste intervalul comparabilelor' : null,
+                galleryCount < 5 ? `Adaugă fotografii (acum ${galleryCount})` : null,
+                listingQuality(item).score < 70 ? `Completează anunțul (calitate ${listingQuality(item).score}/100)` : null,
+                'Reconfirmă disponibilitatea și actualizează anunțul',
+              ].filter(Boolean) as string[]
+              return (
+                <article key={item.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="font-medium">{item.title}</h3>
+                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{assessment.reasons.join(' · ')}</p>
+                    <p className="mt-1 text-xs tabular-nums text-muted-foreground">Ultimele 30 de zile: {activity.views} vizualizări · {activity.favorites} favorite · {activity.inquiries} cereri · {activity.viewings} vizionări</p>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{actions.map((action) => <li key={action}>{action}</li>)}</ul>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => { setSelectedId(item.id); scrollToOwnerSection('owner-pricing') }}>Vezi prețul</Button>
+                    <Button size="sm" onClick={() => navigateTo('proprietatile-mele')}>Editează</Button>
+                  </div>
+                </article>
+              )
+            })}
+          </div> : <p className="mt-4 text-sm text-muted-foreground">Niciun anunț publicat nu îndeplinește criteriul de învechire în acest moment.</p>}
+        </section>
 
         <Card>
           <CardHeader className="pb-3"><div className="flex items-center justify-between"><CardTitle className="flex items-center gap-2 text-base"><Activity className="h-4 w-4 text-primary" /> Activitatea agentului</CardTitle><Button variant="ghost" size="sm" onClick={openSelectedDeal}>Alege tranzacția</Button></div></CardHeader>
@@ -316,6 +409,14 @@ function MetricChart({ metrics }: { metrics: PropertyMetric[] }) {
     <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{days[0].label}</span><div className="flex gap-4"><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-primary/35" />Vizualizări</span><span className="flex items-center gap-1"><i className="h-2 w-2 rounded-sm bg-primary" />Acțiuni</span></div><span>{days[13].label}</span></div></> : <p className="border-y py-5 text-sm text-muted-foreground">Nu sunt înregistrate vizualizări sau acțiuni în aceste 14 zile.</p>}
     <details className="mt-5 border-t pt-3"><summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Vezi valorile pe zile</summary><table className="mt-3 w-full text-left text-sm tabular-nums"><caption className="sr-only">Interesul zilnic pentru anunț</caption><thead><tr className="border-b"><th scope="col" className="py-2">Data</th><th scope="col" className="py-2 text-right">Vizualizări</th><th scope="col" className="py-2 text-right">Acțiuni</th></tr></thead><tbody>{days.map(day => <tr key={day.key} className="border-b last:border-0"><th scope="row" className="py-2 font-normal">{day.label}</th><td className="text-right">{day.views}</td><td className="text-right">{day.interest}</td></tr>)}</tbody></table></details>
   </div>
+}
+
+function QueueCount({ label, value, detail, onClick }: { label: string; value: number; detail: string; onClick: () => void }) {
+  return <button type="button" onClick={onClick} className="text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
+    <p className="text-sm font-medium">{label}</p>
+    <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
+    <p className="mt-1 text-xs leading-5 text-muted-foreground">{detail}</p>
+  </button>
 }
 
 function MetricCard({ icon: Icon, label, value, detail }: { icon: React.ElementType; label: string; value: number; detail: string }) {

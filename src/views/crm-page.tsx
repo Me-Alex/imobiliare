@@ -10,11 +10,19 @@ import { Badge } from '@/components/ui/badge'
 import { PageContainer, PageShell } from '@/components/layout/page-shell'
 import { PageHero } from '@/components/layout/page-hero'
 import { useAuth } from '@/contexts/auth-context'
+import { useAppStore } from '@/store/use-app-store'
 import {
   CRM_STAGES, type CrmLead, type CrmStage, autoAssignLeads,
   completeFollowUp, createFollowUp, fetchCrmSnapshot,
   normalizeCrmStage, relationOne, updateLeadStage,
 } from '@/lib/transaction-workspace'
+import {
+  formatWaiting,
+  leadSla,
+  sortLeadsBySla,
+  summarizeLeadSla,
+  LEAD_RESPONSE_TARGET_MINUTES,
+} from '@/lib/workbench'
 
 const STAGE_META: Record<CrmStage, { label: string }> = {
   NEW: { label: 'Nou' }, QUALIFIED: { label: 'Calificat' },
@@ -26,12 +34,13 @@ function shortDate(value?: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Dată nespecificată'
   return new Intl.DateTimeFormat('ro-RO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
-function isLeadResponseOverdue(lead: CrmLead) {
-  return lead.status === 'NEW' && Date.parse(lead.response_due_at || lead.created_at) < Date.now()
+function isAwaitingFirstResponse(lead: CrmLead) {
+  return leadSla(lead).awaitingFirstResponse
 }
 
 export function CrmPage() {
   const { user, profile, loading: authLoading } = useAuth()
+  const navigateTo = useAppStore((state) => state.navigateTo)
   const [leads, setLeads] = useState<CrmLead[]>([])
   const [followUps, setFollowUps] = useState<Awaited<ReturnType<typeof fetchCrmSnapshot>>['followUps']>([])
   const [loading, setLoading] = useState(true)
@@ -60,11 +69,13 @@ export function CrmPage() {
     .sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at)), [followUps, leadScope, user?.id])
   const visibleLeads = useMemo(() => scopedLeads.filter(lead => {
     const terminal = isLeadTerminal(lead)
-    const matchesStage = stageFilter === 'closed' ? terminal : !terminal && (stageFilter === 'active' || (stageFilter === 'overdue' ? isLeadResponseOverdue(lead) : normalizeCrmStage(lead.status) === stageFilter))
+    const matchesStage = stageFilter === 'closed' ? terminal : !terminal && (stageFilter === 'active' || (stageFilter === 'overdue' ? isAwaitingFirstResponse(lead) : normalizeCrmStage(lead.status) === stageFilter))
     const property = relationOne(lead.properties)
     const haystack = [lead.name, lead.email, lead.phone, property?.title].filter(Boolean).join(' ').toLocaleLowerCase('ro')
     return matchesStage && haystack.includes(query.trim().toLocaleLowerCase('ro'))
-  }).sort((a, b) => Number(isLeadResponseOverdue(b)) - Number(isLeadResponseOverdue(a)) || Date.parse(b.created_at) - Date.parse(a.created_at)), [scopedLeads, stageFilter, query])
+  }), [scopedLeads, stageFilter, query])
+  const orderedLeads = useMemo(() => sortLeadsBySla(visibleLeads), [visibleLeads])
+  const slaSummary = useMemo(() => summarizeLeadSla(scopedLeads), [scopedLeads])
   const unassignedCount = leads.filter(lead => !isLeadTerminal(lead) && !lead.agent_id).length
 
   if (authLoading || loading) return <div role="status" className="flex min-h-[50vh] items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> Se încarcă clienții…</div>
@@ -133,8 +144,12 @@ export function CrmPage() {
   return (
     <PageShell>
       <PageContainer width="default" className="py-6 sm:py-8">
-        <PageHero variant="simple" title="Clienți și solicitări" description="Găsește un client, verifică etapa și stabilește următorul contact.">
-          <Button variant="outline" size="icon" aria-label="Reîncarcă clienții și solicitările" onClick={() => void load()}><RefreshCw className="h-4 w-4" /></Button>
+        <PageHero variant="simple" title="Clienți și solicitări" description="Coada de răspuns, etapa fiecărui client și următorul contact.">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => navigateTo('proprietatile-mele')}>Proprietăți gestionate</Button>
+            <Button variant="outline" onClick={() => navigateTo('owner-dashboard')}>Calitate și anunțuri învechite</Button>
+            <Button variant="outline" size="icon" aria-label="Reîncarcă clienții și solicitările" onClick={() => void load()}><RefreshCw className="h-4 w-4" /></Button>
+          </div>
         </PageHero>
         <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <label className="grid gap-1.5 text-sm font-medium">Responsabil
@@ -156,15 +171,23 @@ export function CrmPage() {
             </label>
             <label className="grid gap-1.5 text-sm font-medium">Etapă
               <select className="h-11 rounded-md border bg-background px-3 font-normal" value={stageFilter} onChange={e => setStageFilter(e.target.value)}>
-                <option value="active">Toți clienții activi</option><option value="overdue">Așteaptă răspuns</option>
+                <option value="active">Toți clienții activi</option><option value="overdue">Fără prim răspuns</option>
                 {CRM_STAGES.map(stage => <option key={stage} value={stage}>{STAGE_META[stage].label}</option>)}
                 <option value="closed">Încheiați</option>
               </select>
             </label>
           </div>
-          <p role="status" className="mb-3 text-sm text-muted-foreground">{visibleLeads.length} clienți · Solicitările care așteaptă răspuns apar primele.</p>
+          <section aria-label="Coada de răspuns" className="mb-5 border-y py-4">
+            <div className="grid grid-cols-3 gap-4 text-sm tabular-nums">
+              <div><p className="text-xs text-muted-foreground">Fără prim răspuns</p><p className="mt-1 text-xl font-semibold">{slaSummary.awaiting}</p></div>
+              <div><p className="text-xs text-muted-foreground">Peste termen</p><p className="mt-1 text-xl font-semibold">{slaSummary.overdue}</p></div>
+              <div><p className="text-xs text-muted-foreground">Cea mai veche așteptare</p><p className="mt-1 text-xl font-semibold">{slaSummary.oldestWaitingMs === null ? '—' : formatWaiting(slaSummary.oldestWaitingMs)}</p></div>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">Termenul de prim răspuns este {LEAD_RESPONSE_TARGET_MINUTES} de minute de la primirea solicitării, stocat pe fiecare solicitare. Lista este ordonată ca o coadă: întâi cele peste termen (cea mai veche prima), apoi cele care așteaptă în termen. „Fără prim răspuns” înseamnă solicitări încă în etapa Nou.</p>
+          </section>
+          <p role="status" className="mb-3 text-sm text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>
           <div className="divide-y rounded-xl border">
-            {visibleLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
+            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
             {visibleLeads.length === 0 && <div className="p-8 text-center"><p>Nu există clienți pentru această selecție.</p>{(query || stageFilter !== 'active') && <Button variant="link" onClick={() => { setQuery(''); setStageFilter('active') }}>Resetează filtrele</Button>}</div>}
           </div>
         </TabsContent><TabsContent value="contacts">
@@ -200,7 +223,13 @@ function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp }: { lead
       </div>
       <Badge variant="secondary" className="shrink-0">{closed ? lead.status === 'WON' ? 'Câștigat' : lead.status === 'LOST' ? 'Pierdut' : 'Încheiat' : STAGE_META[stage].label}</Badge>
     </div>
-    {isLeadResponseOverdue(lead) && <p className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-400">Așteaptă primul răspuns</p>}
+    {(() => { const sla = leadSla(lead); return sla.awaitingFirstResponse ? (
+      <p className={`mt-3 text-sm font-medium tabular-nums ${sla.overdue ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}>
+        {sla.overdue
+          ? `Peste termen cu ${formatWaiting(sla.overdueMs ?? 0)} · așteaptă de ${formatWaiting(sla.waitingMs ?? 0)}`
+          : `Așteaptă primul răspuns de ${formatWaiting(sla.waitingMs ?? 0)} · termen ${shortDate(sla.dueAt)}`}
+      </p>
+    ) : null })()}
     {!closed && <div className="mt-4 flex flex-wrap items-center gap-2">
       {next && <Button variant="outline" onClick={onAdvance} disabled={isWorking}>Mută în etapa „{STAGE_META[next].label}”</Button>}
       <Button variant="ghost" onClick={onFollowUp} disabled={isWorking || hasFollowUp}>{hasFollowUp ? 'Contactare deja planificată' : 'Amintește-mi mâine la 10:00'}</Button>
