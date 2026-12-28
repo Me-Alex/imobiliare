@@ -113,11 +113,19 @@ export function buildCaseTimeline(room: DealRoom): TimelineEntry[] {
   return entries.sort((a, b) => (validTime(b.at) ?? 0) - (validTime(a.at) ?? 0) || tieBreak[a.kind] - tieBreak[b.kind])
 }
 
-/** Most recent real activity timestamp, or null when nothing is dated. */
-export function caseLastActivity(room: DealRoom): string | null {
+/**
+ * Most recent real activity timestamp, or null when nothing is dated.
+ * `extraTimes` carries activity that lives outside the room record
+ * (latest deal message, Phase 5 slice 5) without loading bodies here.
+ */
+export function caseLastActivity(room: DealRoom, extraTimes: Array<string | null | undefined> = []): string | null {
   const times = buildCaseTimeline(room).map(entry => validTime(entry.at)).filter((t): t is number => t !== null)
   const updated = validTime(room.updated_at)
   if (updated !== null) times.push(updated)
+  for (const extra of extraTimes) {
+    const time = validTime(extra)
+    if (time !== null) times.push(time)
+  }
   return times.length ? new Date(Math.max(...times)).toISOString() : null
 }
 

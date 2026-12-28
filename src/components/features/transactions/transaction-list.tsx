@@ -37,10 +37,11 @@ function searchable(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('ro').trim()
 }
 
-export function TransactionList({ rooms, role, userId, filters, onFiltersChange, onOpen, onViewings, onCatalog }: {
+export function TransactionList({ rooms, role, userId, filters, unreadByDeal = {}, onFiltersChange, onOpen, onViewings, onCatalog }: {
   rooms: DealRoom[]
   role: AccountRole
   userId: string
+  unreadByDeal?: Record<string, number>
   filters: TransactionFilters
   onFiltersChange: (filters: TransactionFilters) => void
   onOpen: (room: DealRoom) => void
@@ -82,7 +83,7 @@ export function TransactionList({ rooms, role, userId, filters, onFiltersChange,
           {role !== 'CLIENT' && <span className="mt-1 block text-sm text-muted-foreground">Client: {client}</span>}
           <span className="mt-2 block text-sm">{process.title}</span>
           <span className="mt-1 block text-xs tabular-nums text-muted-foreground">Etapă: {STAGE_LABELS[room.stage]}{caseLastActivity(room) ? ` · ultima activitate ${formatTransactionDate(caseLastActivity(room))}` : ''}{documentReadiness(room).total ? ` · documente ${documentReadiness(room).complete}/${documentReadiness(room).total}` : ''}</span>
-          <span className="mt-1 block text-xs text-muted-foreground">{process.phase === 'closed' ? 'Închis · doar consultare' : process.actionable ? 'De făcut de tine' : `Se așteaptă: ${process.actor.toLocaleLowerCase('ro')}`}</span>
+          <span className="mt-1 block text-xs text-muted-foreground">{process.phase === 'closed' ? 'Închis · doar consultare' : process.actionable ? 'De făcut de tine' : `Se așteaptă: ${process.actor.toLocaleLowerCase('ro')}`}{(unreadByDeal[room.id] ?? 0) > 0 ? ` · ${unreadByDeal[room.id]} ${unreadByDeal[room.id] === 1 ? 'mesaj necitit' : 'mesaje necitite'}` : ''}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-primary">Deschide dosarul <ArrowRight aria-hidden="true" className="h-4 w-4" /></span>
       </button>)}

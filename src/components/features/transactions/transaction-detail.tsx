@@ -18,8 +18,10 @@ import {
 import { formatTransactionDate, getTransactionClient } from './transaction-list'
 import {
   STAGE_LABELS, TIMELINE_KIND_LABELS, buildCaseChecklist, buildCaseTimeline,
-  caseLastActivity, documentReadiness,
+  caseLastActivity, documentReadiness, type TimelineEntry,
 } from '@/lib/case-file'
+import type { DealMessageSummary } from '@/lib/deal-messages'
+import { DealMessages } from './deal-messages'
 const CONTROL = 'min-h-11 h-auto whitespace-normal'
 const SUMMARY = 'min-h-11 cursor-pointer py-3 font-medium'
 
@@ -49,12 +51,15 @@ function nextStepValues(room: DealRoom): NextStepValues {
 }
 
 export function TransactionDetail({ room, profile, userId, userEmail, appointmentId, draft, busy, readUnavailable, actionError,
+  unreadMessages = 0, onMessagesRead,
   onDraftChange, onMutation, onChooseAppointment, onOpenDocuments, onOpenViewing }: {
   room: DealRoom
   profile: AccountProfile
   userId: string
   userEmail: string
   appointmentId: string | null
+  unreadMessages?: number
+  onMessagesRead?: (dealId: string) => void
   draft: TransactionDraft
   busy: TransactionMutationKind | null
   readUnavailable: boolean
@@ -66,6 +71,8 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   onOpenViewing: () => void
 }) {
   const [validationError, setValidationError] = useState<TransactionActionError | null>(null)
+  const [messagesOpen, setMessagesOpen] = useState(false)
+  const [messageSummary, setMessageSummary] = useState<DealMessageSummary | null>(null)
   const errorFor = (kind: TransactionMutationKind) => validationError?.kind === kind ? validationError.message : actionError?.kind === kind ? actionError.message : ''
   const offerError = errorFor('offer')
   const decisionError = errorFor('decision')
@@ -80,10 +87,21 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   })
   const requirements = room.deal_document_requirements || []
   const offers = [...(room.property_offers || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-  const timeline = buildCaseTimeline(room)
+  const baseTimeline = buildCaseTimeline(room)
+  // One summary entry for the message thread — count and last sender,
+  // never a body (bodies are participant content, read in Mesaje).
+  const timeline: TimelineEntry[] = messageSummary && messageSummary.count > 0 && messageSummary.lastAt
+    ? [...baseTimeline, {
+        id: `messages-${room.id}`, kind: 'eveniment' as const, at: messageSummary.lastAt,
+        title: messageSummary.count === 1
+          ? `Un mesaj în dosar${messageSummary.lastSenderLabel ? ` · ultimul de la ${messageSummary.lastSenderLabel}` : ''}`
+          : `${messageSummary.count} mesaje în dosar${messageSummary.lastSenderLabel ? ` · ultimul de la ${messageSummary.lastSenderLabel}` : ''}`,
+      }].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    : baseTimeline
   const checklist = buildCaseChecklist(room)
   const readiness = documentReadiness(room)
-  const lastActivity = caseLastActivity(room)
+  const lastActivity = caseLastActivity(room, [messageSummary?.lastAt])
+  const unread = messageSummary ? messageSummary.unread : unreadMessages
   const activeOffer = getActiveDealOffer(offers)
   const actor = getDealActor(room, profile.role, userId, activeOffer?.user_id)
   const decisionActions = process.phase === 'negotiation'
@@ -197,7 +215,7 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
         {room.next_step_due_at && process.phase !== 'closed' && <span>Termen pas următor: <span className="tabular-nums">{formatTransactionDate(room.next_step_due_at)}</span></span>}
       </p>
       <nav aria-label="Secțiunile dosarului" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-y py-3 text-sm">
-        {[['#dosar-cronologie', 'Cronologie'], ['#dosar-documente', 'Documente'], ['#dosar-vizionari', 'Vizionări'], ['#dosar-oferta', 'Ofertă'], ['#dosar-mesaje', 'Mesaje']].map(([href, label]) =>
+        {[['#dosar-cronologie', 'Cronologie'], ['#dosar-documente', 'Documente'], ['#dosar-vizionari', 'Vizionări'], ['#dosar-oferta', 'Ofertă'], ['#dosar-mesaje', unread > 0 ? `Mesaje · ${unread} necitite` : 'Mesaje']].map(([href, label]) =>
           <a key={href} href={href} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">{label}</a>)}
       </nav>
       {appointments.length > 1 ? <div className="mt-4">
@@ -245,7 +263,14 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
         <Button type="submit" className={`w-full ${CONTROL}`} disabled={disabled || !stageGate.ok || !nextDirty} aria-busy={busy === 'next'} aria-describedby={nextError ? 'transaction-next-error' : undefined}>{busy === 'next' ? 'Se salvează…' : 'Salvează pasul'}</Button>
       </form></details>}
       <details id="dosar-cronologie" open className="py-3"><summary className={SUMMARY}>Cronologie{timeline.length ? ` · ${timeline.length}` : ''}</summary><div className="divide-y py-3">{timeline.length ? timeline.map(entry => <div key={entry.id} className="py-3"><p className="text-sm"><span className="font-medium">{TIMELINE_KIND_LABELS[entry.kind]}</span> · {entry.title}</p>{entry.detail && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{entry.detail}</p>}<p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatTransactionDate(entry.at)}</p></div>) : <p className="text-sm text-muted-foreground">Nu sunt evenimente înregistrate în acest dosar.</p>}</div></details>
-      <details id="dosar-mesaje" className="py-3"><summary className={SUMMARY}>Mesaje</summary><div className="py-3"><p className="text-sm text-muted-foreground">Nu există mesagerie în interiorul dosarului. Discuția cu agentul se poartă în afara platformei, iar deciziile importante — ofertă, documente, semnături — se înregistrează aici, în cronologie.</p></div></details>
+      <details id="dosar-mesaje" className="py-3" onToggle={event => setMessagesOpen(event.currentTarget.open)}>
+        <summary className={SUMMARY}>Mesaje{unread > 0 ? ` · ${unread} necitite` : messageSummary && messageSummary.count > 0 ? ` · ${messageSummary.count}` : ''}</summary>
+        <DealMessages room={room} userId={userId} open={messagesOpen}
+          onSummary={summary => {
+            setMessageSummary(summary)
+            if (summary.unread === 0) onMessagesRead?.(room.id)
+          }} />
+      </details>
     </div>
     <Button type="button" variant="link" className={`${CONTROL} px-0`} onClick={() => {
       window.scrollTo({ top: 0, behavior: 'instant' })

@@ -125,19 +125,21 @@ function useNotifications() {
           data.notifications.map(
             (item: {
               id: string
+              kind?: string
               title: string
               message: string
               propertySlug: string
+              href?: string
               read: boolean
               createdAt: string
             }) => ({
               id: `server-${item.id}`,
-              type: 'property_published' as const,
+              type: item.kind === 'deal_message' ? ('system' as const) : ('property_published' as const),
               title: item.title,
               message: item.message,
               read: item.read,
               createdAt: item.createdAt,
-              href: `/proprietati/${item.propertySlug}`,
+              href: item.href || `/proprietati/${item.propertySlug}`,
               server: true,
             }),
           ),

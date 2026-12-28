@@ -9,6 +9,7 @@ import { useAuth, type AccountProfile } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { openViewingDocuments, readAppointmentContext, readDealContext } from '@/lib/document-navigation'
 import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
+import { fetchDealUnreadCounts } from '@/lib/deal-messages-client'
 import { DEFAULT_TRANSACTION_FILTERS, TransactionList, type TransactionFilters } from '@/components/features/transactions/transaction-list'
 import { TransactionDetail, type TransactionActionError, type TransactionDraft, type TransactionMutationKind, type TransactionMutationResult } from '@/components/features/transactions/transaction-detail'
 
@@ -39,6 +40,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
   const [mutations, setMutations] = useState<Record<string, TransactionMutationKind>>({})
   const [actionErrors, setActionErrors] = useState<Record<string, TransactionActionError | undefined>>({})
   const [warnings, setWarnings] = useState<Record<string, TransactionMutationResult>>({})
+  const [unreadByDeal, setUnreadByDeal] = useState<Record<string, number>>({})
   const alive = useRef(true)
   const activeRef = useRef(active)
   activeRef.current = active
@@ -85,6 +87,10 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
       const nextRooms = await fetchDealRooms(controller.signal)
       if (!current()) return
       setRooms(nextRooms)
+      // Unread message counts (slice 5); {} pre-migration, list unchanged.
+      void fetchDealUnreadCounts(nextRooms.map(item => item.id), userId).then(counts => {
+        if (current()) setUnreadByDeal(counts)
+      })
       setLoaded(true)
       readUsable.current = true
       setDrafts(previous => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id,
@@ -103,7 +109,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
       window.clearTimeout(timeout)
       if (current()) setRefreshing(false)
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     alive.current = true
@@ -208,6 +214,13 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
       {room ? <>
         {warnings[room.id]?.warning && <div role="alert" className="rounded-lg border border-amber-300 p-3 text-sm"><p>{warnings[room.id]?.warning}</p><Button variant="outline" className="mt-3 min-h-11" disabled={refreshing || Boolean(mutations[room.id])} onClick={() => void loadRooms()}>Verifică starea ofertelor</Button></div>}
         <TransactionDetail key={room.id} room={room} profile={profile} userId={userId} userEmail={userEmail} appointmentId={appointmentId}
+          unreadMessages={unreadByDeal[room.id] ?? 0}
+          onMessagesRead={dealId => setUnreadByDeal(previous => {
+            if (!(dealId in previous)) return previous
+            const next = { ...previous }
+            delete next[dealId]
+            return next
+          })}
           draft={drafts[room.id] || {}} busy={mutations[room.id] || null} readUnavailable={!active || refreshing || Boolean(loadError) || !readUsable.current} actionError={actionErrors[room.id]}
           onDraftChange={changes => setDrafts(previous => ({ ...previous, [room.id]: { ...previous[room.id], ...changes } }))}
           onMutation={(kind, operation, success, onCommitted) => runMutation(room.id, kind, operation, success, onCommitted)}
@@ -216,7 +229,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
           onOpenViewing={() => { if (appointmentId) openViewing(appointmentId) }} />
       </> : <>
         {unresolvedContext && <div role="alert" className="rounded-lg border border-amber-300 p-4 text-sm"><p className="font-medium">{matches.length > 1 ? 'Această vizionare apare în mai multe dosare. Alege tranzacția.' : 'Dosarul cerut nu este disponibil pentru acest cont.'}</p><p className="mt-2">Alege explicit un dosar din listă sau revino la vizionări.</p><Button variant="outline" className="mt-3 min-h-11" onClick={() => { if (context.appointmentId) openViewing(context.appointmentId); else navigateTo('vizionarile-mele') }}>Înapoi la vizionări</Button></div>}
-        <TransactionList rooms={rooms} role={profile.role} userId={userId} filters={filters} onFiltersChange={setFilters}
+        <TransactionList rooms={rooms} role={profile.role} userId={userId} filters={filters} unreadByDeal={unreadByDeal} onFiltersChange={setFilters}
           onOpen={item => changeContext({ dealId: item.id, appointmentId: item.deal_appointments?.length === 1 ? item.deal_appointments[0]?.appointment_id ?? null : null })}
           onViewings={() => navigateTo('vizionarile-mele')} onCatalog={() => navigateTo('proprietati')} />
       </>}
