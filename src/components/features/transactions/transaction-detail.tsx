@@ -16,11 +16,10 @@ import {
   transitionDealOffer, updateDealNextStep, type DealOfferAction, type DealRoom, type DealStage,
 } from '@/lib/transaction-workspace'
 import { formatTransactionDate, getTransactionClient } from './transaction-list'
-
-const STAGE_LABELS: Record<DealStage, string> = {
-  NEW: 'Nou', QUALIFIED: 'Calificat', VIEWING: 'Vizionare', OFFER: 'Ofertă',
-  CONTRACT: 'Contract', CLOSED_WON: 'Finalizat', CLOSED_LOST: 'Închis',
-}
+import {
+  STAGE_LABELS, TIMELINE_KIND_LABELS, buildCaseChecklist, buildCaseTimeline,
+  caseLastActivity, documentReadiness,
+} from '@/lib/case-file'
 const CONTROL = 'min-h-11 h-auto whitespace-normal'
 const SUMMARY = 'min-h-11 cursor-pointer py-3 font-medium'
 
@@ -81,7 +80,10 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   })
   const requirements = room.deal_document_requirements || []
   const offers = [...(room.property_offers || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-  const events = [...(room.deal_events || [])].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  const timeline = buildCaseTimeline(room)
+  const checklist = buildCaseChecklist(room)
+  const readiness = documentReadiness(room)
+  const lastActivity = caseLastActivity(room)
   const activeOffer = getActiveDealOffer(offers)
   const actor = getDealActor(room, profile.role, userId, activeOffer?.user_id)
   const decisionActions = process.phase === 'negotiation'
@@ -155,7 +157,7 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     <Button type="submit" className={CONTROL} disabled={disabled} aria-busy={busy === 'offer'} aria-describedby={offerError ? 'transaction-offer-error' : undefined}>{busy === 'offer' ? 'Se trimite…' : offerButtonLabel}</Button>
   </form> : null
 
-  const offerSection = <section aria-label="Oferta tranzacției" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+  const offerSection = <section id="dosar-oferta" aria-label="Oferta tranzacției" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     {activeOffer ? <div>
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatTransactionMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeOffer.status} /></div>
       <p className="mt-1 text-sm text-muted-foreground">{activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Contraoferta curentă' : 'Oferta curentă'}</p>
@@ -175,8 +177,11 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     {offers.some(offer => offer.id !== activeOffer?.id) && <details className="border-t pt-3"><summary className={`${SUMMARY} text-sm`}>Ofertele anterioare</summary><div className="divide-y">{offers.filter(offer => offer.id !== activeOffer?.id).map(offer => <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{formatTransactionMoney(offer.offer_price, offer.currency)}</p><p className="text-xs text-muted-foreground">{formatTransactionDate(offer.submitted_at || offer.created_at)}</p>{offer.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{offer.notes}</p>}</div><StatusBadge status={offer.status} /></div>)}</div></details>}
   </section>
 
-  const documentSection = <section aria-label="Documentele tranzacției">
-    {requirements.length ? <div className="divide-y">{requirements.map(requirement => <div key={requirement.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)}</p></div><StatusBadge status={getDealRequirementState(requirement).displayStatus} /></div>)}</div> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare.</p>}
+  const documentSection = <section id="dosar-documente" aria-label="Documentele tranzacției">
+    {requirements.length ? <>
+      <p className="text-sm text-muted-foreground"><span className="tabular-nums">{readiness.complete} din {readiness.total}</span> documente finalizate{readiness.awaitingSignature ? <> · <span className="tabular-nums">{readiness.awaitingSignature}</span> în așteptarea semnăturii</> : null}{readiness.blocked ? <> · <span className="tabular-nums">{readiness.blocked}</span> blocate</> : null}. Semnarea se face în platformă și nu este o semnătură electronică calificată.</p>
+      <div className="divide-y">{requirements.map(requirement => { const state = getDealRequirementState(requirement); return <div key={requirement.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)} · {state.helper}{requirement.due_at ? <> · termen <span className="tabular-nums">{formatTransactionDate(requirement.due_at)}</span></> : null}</p></div><StatusBadge status={state.displayStatus} /></div> })}</div>
+    </> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare. Lista apare aici când este creată.</p>}
     <Button variant={process.phase === 'contract' ? 'default' : 'outline'} className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenDocuments}>{process.phase === 'contract' && process.target === 'documents' ? process.actionLabel : 'Consultă documentele'}</Button>
     {!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea de mai sus pentru a deschide documentele potrivite.' : 'Documentele se deschid după asocierea unei vizionări cu acest dosar.'}</p>}
   </section>
@@ -186,6 +191,15 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
       <h1 id="transaction-detail-title" tabIndex={-1} className="scroll-mt-36 text-2xl font-semibold leading-snug">{property?.title || room.title}</h1>
       {property?.address && <p className="mt-2 text-sm text-muted-foreground">{property.address}</p>}
       <p className="mt-2 text-sm"><span className="text-muted-foreground">Client: </span>{getTransactionClient(room)}</p>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>Etapă: <span className="font-medium text-foreground">{STAGE_LABELS[room.stage]}</span></span>
+        {lastActivity && <span>Ultima activitate: <span className="tabular-nums">{formatTransactionDate(lastActivity)}</span></span>}
+        {room.next_step_due_at && process.phase !== 'closed' && <span>Termen pas următor: <span className="tabular-nums">{formatTransactionDate(room.next_step_due_at)}</span></span>}
+      </p>
+      <nav aria-label="Secțiunile dosarului" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-y py-3 text-sm">
+        {[['#dosar-cronologie', 'Cronologie'], ['#dosar-documente', 'Documente'], ['#dosar-vizionari', 'Vizionări'], ['#dosar-oferta', 'Ofertă'], ['#dosar-mesaje', 'Mesaje']].map(([href, label]) =>
+          <a key={href} href={href} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">{label}</a>)}
+      </nav>
       {appointments.length > 1 ? <div className="mt-4">
         <Label htmlFor="transaction-appointment">Vizionarea din acest dosar</Label>
         <select id="transaction-appointment" className="mt-1 min-h-11 w-full min-w-0 max-w-full rounded-md border bg-background px-3 text-sm" value={appointmentId || ''} onChange={event => onChooseAppointment(event.target.value)}>
@@ -199,6 +213,13 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
       <h2 className="text-lg font-semibold">{process.title}</h2>
       <p className="mt-2 max-w-prose text-sm text-muted-foreground">{process.description}</p>
       {!process.actionable && process.phase !== 'closed' && <p className="mt-2 text-sm">Se așteaptă: {process.actor.toLocaleLowerCase('ro')}.</p>}
+      <ol className="mt-5 space-y-0 divide-y border-y" aria-label="Pașii dosarului">
+        {checklist.map(step => <li key={step.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+          <span className="min-w-0"><span className="text-sm font-medium">{step.label}</span>
+          <span className="block text-xs text-muted-foreground">{step.detail}</span></span>
+          <span className="shrink-0 text-xs font-medium text-muted-foreground">{{ done: 'Finalizat', current: 'Pasul curent', upcoming: 'Urmează', blocked: 'Blocat', skipped: 'Neparcurs' }[step.state]}</span>
+        </li>)}
+      </ol>
       {process.target === 'viewings' && <><Button className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenViewing}>{process.actionLabel}</Button>{!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea din acest dosar pentru a continua.' : 'Acest dosar nu are încă o vizionare asociată.'}</p>}</>}
     </section>
     {process.phase === 'negotiation' && offerSection}
@@ -206,8 +227,9 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     <div className="divide-y border-y">
       {process.phase !== 'negotiation' && <details className="py-3"><summary className={SUMMARY}>Oferte{offers.length ? ` · ${offers.length}` : ''}</summary><div className="py-3">{offerSection}</div></details>}
       {process.phase !== 'contract' && <details className="py-3"><summary className={SUMMARY}>Documente{requirements.length ? ` · ${requirements.length}` : ''}</summary><div className="py-3">{documentSection}</div></details>}
-      <details className="py-3"><summary className={SUMMARY}>Vizionarea și persoanele implicate</summary><div className="space-y-4 py-3">
-        {appointments.map(link => { const visit = relationOne(link.appointments); return visit ? <div key={link.appointment_id}><p className="text-sm">{formatTransactionDate(visit.start_at || visit.requested_at)} · {getStatusLabel(visit.status)}</p><p className="mt-1 text-sm text-muted-foreground">{visit.client_name} · {visit.staff_name}</p></div> : null })}
+      <details className="py-3"><summary className={SUMMARY}>Vizionări și persoanele implicate</summary><div id="dosar-vizionari" className="space-y-4 py-3">
+        {appointments.length === 0 && <p className="text-sm text-muted-foreground">Nicio vizionare asociată acestui dosar încă.</p>}
+        {appointments.map(link => { const visit = relationOne(link.appointments); return visit ? <div key={link.appointment_id}><p className="text-sm">{formatTransactionDate(visit.start_at || visit.requested_at)} · {getStatusLabel(visit.status)}</p><p className="mt-1 text-sm text-muted-foreground">{visit.client_name} · {visit.staff_name}</p>{(visit.feedback || visit.rating != null || visit.would_proceed != null) && <p className="mt-1 text-sm">{visit.would_proceed === true ? 'Clientul vrea să continue. ' : visit.would_proceed === false ? 'Clientul nu vrea să continue. ' : ''}{visit.rating != null ? `Notă ${visit.rating}/5. ` : ''}{visit.feedback}</p>}</div> : null })}
         {participants.map(participant => { const person = relationOne(participant.profiles); return <p key={participant.profile_id} className="text-sm"><span className="font-medium">{person?.full_name || person?.name || getRoleLabel(participant.participant_role)}</span><span className="text-muted-foreground"> · {getRoleLabel(participant.participant_role)}</span></p> })}
         <Button variant="outline" className={CONTROL} disabled={!appointmentId} onClick={onOpenViewing}>Consultă vizionarea</Button>
       </div></details>
@@ -222,7 +244,8 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
         {nextError && <FormError id="transaction-next-error" message={nextError} />}
         <Button type="submit" className={`w-full ${CONTROL}`} disabled={disabled || !stageGate.ok || !nextDirty} aria-busy={busy === 'next'} aria-describedby={nextError ? 'transaction-next-error' : undefined}>{busy === 'next' ? 'Se salvează…' : 'Salvează pasul'}</Button>
       </form></details>}
-      <details className="py-3"><summary className={SUMMARY}>Istoric</summary><div className="divide-y py-3">{events.length ? events.map(event => <div key={event.id} className="py-3"><p className="text-sm">{event.summary}</p><p className="mt-1 text-xs text-muted-foreground">{formatTransactionDate(event.created_at)}</p></div>) : <p className="text-sm text-muted-foreground">Nu sunt modificări înregistrate.</p>}</div></details>
+      <details id="dosar-cronologie" open className="py-3"><summary className={SUMMARY}>Cronologie{timeline.length ? ` · ${timeline.length}` : ''}</summary><div className="divide-y py-3">{timeline.length ? timeline.map(entry => <div key={entry.id} className="py-3"><p className="text-sm"><span className="font-medium">{TIMELINE_KIND_LABELS[entry.kind]}</span> · {entry.title}</p>{entry.detail && <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{entry.detail}</p>}<p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatTransactionDate(entry.at)}</p></div>) : <p className="text-sm text-muted-foreground">Nu sunt evenimente înregistrate în acest dosar.</p>}</div></details>
+      <details id="dosar-mesaje" className="py-3"><summary className={SUMMARY}>Mesaje</summary><div className="py-3"><p className="text-sm text-muted-foreground">Nu există mesagerie în interiorul dosarului. Discuția cu agentul se poartă în afara platformei, iar deciziile importante — ofertă, documente, semnături — se înregistrează aici, în cronologie.</p></div></details>
     </div>
     <Button type="button" variant="link" className={`${CONTROL} px-0`} onClick={() => {
       window.scrollTo({ top: 0, behavior: 'instant' })
