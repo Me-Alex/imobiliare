@@ -9,8 +9,9 @@
  * - Recorded price changes live in Supabase `property_price_history`
  *   (slice 2 trigger). Until that migration is applied there are no events
  *   and the runner reports that state instead of pretending.
- * - Saved searches are browser-local; the server cannot match them. They
- *   stay visit-time checks until they are persisted (later slice).
+ * - Saved searches are persisted in Supabase (slice 4); the runner matches
+ *   them only when a service-role key is configured, otherwise it reports
+ *   that state (see alert-runner.ts / shortlist-sync.ts).
  *
  * Matching semantics (decided, documented in PHASE5-SLICE3.md):
  * - `new_listing`: an `initial` history row created after the alert, for a

@@ -71,3 +71,19 @@ non-`ok` status names the missing prerequisite instead of failing silently.
   they remain visit-time checks until persisted in a later slice.
 - Deactivation is login-required (alerts panel); emails link there.
   There is no unauthenticated unsubscribe mutation.
+
+## Saved-search matching (Phase 5 slice 4)
+
+Saved searches live in Supabase `saved_searches` (RLS own-rows only).
+The runner matches them against recorded price events (new match /
+price drop, EUR only, deduped `ss:{searchId}:{historyId}`, separate
+caps) **only when `SUPABASE_SERVICE_ROLE_KEY` is set** as a Worker
+secret — private rows cannot be read across users with the anon key,
+and no anon-readable RPC is offered (it would leak everyone's criteria).
+Without the key the run report says `savedSearchStatus:
+"not_configured"` and saved searches remain visit-time checks in the
+account page. Apply migration
+`supabase/migrations/20261228140000_shortlist_sync.sql` first; until
+then the status is `migration_pending`. The service-role key bypasses
+RLS: treat it like a database password, rotate if exposed, and never
+expose it as a `NEXT_PUBLIC_*` variable.

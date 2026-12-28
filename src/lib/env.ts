@@ -42,6 +42,9 @@ const CHECKS: Array<{
   // shared secret. Absent = feature off (in-app only / admin manual run).
   { name: 'NOTIFICATION_FROM_EMAIL', required: false },
   { name: 'ALERT_RUN_SECRET', required: false },
+  // Optional: enables server-side saved-search matching in the runner.
+  // Worker secret only — never NEXT_PUBLIC_*, never sent to browsers.
+  { name: 'SUPABASE_SERVICE_ROLE_KEY', required: false },
   { name: 'DATABASE_URL', required: false },
   // Explicit demo catalogue opt-in; absent means demo only when unconfigured.
   { name: 'NEXT_PUBLIC_DEMO_MODE', required: false },
