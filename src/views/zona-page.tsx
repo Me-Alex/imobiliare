@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { MapPin } from 'lucide-react'
 import { PageContainer, PageHero } from '@/components/layout'
 import { PropertyCard } from '@/components/property/property-card'
+import { OsmNearby } from '@/components/osm-nearby'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
@@ -307,8 +308,8 @@ export function ZonaPage() {
                   ))}
                 </ul>
                 <p className="mt-3 text-xs leading-5 text-muted-foreground">
-                  Profil editorial al zonei, nu date măsurate despre transport, școli sau parcuri —
-                  pentru acelea nu avem încă o sursă verificată în platformă.
+                  Profil editorial al zonei, nu date măsurate. Transportul, școlile și parcurile
+                  cartografiate sunt mai jos, din OpenStreetMap.
                 </p>
               </>
             ) : (
@@ -331,6 +332,23 @@ export function ZonaPage() {
                 Verifică anunțurile concrete și vizitează zona la ore diferite.
               </p>
             )}
+          </div>
+        </section>
+
+        <section aria-labelledby="imprejurimi" className="mt-12">
+          <p className="eyebrow">Împrejurimi · OpenStreetMap</p>
+          <h2 id="imprejurimi" className="mt-2 font-display text-2xl font-medium tracking-tight">
+            Transport, școli și parcuri lângă anunțurile din {zone.name}
+          </h2>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+            Zonele nu au un contur oficial în platformă, așa că punctul de referință este centrul
+            anunțurilor reale din zonă, nu un centru inventat al cartierului.
+          </p>
+          <div className="mt-6">
+            <OsmNearby
+              endpoint={`/api/zones/${encodeURIComponent(zone.slug)}/osm`}
+              basisLabel="față de centrul anunțurilor din zonă"
+            />
           </div>
         </section>
 

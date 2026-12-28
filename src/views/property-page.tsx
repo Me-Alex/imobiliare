@@ -13,9 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
-  ExternalLink,
   FileText,
-  GraduationCap,
   Heart,
   Info,
   Mail,
@@ -25,11 +23,9 @@ import {
   Scale,
   SearchX,
   ShieldCheck,
-  ShoppingBag,
   Play,
   Rotate3D,
   Star,
-  TrainFront,
   Wrench,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -52,6 +48,7 @@ import {
   TrustChecklist,
 } from '@/components/property/listing-trust'
 import { PropertyCard } from '@/components/property/property-card'
+import { OsmNearby } from '@/components/osm-nearby'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
@@ -59,7 +56,6 @@ import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/u
 import {
   formatPropertyUpdatedAt,
   getMapEmbedUrl,
-  getNearbySearchUrl,
   getPropertyFeatures,
   getPropertyImages,
   getRelatedProperties,
@@ -326,13 +322,19 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   </div>
                 </div>
               )}
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                <NearbyLink icon={TrainFront} label="Transport în apropiere" href={getNearbySearchUrl('transport public', property)} />
-                <NearbyLink icon={GraduationCap} label="Școli în apropiere" href={getNearbySearchUrl('școli', property)} />
-                <NearbyLink icon={ShoppingBag} label="Magazine în apropiere" href={getNearbySearchUrl('magazine', property)} />
+              <div className="mt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Împrejurimi · OpenStreetMap
+                </h3>
+                <div className="mt-3">
+                  <OsmNearby
+                    endpoint={`/api/properties/${encodeURIComponent(property.slug)}/osm`}
+                    basisLabel="față de poziția publicată a anunțului"
+                  />
+                </div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                Poziția și rezultatele externe sunt orientative. Adresa și timpii de deplasare se verifică înainte de vizionare.
+                Poziția publicată este orientativă. Adresa exactă și timpii de deplasare se verifică înainte de vizionare.
               </p>
             </Section>
 
@@ -606,14 +608,6 @@ function InfoBox({ text }: { text: string }) {
   )
 }
 
-function NearbyLink({ icon: Icon, label, href }: { icon: React.ElementType; label: string; href: string }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-sm font-medium shadow-none transition-colors hover:border-primary/40 hover:bg-accent">
-      <span className="flex items-center gap-2"><Icon className="h-4 w-4 text-primary" />{label}</span>
-      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-    </a>
-  )
-}
 
 
 function PropertyUnavailable({ standalone }: { standalone: boolean }) {
