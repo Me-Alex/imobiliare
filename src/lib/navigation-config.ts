@@ -61,7 +61,7 @@ export const PUBLIC_NAVIGATION: readonly NavigationItem[] = [
 
 const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
   dashboard: { label: 'Dosarele mele', page: 'dashboard', icon: LayoutDashboard, description: 'Rezumatul și prioritățile contului' },
-  admin: { label: 'Administrare', page: 'admin', icon: Shield, description: 'Controlul operațiunilor platformei' },
+  admin: { label: 'Operațiuni și audit', page: 'admin', icon: Shield, description: 'Cozi de lucru, moderare și jurnal de audit' },
   crm: { label: 'Clienți și solicitări', page: 'crm', icon: BriefcaseBusiness, description: 'Solicitări, contacte și următoarea acțiune' },
   'owner-dashboard': { label: 'Performanță', page: 'owner-dashboard', icon: BarChart3, description: 'Interes, feedback și recomandări' },
   'proprietatile-mele': { label: 'Proprietățile mele', page: 'proprietatile-mele', icon: Building2, description: 'Anunțuri, stare și administrare' },

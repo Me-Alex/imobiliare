@@ -202,7 +202,9 @@ export async function GET(request: NextRequest) {
       openLeads: leads.filter((item) => activeLeadStatuses.has(String(item.status))).length,
       overdueLeads: leads.filter((item) => {
         const dueAt = item.response_due_at ? Date.parse(String(item.response_due_at)) : 0
-        return activeLeadStatuses.has(String(item.status)) && dueAt > 0 && dueAt < now
+        // Same definition as the CRM SLA queue: still NEW past its stored
+        // response target. Worked leads are not "awaiting first response".
+        return String(item.status) === 'NEW' && dueAt > 0 && dueAt < now
       }).length,
       upcomingViewings: appointments.filter((item) => {
         const startAt = item.start_at ? Date.parse(String(item.start_at)) : 0

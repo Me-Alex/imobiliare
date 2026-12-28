@@ -35,6 +35,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { useAuth } from '@/contexts/auth-context'
 import { archiveManagedProperty, fetchManagedProperties } from '@/lib/managed-properties'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
+import { daysOnMarket } from '@/lib/listing-trust'
 import type { UserProperty } from '@/lib/types'
 import { useAppStore } from '@/store/use-app-store'
 
@@ -68,11 +69,11 @@ export function ProprietatileMelePage() {
   const [archiveProperty, setArchiveProperty] = useState<UserProperty | null>(null)
   const [archiving, setArchiving] = useState(false)
   const role = profile?.role
-  const canManagePortfolio = role === 'OWNER' || role === 'ADMIN'
+  const canManagePortfolio = role === 'OWNER' || role === 'AGENT' || role === 'ADMIN'
   const isAdminPortfolio = role === 'ADMIN'
 
   const load = useCallback(async () => {
-    if (!user || (role !== 'OWNER' && role !== 'ADMIN')) {
+    if (!user || (role !== 'OWNER' && role !== 'AGENT' && role !== 'ADMIN')) {
       setLoading(false)
       return
     }
@@ -136,7 +137,7 @@ export function ProprietatileMelePage() {
     )
   }
   if (profile && !canManagePortfolio) {
-    return <RoleAccessDenied currentRole={profile.role} allowedRoles={['OWNER', 'ADMIN']} />
+    return <RoleAccessDenied currentRole={profile.role} allowedRoles={['OWNER', 'AGENT', 'ADMIN']} />
   }
 
   return (
@@ -144,7 +145,7 @@ export function ProprietatileMelePage() {
       <PageHero
         variant="border"
         icon={Building2}
-        title={isAdminPortfolio ? 'Portofoliu proprietăți' : 'Proprietățile mele'}
+        title={isAdminPortfolio ? 'Portofoliu proprietăți' : role === 'AGENT' ? 'Proprietăți gestionate' : 'Proprietățile mele'}
         description={isAdminPortfolio
           ? 'Auditează anunțurile platformei, statusul, calitatea și acțiunile care necesită intervenție.'
           : 'Administrează anunțurile într-un singur loc și vezi imediat ce necesită atenție.'}
@@ -184,6 +185,25 @@ export function ProprietatileMelePage() {
           </PageSurface>
         ) : (
           <>
+            <section aria-label="Rezumat cozi de lucru" className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-5 lg:grid-cols-4">
+              {[
+                { label: 'Publicate', value: properties.filter((item) => item.status === 'PUBLISHED').length, detail: 'anunțuri vizibile în catalog' },
+                { label: 'Calitate sub 70/100', value: properties.filter((item) => getPublishedPropertyQuality(item).score < 70).length, detail: 'criterii de completat în anunț' },
+                { label: 'Fără actualizare de 30+ zile', value: properties.filter((item) => item.status === 'PUBLISHED' && (daysOnMarket(String(item.updated_at || '')) ?? 0) >= 30).length, detail: 'publicate și neactualizate recent' },
+                { label: 'Ciorne', value: properties.filter((item) => item.status === 'DRAFT').length, detail: 'nepublicate încă' },
+              ].map((item) => (
+                <div key={item.label}>
+                  <p className="text-sm font-medium">{item.label}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">{item.value}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.detail}</p>
+                </div>
+              ))}
+              <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
+                Coada de anunțuri învechite (vechime plus lipsa cererilor și vizionărilor), feedbackul și poziționarea de preț sunt în{' '}
+                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('owner-dashboard')}>Performanță</button>.
+              </p>
+            </section>
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative w-full sm:max-w-sm">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -228,6 +248,10 @@ export function ProprietatileMelePage() {
                         <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <StatusBadge status={property.status || 'DRAFT'} />
+                            <p className="text-xs tabular-nums text-muted-foreground">
+                              Calitate {quality.score}/100 · {quality.criteria.filter((criterion) => criterion.passed).length}/{quality.criteria.length} criterii
+                              {daysOnMarket(String(property.created_at || '')) !== null && <> · {daysOnMarket(String(property.created_at || ''))} zile pe piață</>}
+                            </p>
                           </div>
                           <h2 className="mt-3 line-clamp-2 text-lg font-semibold">{String(property.title)}</h2>
                           <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
