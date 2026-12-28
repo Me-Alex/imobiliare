@@ -178,7 +178,21 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
     }
   }
 
-  const events: AlertPriceEvent[] = (history.data ?? []).map((row: (typeof alertRows)[number]) => ({
+  // Supabase client is untyped (no Database generic), so annotate the
+  // history row shape explicitly. (Previously annotated with the PriceAlert
+  // row type, which type-checks only where Prisma types are absent and
+  // fails in CI where the client is generated.)
+  interface PriceHistoryRow {
+    id: string | number
+    property_id: string | number
+    old_price: number | string | null
+    new_price: number | string
+    currency: string
+    old_currency: string | null
+    changed_at: string
+    source: string
+  }
+  const events: AlertPriceEvent[] = ((history.data ?? []) as PriceHistoryRow[]).map((row) => ({
     id: String(row.id),
     propertyId: String(row.property_id),
     oldPrice: row.old_price == null ? null : Number(row.old_price),
