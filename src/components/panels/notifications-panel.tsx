@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { loadFromLS, saveToLS, generateId } from '@/lib/storage'
 import { LS_KEYS } from '@/lib/constants'
 import { useAppStore, type PageKey } from '@/store/use-app-store'
+import { useAuth } from '@/contexts/auth-context'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn, formatRelativeTime } from '@/lib/utils'
 
@@ -41,6 +42,8 @@ export interface NotificationItem {
   read: boolean
   createdAt: string // ISO string
   link?: PageKey // PageKey to navigate to when clicked
+  href?: string // Real URL (server alert notifications link to the listing)
+  server?: boolean // Produced by the alert runner; read state lives server-side
 }
 
 export interface NotificationsPanelProps {
@@ -102,13 +105,61 @@ export function addNotification(
 // ─── Hook: useNotifications ───────────────────────────────────────────────────
 
 function useNotifications() {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
+  const { session } = useAuth()
+  const [localNotifications, setLocalNotifications] = useState<NotificationItem[]>(() =>
     loadFromLS<NotificationItem[]>(LS_KEY, []),
+  )
+  const [serverNotifications, setServerNotifications] = useState<NotificationItem[]>([])
+
+  // Real alert notifications produced server-side by the alert runner.
+  // Local items remain for in-browser events; the two lists are merged.
+  useEffect(() => {
+    const token = session?.access_token
+    if (!token) return
+    let cancelled = false
+    fetch('/api/notifications', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.notifications) return
+        setServerNotifications(
+          data.notifications.map(
+            (item: {
+              id: string
+              title: string
+              message: string
+              propertySlug: string
+              read: boolean
+              createdAt: string
+            }) => ({
+              id: `server-${item.id}`,
+              type: 'property_published' as const,
+              title: item.title,
+              message: item.message,
+              read: item.read,
+              createdAt: item.createdAt,
+              href: `/proprietati/${item.propertySlug}`,
+              server: true,
+            }),
+          ),
+        )
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [session?.access_token])
+
+  const notifications = useMemo(
+    () => [
+      ...(session?.access_token ? serverNotifications : []),
+      ...localNotifications,
+    ],
+    [serverNotifications, localNotifications, session?.access_token],
   )
 
   // Listen for external notification updates (from addNotification helper)
   useEffect(() => {
-    const handler = () => setNotifications(loadNotifications())
+    const handler = () => setLocalNotifications(loadNotifications())
     window.addEventListener('hqs-notifications-updated', handler)
     return () => window.removeEventListener('hqs-notifications-updated', handler)
   }, [])
@@ -119,16 +170,37 @@ function useNotifications() {
   )
 
   const markAllRead = useCallback(() => {
-    setNotifications((prev) => {
+    const token = session?.access_token
+    if (token) {
+      setServerNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+      fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ all: true }),
+      }).catch(() => {})
+    }
+    setLocalNotifications((prev) => {
       const updated = prev.map((n) => ({ ...n, read: true }))
       persistNotifications(updated)
       window.dispatchEvent(new CustomEvent('hqs-notifications-updated'))
       return updated
     })
-  }, [])
+  }, [session?.access_token])
 
   const markOneRead = useCallback((id: string) => {
-    setNotifications((prev) => {
+    const token = session?.access_token
+    if (token && id.startsWith('server-')) {
+      setServerNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      )
+      fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ id: id.slice('server-'.length) }),
+      }).catch(() => {})
+      return
+    }
+    setLocalNotifications((prev) => {
       const updated = prev.map((n) =>
         n.id === id ? { ...n, read: true } : n,
       )
@@ -136,10 +208,10 @@ function useNotifications() {
       window.dispatchEvent(new CustomEvent('hqs-notifications-updated'))
       return updated
     })
-  }, [])
+  }, [session?.access_token])
 
   const clearAll = useCallback(() => {
-    setNotifications([])
+    setLocalNotifications([])
     persistNotifications([])
     window.dispatchEvent(new CustomEvent('hqs-notifications-updated'))
   }, [])
@@ -160,7 +232,9 @@ function NotificationRow({
 
   const handleClick = () => {
     onRead(item.id)
-    if (item.link) {
+    if (item.href) {
+      window.location.href = item.href
+    } else if (item.link) {
       navigateTo(item.link)
     }
   }
@@ -242,7 +316,7 @@ function NotificationsList({
         <h3
           className={cn('font-semibold', isMobile ? 'text-base' : 'text-sm')}
         >
-          Notificari
+          Notificări
         </h3>
         {notifications.some((n) => !n.read) && (
           <Button
@@ -256,9 +330,9 @@ function NotificationsList({
           >
             <CheckCheck className="size-3.5" />
             <span className="hidden sm:inline">
-              Marcheaza toate ca citite
+              Marchează toate ca citite
             </span>
-            <span className="sm:hidden">Marcheaza citite</span>
+            <span className="sm:hidden">Marchează citite</span>
           </Button>
         )}
       </div>
@@ -293,7 +367,7 @@ function NotificationsList({
             }}
           >
             <Trash2 className="size-3.5" />
-            Sterge toate
+            Șterge doar cele locale
           </Button>
         </div>
       )}
@@ -402,7 +476,7 @@ export function NotificationsPanel({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="right" className="w-full p-0 sm:max-w-sm">
           <SheetHeader className="sr-only">
-            <SheetTitle>Notificari</SheetTitle>
+            <SheetTitle>Notificări</SheetTitle>
           </SheetHeader>
           <div className="flex h-full flex-col p-4">{list}</div>
         </SheetContent>

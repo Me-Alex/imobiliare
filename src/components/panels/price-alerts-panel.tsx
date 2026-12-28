@@ -65,6 +65,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
   const navigateTo = useAppStore((state) => state.navigateTo)
   const { data: zones } = useZones()
   const [alerts, setAlerts] = useState<PriceAlert[]>([])
+  const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -90,7 +91,10 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
       })
       if (res.ok) {
         const data = await res.json()
-        setAlerts(data)
+        setAlerts(Array.isArray(data) ? data : (data.alerts ?? []))
+        setEmailConfigured(
+          Array.isArray(data) ? null : Boolean(data.delivery?.emailConfigured),
+        )
       } else if (res.status === 401 || res.status === 403) {
         setAlerts([])
       }
@@ -157,7 +161,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         return
       }
 
-      toast.success('Alerta de pret a fost creata cu succes!')
+      toast.success('Alerta a fost creată. Te notificăm în cont când apare o potrivire.')
       resetForm()
       fetchAlerts()
     } catch {
@@ -212,8 +216,14 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         <Separator className="mt-2" />
 
         <p className="mx-6 mt-4 rounded-lg border border-dashed p-3 text-xs leading-5 text-muted-foreground">
-          Alertele sunt salvate în contul tău, dar trimiterea automată nu este încă activă: nu
-          primești emailuri pentru ele. Până atunci, verificarea se face la vizită, în{' '}
+          Când o proprietate publicată intră în criteriile tale sau prețul ei înregistrat
+          scade, primești o notificare în cont (clopoțelul din antet).
+          {emailConfigured === true
+            ? ' Primești și un email pentru fiecare notificare.'
+            : emailConfigured === false
+              ? ' Emailul nu este încă configurat pe platformă, deci notificările apar doar în cont.'
+              : ''}{' '}
+          Căutările salvate rămân verificate la vizită, în{' '}
           <a href="/cont/cautari-salvate" className="font-medium text-primary underline">
             căutările salvate
           </a>

@@ -518,6 +518,8 @@ export function createD1Client(d1: D1Database) {
     marketData: createModelAdapter('MarketData', d1),
     newsletterSubscription: createModelAdapter('NewsletterSubscription', d1),
     priceAlert: createModelAdapter('PriceAlert', d1),
+    alertNotification: createModelAdapter('AlertNotification', d1),
+    notificationLog: createModelAdapter('NotificationLog', d1),
     vizionare: createModelAdapter('Vizionare', d1),
     zone: createModelAdapter('Zone', d1),
     user: createModelAdapter('User', d1),
@@ -681,6 +683,41 @@ CREATE TABLE IF NOT EXISTS UserProfile (
   updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS AlertNotification (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  userId TEXT,
+  alertId TEXT NOT NULL,
+  propertyId TEXT NOT NULL,
+  propertySlug TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  dedupeKey TEXT NOT NULL UNIQUE,
+  emailStatus TEXT NOT NULL DEFAULT 'PENDING',
+  emailError TEXT,
+  readAt TEXT,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS NotificationLog (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL,
+  "to" TEXT NOT NULL,
+  subject TEXT,
+  body TEXT NOT NULL,
+  template TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  error TEXT,
+  metadata TEXT NOT NULL DEFAULT '{}',
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+  sentAt TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_alertNotification_email ON AlertNotification(email, createdAt);
+CREATE INDEX IF NOT EXISTS idx_alertNotification_alert ON AlertNotification(alertId);
 CREATE INDEX IF NOT EXISTS idx_property_zone ON Property(zone);
 CREATE INDEX IF NOT EXISTS idx_property_type ON Property(type);
 CREATE INDEX IF NOT EXISTS idx_property_transaction ON Property(transaction);
