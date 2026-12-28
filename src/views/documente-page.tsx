@@ -616,7 +616,7 @@ export function DocumentePage() {
         <PageHero
           variant="simple"
           title="Documente"
-          description={choosingDossier || !selectedViewing ? 'Alege dosarul în care vrei să lucrezi.' : undefined}
+          description={choosingDossier || !selectedViewing ? 'Toate documentele tale, pe dosare. Cronologia completă — vizionare, ofertă, semnături — este în dosarul de tranzacție.' : undefined}
           showBackButton
           onBack={() => choosingDossier || !selectedViewing ? returnToWorkflow(navigateTo, 'dashboard') : chooseDossier(null)}
           backLabel={choosingDossier || !selectedViewing ? 'Înapoi la cont' : 'Toate dosarele'}
@@ -646,7 +646,7 @@ export function DocumentePage() {
         ) : (
           <>
             {choosingDossier || !selectedViewing ? <section aria-label="Alege dosarul" className="space-y-5">
-              <div><h2 className="text-lg font-semibold">Pentru ce proprietate?</h2><p className="mt-1 text-sm text-muted-foreground">Alege dosarul în care vrei să completezi date sau să consulți documente.</p></div>
+              <div><h2 className="text-lg font-semibold">Pentru ce proprietate?</h2><p className="mt-1 text-sm text-muted-foreground">Alege dosarul în care vrei să completezi date sau să consulți documente. Pentru etapa, oferta și cronologia unei tranzacții, deschide <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('deal-room')}>dosarele de tranzacție</button>.</p></div>
               {requestedAppointment && !selectedViewing && <p role="alert" className="text-sm text-destructive">Dosarul din link nu este disponibil pentru acest cont. Alege un dosar din listă.</p>}
               {viewings.length > 3 && <Input aria-label="Caută un dosar" placeholder="Proprietate sau client" value={dossierQuery} onChange={event => setDossierQuery(event.target.value)} />}
               {[{ title: 'În lucru', items: actionableViewings }, { title: 'Închise · doar consultare', items: closedViewings }].map(group => ({ ...group, items: group.items.filter(viewing => [viewing.propertyTitle, viewing.userName, viewing.userEmail].join(' ').toLocaleLowerCase('ro').includes(dossierQuery.trim().toLocaleLowerCase('ro'))) })).filter(group => group.items.length).map(group => <section key={group.title}>

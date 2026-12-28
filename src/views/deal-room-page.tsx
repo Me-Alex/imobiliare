@@ -200,7 +200,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
 
   return <div ref={workspaceRef} data-transaction-workspace className={`mx-auto min-w-0 space-y-6 px-4 py-6 sm:px-6 ${room ? 'max-w-3xl' : 'max-w-5xl'}`}>
     <div className="flex flex-wrap items-start justify-between gap-3">
-      {room ? <Button variant="link" className="min-h-11 whitespace-normal px-0" onClick={() => changeContext({ dealId: null, appointmentId: null })}>Toate tranzacțiile</Button> : <div className="min-w-0"><h1 id="transaction-list-title" tabIndex={-1} className="scroll-mt-36 text-2xl font-semibold">Tranzacții</h1><p className="mt-2 max-w-prose text-sm text-muted-foreground">Alege dosarul pentru a vedea ce urmează, oferta și documentele.</p></div>}
+      {room ? <Button variant="link" className="min-h-11 whitespace-normal px-0" onClick={() => changeContext({ dealId: null, appointmentId: null })}>Toate tranzacțiile</Button> : <div className="min-w-0"><h1 id="transaction-list-title" tabIndex={-1} className="scroll-mt-36 text-2xl font-semibold">Tranzacții</h1><p className="mt-2 max-w-prose text-sm text-muted-foreground">Fiecare dosar adună vizionarea, oferta, documentele, semnăturile și cronologia unei proprietăți. Alege dosarul pentru a vedea ce urmează și cine acționează.</p></div>}
       {refreshButton}
     </div>
     {!loaded ? <PageState tone={loadError ? 'error' : 'loading'} title={loadError ? 'Tranzacțiile nu sunt disponibile' : 'Încărcăm tranzacțiile'} description={loadError || 'Pregătim dosarele la care ai acces.'} /> : <>
@@ -218,7 +218,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
         {unresolvedContext && <div role="alert" className="rounded-lg border border-amber-300 p-4 text-sm"><p className="font-medium">{matches.length > 1 ? 'Această vizionare apare în mai multe dosare. Alege tranzacția.' : 'Dosarul cerut nu este disponibil pentru acest cont.'}</p><p className="mt-2">Alege explicit un dosar din listă sau revino la vizionări.</p><Button variant="outline" className="mt-3 min-h-11" onClick={() => { if (context.appointmentId) openViewing(context.appointmentId); else navigateTo('vizionarile-mele') }}>Înapoi la vizionări</Button></div>}
         <TransactionList rooms={rooms} role={profile.role} userId={userId} filters={filters} onFiltersChange={setFilters}
           onOpen={item => changeContext({ dealId: item.id, appointmentId: item.deal_appointments?.length === 1 ? item.deal_appointments[0].appointment_id : null })}
-          onViewings={() => navigateTo('vizionarile-mele')} />
+          onViewings={() => navigateTo('vizionarile-mele')} onCatalog={() => navigateTo('proprietati')} />
       </>}
     </>}
   </div>

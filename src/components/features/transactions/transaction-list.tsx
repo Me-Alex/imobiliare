@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import type { AccountRole } from '@/lib/account-roles'
 import { getTransactionProcess } from '@/lib/transaction-process'
 import { getActiveDealOffer, relationOne, type DealRoom } from '@/lib/transaction-workspace'
+import { STAGE_LABELS, caseLastActivity, documentReadiness } from '@/lib/case-file'
 
 export interface TransactionFilters {
   query: string
@@ -36,7 +37,7 @@ function searchable(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('ro').trim()
 }
 
-export function TransactionList({ rooms, role, userId, filters, onFiltersChange, onOpen, onViewings }: {
+export function TransactionList({ rooms, role, userId, filters, onFiltersChange, onOpen, onViewings, onCatalog }: {
   rooms: DealRoom[]
   role: AccountRole
   userId: string
@@ -44,6 +45,7 @@ export function TransactionList({ rooms, role, userId, filters, onFiltersChange,
   onFiltersChange: (filters: TransactionFilters) => void
   onOpen: (room: DealRoom) => void
   onViewings: () => void
+  onCatalog?: () => void
 }) {
   const rows = rooms.map(room => ({ room, process: getTransactionProcess(room, role, userId), client: getTransactionClient(room) }))
   const activeCount = rows.filter(row => row.process.phase !== 'closed').length
@@ -62,8 +64,8 @@ export function TransactionList({ rooms, role, userId, filters, onFiltersChange,
 
   if (!rooms.length) return <section className="border-y py-8">
     <h2 className="font-semibold">Nu ai încă un dosar de tranzacție</h2>
-    <p className="mt-2 max-w-prose text-sm text-muted-foreground">Dosarul adună vizionarea, oferta și documentele pentru aceeași proprietate.</p>
-    <Button className="mt-4 min-h-11" onClick={onViewings}>Vezi vizionările</Button>
+    <p className="mt-2 max-w-prose text-sm text-muted-foreground">Dosarul adună vizionarea, oferta, documentele și cronologia pentru aceeași proprietate. Se deschide după o vizionare sau o ofertă.</p>
+    <div className="mt-4 flex flex-wrap gap-2"><Button className="min-h-11" onClick={onViewings}>Vezi vizionările</Button>{onCatalog && <Button variant="outline" className="min-h-11" onClick={onCatalog}>Caută proprietăți</Button>}</div>
   </section>
 
   return <section aria-label="Lista tranzacțiilor" className="space-y-5">
@@ -79,6 +81,7 @@ export function TransactionList({ rooms, role, userId, filters, onFiltersChange,
           <span className="block text-base font-semibold">{relationOne(room.properties)?.title || room.title}</span>
           {role !== 'CLIENT' && <span className="mt-1 block text-sm text-muted-foreground">Client: {client}</span>}
           <span className="mt-2 block text-sm">{process.title}</span>
+          <span className="mt-1 block text-xs tabular-nums text-muted-foreground">Etapă: {STAGE_LABELS[room.stage]}{caseLastActivity(room) ? ` · ultima activitate ${formatTransactionDate(caseLastActivity(room))}` : ''}{documentReadiness(room).total ? ` · documente ${documentReadiness(room).complete}/${documentReadiness(room).total}` : ''}</span>
           <span className="mt-1 block text-xs text-muted-foreground">{process.phase === 'closed' ? 'Închis · doar consultare' : process.actionable ? 'De făcut de tine' : `Se așteaptă: ${process.actor.toLocaleLowerCase('ro')}`}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-primary">Deschide dosarul <ArrowRight aria-hidden="true" className="h-4 w-4" /></span>
