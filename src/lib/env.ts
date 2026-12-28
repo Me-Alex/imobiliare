@@ -48,6 +48,19 @@ const CHECKS: Array<{
   { name: 'DATABASE_URL', required: false },
   // Explicit demo catalogue opt-in; absent means demo only when unconfigured.
   { name: 'NEXT_PUBLIC_DEMO_MODE', required: false },
+  // Remaining optional integrations (Phase 6 inventory, docs/environment.md):
+  // absent = feature off or public default endpoint, never silently broken.
+  { name: 'CRM_TEAM_EMAILS', required: false },
+  { name: 'TWILIO_ACCOUNT_SID', required: false },
+  { name: 'TWILIO_AUTH_TOKEN', required: false },
+  { name: 'TWILIO_FROM_NUMBER', required: false },
+  { name: 'ZAI_API_URL', required: false, validate: isHttpUrl },
+  { name: 'ZAI_MODEL', required: false },
+  { name: 'OVERPASS_API_URL', required: false, validate: isHttpUrl },
+  { name: 'NOMINATIM_BASE_URL', required: false, validate: isHttpUrl },
+  { name: 'NEXT_PUBLIC_MAP_TILE_URL', required: false },
+  // Must stay unset in production: enables /dev/* preview routes.
+  { name: 'NEXT_PUBLIC_ENABLE_DEV_PREVIEWS', required: false },
 ]
 
 export function checkEnvironment(env: EnvSource): EnvCheck[] {

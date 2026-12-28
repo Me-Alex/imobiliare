@@ -46,26 +46,18 @@ export function CookieConsent() {
                 <div className="flex items-start gap-3">
                   <Cookie className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Folosim cookie-uri necesare și, cu acordul tău, cookie-uri pentru îmbunătățirea experienței.{' '}
+                    Nu folosim cookie-uri de urmărire sau marketing. Păstrăm local, în browser, doar ce e necesar funcționării: sesiune, preferințe, favorite.{' '}
                     <a href="/confidentialitate" className="font-medium text-foreground underline-offset-4 hover:underline">Detalii</a>
                   </p>
                 </div>
-                <div className="grid w-full shrink-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+                <div className="grid w-full shrink-0 sm:flex sm:w-auto sm:items-center">
                   <Button
                     variant="default"
                     size="sm"
                     className="w-full sm:w-auto"
-                    onClick={() => handleAccept('all')}
-                  >
-                    Acceptă toate
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
                     onClick={() => handleAccept('necessary')}
                   >
-                    Doar necesare
+                    Am înțeles
                   </Button>
                 </div>
               </div>

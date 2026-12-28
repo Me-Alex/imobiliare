@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Archivo, Fraunces } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/auth-context";
+import { siteUrl } from "@/lib/seo";
 
 // Editorial display face for headlines/zone pages. latin-ext carries
 // Romanian diacritics (ă â î ș ț); latin alone would fall back mid-word.
@@ -18,7 +19,11 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hqs-imobiliare.floreaalexandru2002.workers.dev"),
+  // siteUrl() validates NEXT_PUBLIC_SITE_URL and falls back to the
+  // workers.dev origin, so a malformed variable cannot crash the build.
+  metadataBase: new URL(siteUrl()),
+  // No root canonical here: it would be inherited by every page that
+  // does not set its own. Each public route declares its canonical.
   title: "HQS Imobiliare | Proprietăți în București",
   description:
     "Proprietăți de vânzare și închiriere în București, cu zone, prețuri orientative și instrumente pentru cumpărare, vânzare și închiriere.",
@@ -38,6 +43,15 @@ export const metadata: Metadata = {
     description:
       "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
     type: "website",
+    url: "/",
+    siteName: "HQS Imobiliare",
+    locale: "ro_RO",
+  },
+  twitter: {
+    card: "summary",
+    title: "HQS Imobiliare | Proprietăți în București",
+    description:
+      "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
   },
 };
 

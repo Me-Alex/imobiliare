@@ -1,10 +1,12 @@
 import type { MetadataRoute } from 'next'
-
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hqs-imobiliare.floreaalexandru2002.workers.dev'
+import { siteUrl } from '@/lib/seo'
 
 export default function robots(): MetadataRoute.Robots {
   return {
+    // /termeni and /confidentialitate are deliberately NOT disallowed:
+    // they carry a noindex meta tag, which crawlers can only honour if
+    // they are allowed to fetch the pages.
     rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/admin', '/cont', '/login', '/dev/', '/compara'] },
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    sitemap: `${siteUrl()}/sitemap.xml`,
   }
 }

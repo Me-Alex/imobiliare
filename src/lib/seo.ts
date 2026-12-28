@@ -11,7 +11,19 @@ export const DEFAULT_SITE_URL =
   'https://hqs-imobiliare.floreaalexandru2002.workers.dev'
 
 export function siteUrl(env: Record<string, string | undefined> = process.env): string {
-  return (env.NEXT_PUBLIC_SITE_URL?.trim() || DEFAULT_SITE_URL).replace(/\/$/, '')
+  const configured = env.NEXT_PUBLIC_SITE_URL?.trim()
+  if (!configured) return DEFAULT_SITE_URL
+  try {
+    const url = new URL(configured)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return DEFAULT_SITE_URL
+    // Origin only: a stray path/query in the variable must not leak into
+    // canonical, sitemap or JSON-LD URLs.
+    return url.origin
+  } catch {
+    // A malformed NEXT_PUBLIC_SITE_URL must not crash the build
+    // (metadataBase) or poison every absolute URL; fall back honestly.
+    return DEFAULT_SITE_URL
+  }
 }
 
 /** Escape a JSON-LD payload for safe inline <script> embedding. */
