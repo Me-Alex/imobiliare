@@ -64,7 +64,7 @@ describe('stale listings', () => {
     const queue = buildStaleQueue([seen, unseen], metrics, NOW)
     // seen: 118 days x1; unseen: 57 days x2 = 114 -> seen still first.
     expect(queue.map((item) => item.property.id)).toEqual(['seen', 'unseen'])
-    expect(queue[0].activity.views).toBe(40)
+    expect(queue[0]?.activity.views).toBe(40)
   })
 })
 

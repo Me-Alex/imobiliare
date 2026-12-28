@@ -51,8 +51,8 @@ function createUuid(): string {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
@@ -206,7 +206,8 @@ export function VirtualTourEditor({ value, onChange }: VirtualTourEditorProps) {
     setProcessing(false)
     updateScenes(nextScenes, value.entrySceneId || nextScenes[0]?.id || null)
     if (nextScenes.length > orderedScenes.length) {
-      setSelectedSceneId(nextScenes[orderedScenes.length].id)
+      const addedScene = nextScenes[orderedScenes.length]
+      if (addedScene) setSelectedSceneId(addedScene.id)
       toast.success(`${nextScenes.length - orderedScenes.length} panorame adăugate.`)
     }
     if (errors.length) toast.error('Unele panorame nu au fost adăugate', { description: errors.join(' ') })
@@ -217,7 +218,11 @@ export function VirtualTourEditor({ value, onChange }: VirtualTourEditorProps) {
     const nextIndex = index + direction
     if (index < 0 || nextIndex < 0 || nextIndex >= orderedScenes.length) return
     const next = [...orderedScenes]
-    ;[next[index], next[nextIndex]] = [next[nextIndex], next[index]]
+    const currentScene = next[index]
+    const targetScene = next[nextIndex]
+    if (!currentScene || !targetScene) return
+    next[index] = targetScene
+    next[nextIndex] = currentScene
     updateScenes(next)
   }
 

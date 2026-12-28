@@ -59,7 +59,7 @@ export function parseGalleryUrls(value: string | null | undefined): string[] {
   }
 }
 
-export function getPropertyImages(property: Property): string[] {
+export function getPropertyImages(property: Property): [string, ...string[]] {
   const gallery = parseGalleryUrls(property.galleryUrls)
   const fallback = '/property-placeholder.svg'
   const cover = property.coverUrl || gallery[0] || fallback

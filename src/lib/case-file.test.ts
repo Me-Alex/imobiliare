@@ -24,7 +24,7 @@ describe('buildCaseTimeline', () => {
   it('merges evidence newest-first and never invents events', () => {
     const timeline = buildCaseTimeline(room({ deal_appointments: [visit] }))
     expect(timeline.map(entry => entry.kind)).toEqual(['feedback', 'vizionare', 'vizionare', 'dosar'])
-    expect(timeline[0].detail).toContain('Notă 4/5')
+    expect(timeline[0]?.detail).toContain('Notă 4/5')
   })
 
   it('includes offer submission and terminal status change', () => {
@@ -35,8 +35,8 @@ describe('buildCaseTimeline', () => {
         created_at: '2026-12-06T10:00:00.000Z', updated_at: '2026-12-07T10:00:00.000Z',
       }],
     }))
-    expect(timeline[0].title).toContain('acceptat')
-    expect(timeline[1].title).toContain('Ofertă')
+    expect(timeline[0]?.title).toContain('acceptat')
+    expect(timeline[1]?.title).toContain('Ofertă')
   })
 
   it('skips undated or invalid records', () => {

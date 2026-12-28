@@ -151,6 +151,7 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
     ?? stages.find((stage) => stage.state === 'urgent')
     ?? stages.find((stage) => stage.state === 'active')
     ?? stages[0]
+  if (!primaryStage) throw new Error('Admin operations stages must not be empty')
   const healthPercent = Math.round((healthyStages / stages.length) * 100)
 
   return {

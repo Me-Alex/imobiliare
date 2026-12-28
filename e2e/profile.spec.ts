@@ -11,7 +11,7 @@ const destinations: Record<string, string[]> = {
 async function openProfile(page: Page, role = 'CLIENT') {
   test.skip(!accounts[role] || !process.env.AUTH_SMOKE_PASSWORD, 'Provide dedicated demo credentials.')
   await page.goto('/?page=login')
-  await page.getByLabel('Email', { exact: true }).fill(accounts[role])
+  await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
   await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
   const profileResponse = page.waitForResponse(response => response.url().includes('/rest/v1/profiles?') && response.request().method() === 'GET' && new URL(response.url()).searchParams.get('id')?.startsWith('eq.') === true && response.ok())
   await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
@@ -65,8 +65,8 @@ for (const role of Object.keys(destinations)) {
     test.setTimeout(180_000)
     const mock = await openProfile(page, role)
     const navigation = await openProfileNavigation(page)
-    await expect(navigation.getByRole('button')).toHaveCount(destinations[role].length)
-    for (const [index, destination] of destinations[role].entries()) {
+    await expect(navigation.getByRole('button')).toHaveCount((destinations[role] ?? []).length)
+    for (const [index, destination] of (destinations[role] ?? []).entries()) {
       await navigation.getByRole('button').nth(index).click()
       await expect(page).toHaveURL(new RegExp(`page=${destination}(?:&|$)`))
       await expect(page.locator('[data-profile-workspace]')).toBeHidden()

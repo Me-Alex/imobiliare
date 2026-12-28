@@ -143,7 +143,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
   const room = matches.length === 1 ? matches[0] : null
   const hasContext = Boolean(context.dealId || context.appointmentId)
   const unresolvedContext = loaded && hasContext && !room
-  const appointmentId = room ? context.appointmentId || (room.deal_appointments?.length === 1 ? room.deal_appointments[0].appointment_id : null) : null
+  const appointmentId = room ? context.appointmentId || (room.deal_appointments?.length === 1 ? room.deal_appointments[0]?.appointment_id ?? null : null) : null
   const roomId = room?.id || null
 
   useEffect(() => {
@@ -206,7 +206,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
     {!loaded ? <PageState tone={loadError ? 'error' : 'loading'} title={loadError ? 'Tranzacțiile nu sunt disponibile' : 'Încărcăm tranzacțiile'} description={loadError || 'Pregătim dosarele la care ai acces.'} /> : <>
       {loadError && <div role="alert" className="space-y-2 rounded-lg border border-destructive/40 p-3 text-sm"><p>{loadError}</p><p className="text-muted-foreground">Poți consulta dosarele și continua completarea. Salvarea revine după actualizarea datelor.</p><Button variant="outline" className="min-h-11" onClick={() => void loadRooms()}>Reîncearcă actualizarea</Button></div>}
       {room ? <>
-        {warnings[room.id]?.warning && <div role="alert" className="rounded-lg border border-amber-300 p-3 text-sm"><p>{warnings[room.id].warning}</p><Button variant="outline" className="mt-3 min-h-11" disabled={refreshing || Boolean(mutations[room.id])} onClick={() => void loadRooms()}>Verifică starea ofertelor</Button></div>}
+        {warnings[room.id]?.warning && <div role="alert" className="rounded-lg border border-amber-300 p-3 text-sm"><p>{warnings[room.id]?.warning}</p><Button variant="outline" className="mt-3 min-h-11" disabled={refreshing || Boolean(mutations[room.id])} onClick={() => void loadRooms()}>Verifică starea ofertelor</Button></div>}
         <TransactionDetail key={room.id} room={room} profile={profile} userId={userId} userEmail={userEmail} appointmentId={appointmentId}
           draft={drafts[room.id] || {}} busy={mutations[room.id] || null} readUnavailable={!active || refreshing || Boolean(loadError) || !readUsable.current} actionError={actionErrors[room.id]}
           onDraftChange={changes => setDrafts(previous => ({ ...previous, [room.id]: { ...previous[room.id], ...changes } }))}
@@ -217,7 +217,7 @@ function TransactionWorkspace({ userId, userEmail, profile, active }: { userId: 
       </> : <>
         {unresolvedContext && <div role="alert" className="rounded-lg border border-amber-300 p-4 text-sm"><p className="font-medium">{matches.length > 1 ? 'Această vizionare apare în mai multe dosare. Alege tranzacția.' : 'Dosarul cerut nu este disponibil pentru acest cont.'}</p><p className="mt-2">Alege explicit un dosar din listă sau revino la vizionări.</p><Button variant="outline" className="mt-3 min-h-11" onClick={() => { if (context.appointmentId) openViewing(context.appointmentId); else navigateTo('vizionarile-mele') }}>Înapoi la vizionări</Button></div>}
         <TransactionList rooms={rooms} role={profile.role} userId={userId} filters={filters} onFiltersChange={setFilters}
-          onOpen={item => changeContext({ dealId: item.id, appointmentId: item.deal_appointments?.length === 1 ? item.deal_appointments[0].appointment_id : null })}
+          onOpen={item => changeContext({ dealId: item.id, appointmentId: item.deal_appointments?.length === 1 ? item.deal_appointments[0]?.appointment_id ?? null : null })}
           onViewings={() => navigateTo('vizionarile-mele')} onCatalog={() => navigateTo('proprietati')} />
       </>}
     </>}

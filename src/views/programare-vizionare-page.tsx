@@ -55,8 +55,8 @@ function seedAvailability() {
           id: generateId(),
           staffId: staff.id,
           date: dateStr,
-          startTime: shuffledTimes[t][0],
-          endTime: shuffledTimes[t][1],
+          startTime: shuffledTimes[t]?.[0] ?? '',
+          endTime: shuffledTimes[t]?.[1] ?? '',
           isBooked: false,
           bookedBy: null,
           bookedByName: null,
@@ -158,10 +158,11 @@ export function ProgramareVizionarePage() {
       // itself is now persisted and protected by Supabase RLS.
       const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
       const slotIndex = slots.findIndex(s => s.id === selectedSlot.id)
-      if (slotIndex !== -1) {
-        slots[slotIndex].isBooked = true
-        slots[slotIndex].bookedBy = user.id
-        slots[slotIndex].bookedByName = user.user_metadata?.full_name || user.email || ''
+      const bookedSlot = slotIndex !== -1 ? slots[slotIndex] : undefined
+      if (bookedSlot) {
+        bookedSlot.isBooked = true
+        bookedSlot.bookedBy = user.id
+        bookedSlot.bookedByName = user.user_metadata?.full_name || user.email || ''
         saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots)
       }
 

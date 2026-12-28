@@ -95,12 +95,14 @@ function documentStage(requirements: readonly DealRequirement[]) {
   return { state: 'waiting' as const, value: 'în așteptare', summary }
 }
 
-function pickPrimary(stages: readonly DealRoomJourneyStage[]) {
-  return stages.find((stage) => stage.state === 'blocked')
+function pickPrimary(stages: readonly DealRoomJourneyStage[]): DealRoomJourneyStage {
+  const primary = stages.find((stage) => stage.state === 'blocked')
     ?? stages.find((stage) => stage.state === 'attention')
     ?? stages.find((stage) => stage.state === 'active')
     ?? stages.find((stage) => stage.state === 'waiting')
     ?? stages[stages.length - 1]
+  if (!primary) throw new Error('Deal room stages must not be empty')
+  return primary
 }
 
 export function getDealRoomJourney({

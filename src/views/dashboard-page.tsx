@@ -66,7 +66,7 @@ export function DashboardPage() {
       {cases.length > 4 && <Input aria-label="Caută un dosar" value={search} onChange={event => setSearch(event.target.value)} placeholder="Caută după proprietate sau client" className="mb-4" />}
       <section aria-label="Dosare în lucru">{groupAccountCases(active).map(group => <article key={group.id} className="mb-6">
         <h2 className="text-lg font-semibold">{group.title}</h2>
-        {renderCase(group.cases[0], false)}
+        {group.cases.slice(0, 1).map(item => renderCase(item, false))}
         {group.cases.length > 1 && <details className="mt-2"><summary className="cursor-pointer py-3 text-sm text-muted-foreground">Alte programări și dosare · {group.cases.length - 1}</summary>{group.cases.slice(1).map(item => renderCase(item, false))}</details>}
       </article>)}
         {!active.length && <p className="py-7 text-muted-foreground">{search ? 'Niciun dosar pentru această căutare.' : 'Nu ai dosare în lucru.'}</p>}

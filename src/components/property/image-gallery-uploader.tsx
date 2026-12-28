@@ -263,7 +263,9 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
   const setCover = (index: number) => {
     if (busyRef.current || index === 0) return
     const currentUrls = urlsRef.current
-    commitUrls([currentUrls[index], ...currentUrls.filter((_, currentIndex) => currentIndex !== index)])
+    const coverUrl = currentUrls[index]
+    if (!coverUrl) return
+    commitUrls([coverUrl, ...currentUrls.filter((_, currentIndex) => currentIndex !== index)])
   }
 
   const openFilePicker = () => {
@@ -404,7 +406,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <motion.figure
-                key={`cover-${urls[0].slice(0, 60)}`}
+                key={`cover-${urls[0]?.slice(0, 60) ?? ''}`}
                 layout
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}

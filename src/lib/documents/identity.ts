@@ -128,8 +128,9 @@ export function composeDocumentData(args: {
   const result: Record<string, string> = {}
   for (const field of args.fields) {
     // User value wins
-    if (args.userValues[field.key] !== undefined && args.userValues[field.key] !== '') {
-      result[field.key] = args.userValues[field.key]
+    const userValue = args.userValues[field.key]
+    if (userValue !== undefined && userValue !== '') {
+      result[field.key] = userValue
       continue
     }
     // Otherwise try auto-fill

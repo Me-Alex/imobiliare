@@ -104,8 +104,8 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
 
   // Touch / mouse swipe support
   const handlePointerDown = useCallback((e: React.MouseEvent | React.TouchEvent) => {
-    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
-    const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY
+    const clientX = 'touches' in e ? e.touches[0]?.clientX ?? 0 : e.clientX
+    const clientY = 'touches' in e ? e.touches[0]?.clientY ?? 0 : e.clientY
     setSwipeStart({ x: clientX, y: clientY })
   }, [])
 
@@ -115,7 +115,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
 
   const handlePointerUp = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!swipeStart) return
-    const clientX = 'changedTouches' in e ? e.changedTouches[0].clientX : e.clientX
+    const clientX = 'changedTouches' in e ? e.changedTouches[0]?.clientX ?? 0 : e.clientX
     const diff = clientX - swipeStart.x
     const absDiff = Math.abs(diff)
 
@@ -138,8 +138,10 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
     if (images.length > 1) {
       const nextIdx = (currentIndex + 1) % images.length
       const prevIdx = (currentIndex - 1 + images.length) % images.length
-      preload(images[nextIdx])
-      preload(images[prevIdx])
+      const nextImage = images[nextIdx]
+      const prevImage = images[prevIdx]
+      if (nextImage) preload(nextImage)
+      if (prevImage) preload(prevImage)
     }
   }, [currentIndex, images])
 

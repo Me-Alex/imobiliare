@@ -29,19 +29,25 @@ export function median(values: number[]): number | null {
   const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
   if (sorted.length === 0) return null
   const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  const upper = sorted[mid]
+  if (upper === undefined) return null
+  if (sorted.length % 2 === 1) return upper
+  const lower = sorted[mid - 1]
+  return lower === undefined ? null : (lower + upper) / 2
 }
 
 /** Linear-interpolation quantile (same method as numpy's default). */
 export function quantile(values: number[], q: number): number | null {
   const sorted = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
   if (sorted.length === 0) return null
-  if (sorted.length === 1) return sorted[0]
+  if (sorted.length === 1) return sorted[0] ?? null
   const pos = (sorted.length - 1) * Math.min(1, Math.max(0, q))
   const base = Math.floor(pos)
   const rest = pos - base
   const next = sorted[base + 1]
-  return next === undefined ? sorted[base] : sorted[base] + rest * (next - sorted[base])
+  const baseValue = sorted[base]
+  if (baseValue === undefined) return null
+  return next === undefined ? baseValue : baseValue + rest * (next - baseValue)
 }
 
 const SALE_VALUES = new Set(['sale', 'vanzare'])

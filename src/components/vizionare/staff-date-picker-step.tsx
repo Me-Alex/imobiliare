@@ -63,7 +63,7 @@ export function StaffDatePickerStep({
       const dayIndex = date.getDay() === 0 ? 6 : date.getDay() - 1
       days.push({
         date: toDateString(date),
-        dayName: DAY_NAMES_SHORT[dayIndex],
+        dayName: DAY_NAMES_SHORT[dayIndex] ?? '',
         dayNum: date.getDate(),
         month: date.toLocaleDateString('ro-RO', { month: 'short' }),
       })

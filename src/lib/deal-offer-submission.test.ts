@@ -37,7 +37,9 @@ it('does not substitute staff identity when the client profile is unavailable', 
 it('requires a client for a staff counteroffer', async () => {
   const request = input()
   request.room.primary_client_id = null
-  request.room.property_offers![0].user_id = null
+  const offer = request.room.property_offers?.[0]
+  if (!offer) throw new Error('Fixture must include an offer')
+  offer.user_id = null
   await expect(submitDealOffer(request)).rejects.toThrow('clientul tranzacției')
   expect(mocks.insert).not.toHaveBeenCalled()
 })
@@ -50,7 +52,9 @@ it('preserves the known parent client when the room has no primary client', asyn
 })
 it('does not retry a parent transition that already happened', async () => {
   const request = input()
-  request.room.property_offers![0].status = 'COUNTERED'
+  const offer = request.room.property_offers?.[0]
+  if (!offer) throw new Error('Fixture must include an offer')
+  offer.status = 'COUNTERED'
   expect(await submitDealOffer(request)).toEqual({ parentTransitionPending: false })
   expect(mocks.insert).toHaveBeenCalledTimes(1)
   expect(mocks.rpc).not.toHaveBeenCalled()
@@ -63,14 +67,18 @@ it('requires the selected parent to belong to the loaded room', async () => {
 it('keeps the parent offer currency and matching reference price when the listing currency differs', async () => {
   const request = input()
   request.room.properties = { id: 'property', title: 'Proprietate', price: 150000, currency: 'EUR' }
-  Object.assign(request.room.property_offers![0], { currency: 'USD', list_price: 170000 })
+  const offer = request.room.property_offers?.[0]
+  if (!offer) throw new Error('Fixture must include an offer')
+  Object.assign(offer, { currency: 'USD', list_price: 170000 })
   await submitDealOffer(request)
   expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({ currency: 'USD', list_price: 170000, offer_price: 120000 }))
 })
 it('never substitutes a price from a different currency when the parent reference is missing', async () => {
   const request = input()
   request.room.properties = { id: 'property', title: 'Proprietate', price: 150000, currency: 'EUR' }
-  request.room.property_offers![0].currency = 'USD'
+  const offer = request.room.property_offers?.[0]
+  if (!offer) throw new Error('Fixture must include an offer')
+  offer.currency = 'USD'
   await expect(submitDealOffer(request)).rejects.toThrow('Prețul de referință')
   expect(mocks.insert).not.toHaveBeenCalled()
 })
