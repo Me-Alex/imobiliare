@@ -1,13 +1,17 @@
 import type { MetadataRoute } from 'next'
+import { getPublishedPropertiesServer } from '@/lib/property-server'
+import { getZonesServer } from '@/lib/zone-server'
+import { buildSitemapEntries } from '@/lib/seo'
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://hqs-imobiliare.floreaalexandru2002.workers.dev'
+// Dynamic: real listings/zones only. Demo catalogue is excluded by
+// buildSitemapEntries; a configured-but-down data source yields the
+// static routes only rather than fabricated URLs.
+export const dynamic = 'force-dynamic'
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const routes = ['/', '/proprietati', '/analiza-piata', '/zone', '/servicii', '/evaluare', '/calculator-ipotecar', '/despre-noi', '/contact']
-  return routes.map((route, index) => ({
-    url: `${SITE_URL}${route}`,
-    lastModified: new Date(),
-    changeFrequency: index < 2 ? 'daily' : 'weekly',
-    priority: index === 0 ? 1 : index === 1 ? 0.9 : 0.7,
-  }))
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const [{ properties }, { zones }] = await Promise.all([
+    getPublishedPropertiesServer(500),
+    getZonesServer(),
+  ])
+  return buildSitemapEntries(properties, zones)
 }

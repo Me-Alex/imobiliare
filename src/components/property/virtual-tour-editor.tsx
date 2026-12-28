@@ -380,7 +380,7 @@ export function VirtualTourEditor({ value, onChange }: VirtualTourEditorProps) {
                     onClick={() => setSelectedSceneId(scene.id)}
                     className={`group flex w-full items-center gap-3 rounded-xl border p-2 text-left transition-colors ${scene.id === selectedScene?.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}
                   >
-                    <img src={scene.imageUrl} alt="" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
+                    <img loading="lazy" decoding="async" src={scene.imageUrl} alt="" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-xs font-semibold">{scene.title}</span>
                       <span className="mt-0.5 block text-[10px] text-muted-foreground">Camera {index + 1} · {scene.hotspots.length} legături</span>

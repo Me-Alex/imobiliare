@@ -226,7 +226,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
         aria-label="Expandeaza galeria"
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(currentImage) } }}
       >
-        <img
+        <img loading="lazy" decoding="async"
           src={images[currentImage] || coverImage}
           alt={`${title} - Imaginea ${currentImage + 1}`}
           className="w-full h-full object-cover transition-opacity duration-300"
@@ -292,7 +292,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
               onClick={() => setCurrentImage(i)}
               className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
-              <img src={img} alt="" className="w-full h-full object-cover" />
+              <img loading="lazy" decoding="async" src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>

@@ -210,7 +210,7 @@ function PropertyPreviewDialog({
         <div className="overflow-hidden rounded-2xl bg-card">
           <div className="relative aspect-[16/8] min-h-52 overflow-hidden bg-[radial-gradient(circle_at_top_right,var(--primary),transparent_45%),linear-gradient(135deg,var(--muted),var(--background))] sm:min-h-80">
             {form?.galleryUrls[0] ? (
-              <img
+              <img loading="lazy" decoding="async"
                 src={form.galleryUrls[0]}
                 alt={form.title || 'Coperta proprietății'}
                 className="h-full w-full object-cover"

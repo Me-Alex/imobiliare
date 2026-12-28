@@ -46,7 +46,7 @@ export function CompareTable({ properties, contexts, onRemove }: CompareTablePro
           return (
             <div key={property.id} className="overflow-hidden rounded-lg border bg-card">
               <div className="relative aspect-video">
-                <img src={coverImage} alt={property.title} className="h-full w-full object-cover" />
+                <img loading="lazy" decoding="async" src={coverImage} alt={property.title} className="h-full w-full object-cover" />
                 {onRemove && (
                   <Button
                     variant="secondary"

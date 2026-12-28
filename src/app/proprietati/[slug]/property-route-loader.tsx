@@ -7,7 +7,6 @@ import type { Property } from '@/lib/types'
 const PropertyRouteClient = dynamic(
   () => import('./property-route-client').then((module) => module.PropertyRouteClient),
   {
-    ssr: false,
     loading: () => (
       <div className="min-h-screen bg-background text-foreground">
         <div className="h-16 border-b bg-background" />

@@ -115,7 +115,7 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
               <div className="flex gap-3 sm:gap-4">
                 {prop.coverUrl ? (
                   <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={prop.coverUrl}
                       alt={prop.title}
                       className="w-full h-full object-cover"

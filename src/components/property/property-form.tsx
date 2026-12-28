@@ -830,7 +830,7 @@ export function PropertyForm({
           <PageSurface className="sticky top-24 overflow-hidden rounded-xl">
               <div className="relative aspect-[16/10] overflow-hidden bg-muted/50">
                 {form.galleryUrls[0] ? (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={form.galleryUrls[0]}
                     alt="Coperta selectată pentru anunț"
                     className="h-full w-full object-cover"

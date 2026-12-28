@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Archivo, Fraunces } from "next/font/google";
 import "./globals.css";
-import "leaflet/dist/leaflet.css";
 import { AuthProvider } from "@/contexts/auth-context";
 
 // Editorial display face for headlines/zone pages. latin-ext carries

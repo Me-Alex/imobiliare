@@ -214,7 +214,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                   <Loader2 className="h-8 w-8 animate-spin text-white/60" />
                 </div>
               )}
-              <img
+              <img loading="eager" decoding="async"
                 key={currentImage}
                 src={currentImage}
                 alt={`Imaginea ${currentIndex + 1}`}
@@ -264,7 +264,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                     }`}
                     aria-label={`Imaginea ${i + 1}`}
                   >
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={img}
                       alt=""
                       className="w-full h-full object-cover"

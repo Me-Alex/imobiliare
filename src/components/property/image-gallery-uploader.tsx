@@ -132,6 +132,10 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
     }
 
     for (const file of fileArray) {
+      if (!file.type.startsWith('image/')) {
+        toast.error(`„${file.name}” nu este o imagine`)
+        return
+      }
       if (file.size > MAX_FILE_SIZE) {
         toast.error(`„${file.name}” depășește limita de 10 MB`)
         return
@@ -407,7 +411,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                 exit={{ opacity: 0, scale: 0.98 }}
                 className="group relative min-h-64 overflow-hidden rounded-2xl border bg-muted shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
               >
-                <img
+                <img loading="lazy" decoding="async"
                   src={urls[0]}
                   alt="Fotografia de copertă a proprietății"
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
@@ -449,7 +453,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                     className="overflow-hidden rounded-xl border bg-card shadow-sm"
                   >
                     <div className="aspect-[4/3] overflow-hidden bg-muted">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={url}
                         alt={`Fotografia ${index + 1} a proprietății`}
                         className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"

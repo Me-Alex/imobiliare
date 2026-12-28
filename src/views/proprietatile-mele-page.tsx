@@ -237,7 +237,7 @@ export function ProprietatileMelePage() {
                       <div className="flex min-h-44 flex-col sm:flex-row">
                         <div className="relative min-h-44 bg-muted sm:w-40 sm:shrink-0">
                           {image ? (
-                            <img src={image} alt={`Coperta proprietății ${String(property.title)}`} className="absolute inset-0 h-full w-full object-cover" />
+                            <img loading="lazy" decoding="async" src={image} alt={`Coperta proprietății ${String(property.title)}`} className="absolute inset-0 h-full w-full object-cover" />
                           ) : (
                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                               <ImageOff className="h-7 w-7" />

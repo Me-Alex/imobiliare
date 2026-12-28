@@ -86,7 +86,7 @@ export function MyPropertiesList({
               <div className="flex gap-3 p-3 sm:gap-4 sm:p-4">
                 <div className="h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-primary/5 sm:h-28 sm:w-36">
                   {cover ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={cover}
                       alt={`Coperta proprietății ${property.title as string}`}
                       className="h-full w-full object-cover"
