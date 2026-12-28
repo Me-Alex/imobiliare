@@ -82,11 +82,19 @@ const itemVariants = {
   visible: { opacity: 1, y: 0 },
 }
 
+function initialFromUrl(param: string, fallback: number, min: number, max: number): number {
+  if (typeof window === 'undefined') return fallback
+  const raw = new URLSearchParams(window.location.search).get(param)
+  const value = raw === null ? Number.NaN : Number(raw)
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+}
+
 export function MortgageCalculator() {
-  const [propertyPrice, setPropertyPrice] = useState(150000)
-  const [downPaymentPercent, setDownPaymentPercent] = useState(20)
-  const [loanYears, setLoanYears] = useState(25)
-  const [annualRate, setAnnualRate] = useState(5.5)
+  // Prefill from listing links: ?pret=&avans=&ani=&dobanda=
+  const [propertyPrice, setPropertyPrice] = useState(() => initialFromUrl('pret', 150000, 1000, 10000000))
+  const [downPaymentPercent, setDownPaymentPercent] = useState(() => initialFromUrl('avans', 20, 0, 90))
+  const [loanYears, setLoanYears] = useState(() => initialFromUrl('ani', 25, 1, 35))
+  const [annualRate, setAnnualRate] = useState(() => initialFromUrl('dobanda', 5.5, 0, 30))
 
   const results = useMemo(
     () => calculateMortgage(propertyPrice, downPaymentPercent, loanYears, annualRate),

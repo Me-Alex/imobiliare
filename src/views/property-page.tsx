@@ -14,11 +14,9 @@ import {
   ChevronRight,
   Clock3,
   ExternalLink,
-  FileCheck2,
   FileText,
   GraduationCap,
   Heart,
-  ImageIcon,
   Info,
   Mail,
   MapPin,
@@ -46,6 +44,12 @@ import { useAuth } from '@/contexts/auth-context'
 import { useCoinActions } from '@/hooks/use-coin-actions'
 import { useProperties, useProperty } from '@/hooks/use-properties'
 import { PropertyShareButtons } from '@/components/property/property-share-buttons'
+import {
+  AffordabilityBlock,
+  DocumentsReadiness,
+  PriceContextBlock,
+  TrustChecklist,
+} from '@/components/property/listing-trust'
 import { PropertyCard } from '@/components/property/property-card'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
@@ -280,22 +284,25 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
               </p>
             </Section>
 
-            <Section title="Detalii, costuri și verificări" icon={ShieldCheck}>
-              <div className="grid gap-4 md:grid-cols-2">
-                <DetailGroup title="Caracteristici">
-                  <DetailRow label="An construcție" value={property.yearBuilt ? String(property.yearBuilt) : 'Nespecificat'} />
-                  <DetailRow label="Tip proprietate" value={typeLabel} />
-                  <DetailRow label="Tranzacție" value={transactionLabel} />
-                  <DetailRow label="Disponibilitate" value="Se confirmă la programare" />
-                </DetailGroup>
-                <DetailGroup title="Costuri și documente">
-                  <DetailRow label="Comision" value="Se precizează în oferta/contractul de intermediere" />
-                  <DetailRow label="Costuri lunare" value="Disponibile la cerere" />
-                  <DetailRow label="Clasă energetică" value="Certificatul se solicită agentului" />
-                  <DetailRow label="Ultima actualizare" value={formatPropertyUpdatedAt(property.updatedAt)} />
-                </DetailGroup>
-              </div>
-              <InfoBox text="Informațiile juridice, cadastrale și costurile finale se validează documentar înainte de semnarea unei tranzacții. Publicarea anunțului nu reprezintă o garanție juridică." />
+            <Section title="Caracteristici" icon={Building}>
+              <DetailGroup title="Detalii declarate în anunț">
+                <DetailRow label="An construcție" value={property.yearBuilt ? String(property.yearBuilt) : 'Nespecificat'} />
+                <DetailRow label="Tip proprietate" value={typeLabel} />
+                <DetailRow label="Tranzacție" value={transactionLabel} />
+                <DetailRow label="Ultima actualizare" value={formatPropertyUpdatedAt(property.updatedAt)} />
+              </DetailGroup>
+            </Section>
+
+            <Section title="Context de preț" icon={Scale}>
+              <PriceContextBlock property={property} candidates={candidateProperties} />
+            </Section>
+
+            <Section title="Verificări și transparență" icon={ShieldCheck}>
+              <TrustChecklist property={property} />
+            </Section>
+
+            <Section title="Cât te costă, de fapt" icon={Clock3}>
+              <AffordabilityBlock property={property} />
             </Section>
 
             <Section title={`Localizare în ${property.zone}`} icon={MapPin}>
@@ -328,15 +335,12 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
               </p>
             </Section>
 
-            <Section title="Planuri și documente" icon={FileText}>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <DocumentStatus icon={ImageIcon} title="Plan proprietate" status="La cerere" />
-                <DocumentStatus icon={FileCheck2} title="Certificat energetic" status="De confirmat" />
-                <DocumentStatus icon={ShieldCheck} title="Acte și cadastru" status="Verificare înainte de tranzacție" />
-              </div>
-              <Button variant="outline" className="mt-4 gap-2" onClick={() => openContact('documents')}>
-                <Mail className="h-4 w-4" /> Solicită documentele disponibile
-              </Button>
+            <Section title="Documente necesare tranzacției" icon={FileText}>
+              <DocumentsReadiness
+                property={property}
+                isAuthenticated={Boolean(user)}
+                onRequestDocuments={() => openContact('documents')}
+              />
             </Section>
 
             <Separator />
@@ -352,7 +356,11 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   </Avatar>
                   <div className="min-w-0">
                     <p className="font-semibold">Echipa HQS Imobiliare</p>
-                    <p className="text-xs text-muted-foreground">Consultanță pentru această proprietate</p>
+                    <p className="text-xs text-muted-foreground">
+                      {property.isDemo
+                        ? 'Anunț demonstrativ — fără agent responsabil'
+                        : 'Agentul responsabil nu este publicat în anunț'}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
@@ -600,15 +608,6 @@ function NearbyLink({ icon: Icon, label, href }: { icon: React.ElementType; labe
   )
 }
 
-function DocumentStatus({ icon: Icon, title, status }: { icon: React.ElementType; title: string; status: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-none">
-      <Icon className="h-5 w-5 text-primary" />
-      <p className="mt-3 text-sm font-semibold">{title}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{status}</p>
-    </div>
-  )
-}
 
 function PropertyUnavailable({ standalone }: { standalone: boolean }) {
   return (
