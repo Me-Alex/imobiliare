@@ -52,6 +52,12 @@ describe('caseLastActivity', () => {
     expect(caseLastActivity(room({ deal_appointments: [visit] }))).toBe('2026-12-05T11:00:00.000Z')
     expect(caseLastActivity(room())).toBe('2026-12-02T10:00:00.000Z')
   })
+  it('includes extra activity times (latest deal message) and ignores invalid ones', () => {
+    expect(caseLastActivity(room(), ['2026-12-20T09:00:00.000Z', null, 'nu-i-data']))
+      .toBe('2026-12-20T09:00:00.000Z')
+    expect(caseLastActivity(room(), ['2026-11-01T09:00:00.000Z']))
+      .toBe('2026-12-02T10:00:00.000Z')
+  })
 })
 
 describe('buildCaseChecklist', () => {

@@ -39,6 +39,12 @@ export async function GET(request: NextRequest) {
       title: row.title,
       message: row.message,
       propertySlug: row.propertySlug,
+      // deal_message rows carry the deal id in alertId (slice 5); the
+      // link opens the case file, not the listing.
+      href:
+        row.kind === 'deal_message'
+          ? `/cont/tranzactii?deal=${row.alertId}`
+          : `/proprietati/${row.propertySlug}`,
       read: row.readAt != null,
       createdAt:
         row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
