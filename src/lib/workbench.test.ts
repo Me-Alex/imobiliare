@@ -66,6 +66,32 @@ describe('stale listings', () => {
     expect(queue.map((item) => item.property.id)).toEqual(['seen', 'unseen'])
     expect(queue[0]?.activity.views).toBe(40)
   })
+
+  it('notes a recent recorded price cut that still produced no demand', () => {
+    const cut = assessStaleListing(
+      property({
+        price: 115000,
+        price_last_change_at: '2026-12-20T12:00:00Z',
+        previous_price: 120000,
+        previous_currency: 'EUR',
+        price_change_percent: -4.17,
+      }),
+      sumListingActivity([]),
+      NOW,
+    )
+    expect(cut.reasons.join(' ')).toContain('preț redus acum 8 zile cu 4,2%')
+
+    const oldCut = assessStaleListing(
+      property({
+        price_last_change_at: '2026-10-20T12:00:00Z',
+        previous_price: 120000,
+        price_change_percent: -4.17,
+      }),
+      sumListingActivity([]),
+      NOW,
+    )
+    expect(oldCut.reasons.join(' ')).not.toContain('preț redus')
+  })
 })
 
 describe('viewing feedback summary', () => {

@@ -194,6 +194,11 @@ export interface CompareContext {
   daysOnMarket: number | null
   trustCompleted: number
   trustTotal: number
+  /** Last recorded price change (Phase 5 slice 2); nulls when none recorded. */
+  priceLastChangeAt: string | null
+  previousPrice: number | null
+  previousCurrency: string | null
+  priceChangePercent: number | null
 }
 
 /** Context per compared listing, computed from the full catalogue. */
@@ -212,6 +217,10 @@ export function buildCompareContexts(
     const evidence = evidenceByZone.get(zoneKey)!
     const context = priceContext(property, evidence.medianPricePerSqm, evidence.saleSample)
     const checklist = deriveTrustChecklist(property)
+    // The compared rows may come from the D1 legacy shape; the catalogue
+    // entry (Supabase-merged) carries the recorded price-change summary.
+    const catalogueEntry = catalogue.find((entry) => entry.id === property.id)
+    const summarySource = property.priceLastChangeAt ? property : catalogueEntry
     contexts[property.id] = {
       zoneDeltaPercent: context?.deltaPercent ?? null,
       zoneMedianPricePerSqm: context?.zoneMedianPricePerSqm ?? null,
@@ -219,6 +228,10 @@ export function buildCompareContexts(
       daysOnMarket: daysOnMarket(property.createdAt, now),
       trustCompleted: checklist.filter((item) => item.status !== 'necompletat').length,
       trustTotal: checklist.length,
+      priceLastChangeAt: summarySource?.priceLastChangeAt ?? null,
+      previousPrice: summarySource?.previousPrice ?? null,
+      previousCurrency: summarySource?.previousCurrency ?? null,
+      priceChangePercent: summarySource?.priceChangePercent ?? null,
     }
   }
   return contexts
@@ -388,6 +401,34 @@ export function buildCompareRows(
       bestIndex: uniqueBestIndex(
         properties.map((p) => contexts[p.id]?.zoneDeltaPercent ?? null),
         'low',
+      ),
+    },
+    {
+      key: 'priceChange',
+      label: 'Ultima modificare de preț înregistrată',
+      values: properties.map((p) => {
+        const ctx = contexts[p.id]
+        const lastChangeAt = ctx?.priceLastChangeAt ?? p.priceLastChangeAt ?? null
+        const previousPrice = ctx?.previousPrice ?? p.previousPrice ?? null
+        const percent = ctx?.priceChangePercent ?? p.priceChangePercent ?? null
+        if (p.isDemo) return 'Demo — fără istoric'
+        if (!lastChangeAt || previousPrice === null) return '—'
+        const date = new Date(lastChangeAt).toLocaleDateString('ro-RO', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+        const percentText =
+          percent === null ? '' : ` (${percent > 0 ? '+' : ''}${num(percent)}%)`
+        const previousCurrency = ctx?.previousCurrency ?? p.previousCurrency ?? p.currency
+        const money = (value: number, currency: string) =>
+          currency === 'EUR'
+            ? eur(value)
+            : `${Math.round(Math.abs(value)).toLocaleString('ro-RO')} ${currency}`
+        return `${money(previousPrice, previousCurrency)} → ${money(p.price, p.currency)}${percentText}, ${date}`
+      }),
+      raw: properties.map(
+        (p) => contexts[p.id]?.priceChangePercent ?? p.priceChangePercent ?? null,
       ),
     },
     {

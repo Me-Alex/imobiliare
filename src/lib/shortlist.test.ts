@@ -58,6 +58,10 @@ const ctx = (overrides: Partial<CompareContext> = {}): CompareContext => ({
   daysOnMarket: 10,
   trustCompleted: 2,
   trustTotal: 8,
+  priceLastChangeAt: null,
+  previousPrice: null,
+  previousCurrency: null,
+  priceChangePercent: null,
   ...overrides,
 })
 
@@ -182,6 +186,32 @@ describe('compare rows', () => {
     expect(contexts.a?.zoneMedianPricePerSqm).toBe(2500)
     expect(contexts.a?.zoneDeltaPercent).toBeCloseTo(-20)
     expect(contexts.a?.daysOnMarket).toBe(26)
+  })
+
+  it('carries the recorded price-change summary from the catalogue entry', () => {
+    const compared = [prop({ id: 'a', price: 115000 })]
+    const catalogue = [
+      prop({
+        id: 'a',
+        price: 115000,
+        priceLastChangeAt: '2026-12-20T10:00:00Z',
+        previousPrice: 120000,
+        previousCurrency: 'EUR',
+        priceChangePercent: -4.17,
+      }),
+      prop({ id: 'b', price: 150000 }),
+    ]
+    const contexts = buildCompareContexts(compared, catalogue, new Date('2026-12-28T00:00:00Z'))
+    expect(contexts.a?.previousPrice).toBe(120000)
+    expect(contexts.a?.priceChangePercent).toBeCloseTo(-4.17)
+    const rows = buildCompareRows(
+      [compared[0]!, catalogue[1]!],
+      { a: contexts.a!, b: ctx() },
+    )
+    const row = rows.find((r) => r.key === 'priceChange')
+    expect(row?.values[0]).toContain('120.000')
+    expect(row?.values[0]).toContain('115.000')
+    expect(row?.values[1]).toBe('—')
   })
 })
 

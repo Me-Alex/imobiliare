@@ -1,3 +1,11 @@
+import {
+  isPriceHistoryMissingError,
+  lastChangeSummariesByProperty,
+  normalizePriceHistory,
+  PRICE_HISTORY_CATALOG_LIMIT,
+  PRICE_HISTORY_DETAIL_LIMIT,
+  summarizePriceHistory,
+} from '@/lib/price-history'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import {
   isTrustSchemaMissingError,
@@ -178,6 +186,39 @@ function normalizeProperty(row: RawProperty): Property {
   }
 }
 
+const PRICE_HISTORY_SELECT =
+  'id,property_id,old_price,new_price,currency,old_currency,changed_at,source'
+
+/**
+ * Attach the last recorded price change to catalog listings (Phase 5
+ * slice 2), so favorites/compare can show it without a per-listing query.
+ * One bounded newest-first read across the page; a listing whose last
+ * change fell outside the bound gets no summary, never a wrong one.
+ * Pre-migration the table is absent and listings pass through unchanged.
+ */
+async function attachPriceChangeSummaries(properties: Property[]): Promise<Property[]> {
+  if (properties.length === 0) return properties
+  const { data, error } = await supabase
+    .from('property_price_history')
+    .select(PRICE_HISTORY_SELECT)
+    .in('property_id', properties.map((property) => property.id))
+    .neq('source', 'initial')
+    .order('changed_at', { ascending: false })
+    .limit(PRICE_HISTORY_CATALOG_LIMIT)
+  if (error) {
+    if (!isPriceHistoryMissingError(error)) {
+      console.warn('Price history unavailable:', error.message)
+    }
+    return properties
+  }
+  const summaries = lastChangeSummariesByProperty(data)
+  if (summaries.size === 0) return properties
+  return properties.map((property) => {
+    const summary = summaries.get(property.id)
+    return summary ? { ...property, ...summary } : property
+  })
+}
+
 export async function getPublishedSupabaseProperties(): Promise<Property[]> {
   if (!isSupabaseConfigured) return []
   const query = (select: string) => supabase
@@ -194,7 +235,8 @@ export async function getPublishedSupabaseProperties(): Promise<Property[]> {
     console.warn('Supabase properties unavailable:', error.message)
     return []
   }
-  return ((data || []) as unknown as RawProperty[]).map(normalizeProperty)
+  const properties = ((data || []) as unknown as RawProperty[]).map(normalizeProperty)
+  return attachPriceChangeSummaries(properties)
 }
 
 export async function getPublishedSupabasePropertyBySlug(slug: string): Promise<Property | null> {
@@ -213,5 +255,36 @@ export async function getPublishedSupabasePropertyBySlug(slug: string): Promise<
     console.warn('Supabase property unavailable:', error.message)
     return null
   }
-  return data ? normalizeProperty(data as unknown as RawProperty) : null
+  if (!data) return null
+  const property = normalizeProperty(data as unknown as RawProperty)
+
+  // Recorded price history for the detail page, bounded and newest first.
+  // Pre-migration the table is absent: priceHistory stays unset and the
+  // detail keeps its honest "Indisponibil" state.
+  const history = await supabase
+    .from('property_price_history')
+    .select(PRICE_HISTORY_SELECT)
+    .eq('property_id', property.id)
+    .order('changed_at', { ascending: false })
+    .limit(PRICE_HISTORY_DETAIL_LIMIT)
+  if (history.error) {
+    if (!isPriceHistoryMissingError(history.error)) {
+      console.warn('Price history unavailable:', history.error.message)
+    }
+    return property
+  }
+  const entries = normalizePriceHistory(history.data)
+  const { lastChange } = summarizePriceHistory(entries)
+  return {
+    ...property,
+    priceHistory: entries,
+    ...(lastChange
+      ? {
+          priceLastChangeAt: lastChange.priceLastChangeAt,
+          previousPrice: lastChange.previousPrice,
+          previousCurrency: lastChange.previousCurrency,
+          priceChangePercent: lastChange.priceChangePercent,
+        }
+      : {}),
+  }
 }

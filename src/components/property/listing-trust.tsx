@@ -6,7 +6,13 @@ import { Calculator, CheckCircle2, CircleAlert, FileText, Info, ShieldCheck } fr
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { formatPrice, formatPricePerSqm } from '@/lib/utils'
+import {
+  PRICE_HISTORY_DETAIL_LIMIT,
+  PRICE_HISTORY_SOURCE_LABELS,
+  priceChangePercent,
+  summarizePriceHistory,
+} from '@/lib/price-history'
+import { formatDateRO, formatPrice, formatPricePerSqm } from '@/lib/utils'
 import type { Property } from '@/lib/types'
 import { computeZoneEvidence, transactionKind } from '@/lib/zone-evidence'
 import {
@@ -83,6 +89,143 @@ export function TrustChecklist({ property }: { property: Property }) {
   )
 }
 
+const HISTORY_SHOWN = 10
+
+function percentLabel(percent: number): string {
+  const sign = percent > 0 ? '+' : ''
+  return `${sign}${percent.toLocaleString('ro-RO', { maximumFractionDigits: 1 })}%`
+}
+
+/**
+ * Recorded price history (Phase 5 slice 2). Absent history (pre-migration,
+ * demo, D1 legacy) keeps the honest "Indisponibil" state; a lone initial
+ * baseline says recording started then and claims no earlier knowledge.
+ */
+function PriceHistoryCell({ property }: { property: Property }) {
+  const summary = property.priceHistory ? summarizePriceHistory(property.priceHistory) : null
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        Istoric de preț
+      </p>
+      {property.isDemo ? (
+        <>
+          <p className="mt-1 font-display text-xl font-medium">Demo</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Anunț demonstrativ — nu are istoric de preț.
+          </p>
+        </>
+      ) : !summary ? (
+        <>
+          <p className="mt-1 font-display text-xl font-medium">Indisponibil</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Nu înregistrăm încă modificările de preț ale anunțurilor.
+          </p>
+        </>
+      ) : summary.entries.length === 0 ? (
+        <>
+          <p className="mt-1 font-display text-xl font-medium">Fără înregistrări</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Acest anunț nu are încă o înregistrare în istoricul de preț.
+          </p>
+        </>
+      ) : summary.onlyInitial ? (
+        <>
+          <p className="mt-1 font-display text-xl font-medium">Fără modificări</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Înregistrare din{' '}
+            {summary.recordingSince ? formatDateRO(summary.recordingSince.slice(0, 10)) : '—'}.
+            Nicio modificare de preț înregistrată; modificările dinaintea activării istoricului
+            nu sunt cunoscute.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 font-display text-xl font-medium tabular-nums">
+            {summary.lastChange?.priceChangePercent !== null &&
+            summary.lastChange?.priceChangePercent !== undefined
+              ? percentLabel(summary.lastChange.priceChangePercent)
+              : `${summary.changeCount} ${summary.changeCount === 1 ? 'modificare' : 'modificări'}`}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {summary.lastChange
+              ? `Ultima modificare: ${formatPrice(summary.lastChange.previousPrice, summary.lastChange.previousCurrency)} → ${formatPrice(summary.lastChange.newPrice, summary.lastChange.currency)}, ${formatDateRO(summary.lastChange.priceLastChangeAt.slice(0, 10))}.`
+              : null}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+function PriceHistoryList({ property }: { property: Property }) {
+  if (property.isDemo || !property.priceHistory || property.priceHistory.length === 0) {
+    return null
+  }
+  const summary = summarizePriceHistory(property.priceHistory)
+  if (summary.onlyInitial) return null
+  const shown = summary.entries.slice(0, HISTORY_SHOWN)
+  const hiddenCount = summary.entries.length - shown.length
+  const boundedOut =
+    summary.entries.length >= PRICE_HISTORY_DETAIL_LIMIT && summary.recordingSince === null
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        Modificări de preț înregistrate
+      </p>
+      <ul className="mt-2 divide-y divide-border">
+        {shown.map((entry, index) => {
+          const percent = priceChangePercent(
+            entry.oldPrice,
+            entry.newPrice,
+            entry.oldCurrency ?? entry.currency,
+            entry.currency,
+          )
+          return (
+            <li
+              key={entry.id ?? `${entry.changedAt}-${index}`}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm"
+            >
+              <span className="text-muted-foreground tabular-nums">
+                {formatDateRO(entry.changedAt.slice(0, 10))}
+              </span>
+              {entry.source === 'initial' || entry.oldPrice === null ? (
+                <span className="tabular-nums">
+                  Preț inițial înregistrat: {formatPrice(entry.newPrice, entry.currency)}
+                </span>
+              ) : (
+                <span className="tabular-nums">
+                  {formatPrice(entry.oldPrice, entry.oldCurrency ?? entry.currency)} →{' '}
+                  <strong>{formatPrice(entry.newPrice, entry.currency)}</strong>
+                  {percent !== null ? (
+                    <span className={percent < 0 ? 'font-semibold text-primary' : 'font-semibold'}>
+                      {' '}
+                      ({percentLabel(percent)})
+                    </span>
+                  ) : null}
+                </span>
+              )}
+              <span className="w-full text-xs text-muted-foreground sm:w-auto">
+                {PRICE_HISTORY_SOURCE_LABELS[entry.source]}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        {hiddenCount > 0
+          ? `+ încă ${hiddenCount} ${hiddenCount === 1 ? 'înregistrare mai veche' : 'înregistrări mai vechi'}. `
+          : null}
+        {boundedOut
+          ? `Afișăm cele mai recente ${PRICE_HISTORY_DETAIL_LIMIT} de înregistrări. `
+          : summary.recordingSince
+            ? `Înregistrare din ${formatDateRO(summary.recordingSince.slice(0, 10))}; modificările dinaintea activării istoricului nu sunt cunoscute.`
+            : 'Modificările dinaintea activării istoricului nu sunt cunoscute.'}
+      </p>
+    </div>
+  )
+}
+
 export function PriceContextBlock({
   property,
   candidates,
@@ -126,16 +269,10 @@ export function PriceContextBlock({
           </p>
           <p className="mt-1 text-xs text-muted-foreground">de la publicarea anunțului</p>
         </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            Istoric de preț
-          </p>
-          <p className="mt-1 font-display text-xl font-medium">Indisponibil</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Nu înregistrăm încă modificările de preț ale anunțurilor.
-          </p>
-        </div>
+        <PriceHistoryCell property={property} />
       </div>
+
+      <PriceHistoryList property={property} />
 
       <div className="mt-4 border-t border-border pt-4 text-sm leading-relaxed">
         {property.isDemo ? (

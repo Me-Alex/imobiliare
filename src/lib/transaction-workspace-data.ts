@@ -3,6 +3,11 @@
  * `transaction-workspace.ts` (which re-exports this module and the core
  * types/logic, so existing importers are unchanged).
  */
+import {
+  isPriceHistoryMissingError,
+  lastChangeSummariesByProperty,
+  PRICE_HISTORY_CATALOG_LIMIT,
+} from '@/lib/price-history'
 import { supabase } from '@/lib/supabase'
 import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
 import type { AccountRole } from '@/lib/account-roles'
@@ -264,8 +269,36 @@ export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountR
   if (eventResult.error) throw eventResult.error
   if (comparableResult.error) throw comparableResult.error
 
+  // Last recorded price change per listing (Phase 5 slice 2) so the stale
+  // queue can note a recent cut. Pre-migration the table is absent and
+  // listings simply carry no summary — never an error for the snapshot.
+  const historyResult = await supabase
+    .from('property_price_history')
+    .select('id,property_id,old_price,new_price,currency,old_currency,changed_at,source')
+    .in('property_id', ids)
+    .neq('source', 'initial')
+    .order('changed_at', { ascending: false })
+    .limit(PRICE_HISTORY_CATALOG_LIMIT)
+  if (historyResult.error && !isPriceHistoryMissingError(historyResult.error)) {
+    console.warn('Price history unavailable:', historyResult.error.message)
+  }
+  const summaries: ReturnType<typeof lastChangeSummariesByProperty> = historyResult.error
+    ? new Map()
+    : lastChangeSummariesByProperty(historyResult.data)
+  const propertiesWithHistory = properties.map((property) => {
+    const summary = summaries.get(property.id)
+    if (!summary) return property
+    return {
+      ...property,
+      price_last_change_at: summary.priceLastChangeAt,
+      previous_price: summary.previousPrice,
+      previous_currency: summary.previousCurrency,
+      price_change_percent: summary.priceChangePercent,
+    }
+  })
+
   return {
-    properties,
+    properties: propertiesWithHistory,
     metrics: (metricsResult.data ?? []) as unknown as PropertyMetric[],
     appointments: (appointmentResult.data ?? []) as Array<Record<string, unknown>>,
     requirements: (requirementsResult.data ?? []) as Array<Record<string, unknown>>,

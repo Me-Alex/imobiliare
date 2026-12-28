@@ -65,6 +65,12 @@ export interface WorkspaceProperty {
   trust_verification_status?: string | null
   trust_verified_at?: string | null
   trust_reviewed_at?: string | null
+  // Last recorded price change (Phase 5 slice 2), attached by the owner
+  // snapshot from property_price_history; absent pre-migration.
+  price_last_change_at?: string | null
+  previous_price?: number | null
+  previous_currency?: string | null
+  price_change_percent?: number | null
   created_at?: string | null
   updated_at?: string | null
   virtual_tours?: Array<{
