@@ -1,4 +1,8 @@
 import {
+  createEmptyTrustFormFields,
+  type TrustFormFields,
+} from '@/lib/trust-fields'
+import {
   EMPTY_VIRTUAL_TOUR_DRAFT,
   type VirtualTourDraft,
 } from '@/lib/virtual-tours'
@@ -25,6 +29,8 @@ export interface PropertyFormData {
   coverUrl: string
   galleryUrls: string[]
   virtualTour: VirtualTourDraft
+  /** Declared transparency data (Phase 5); all optional, empty = undeclared. */
+  trust: TrustFormFields
 }
 
 export function createEmptyPropertyFormData(): PropertyFormData {
@@ -53,5 +59,6 @@ export function createEmptyPropertyFormData(): PropertyFormData {
       ...EMPTY_VIRTUAL_TOUR_DRAFT,
       scenes: [],
     },
+    trust: createEmptyTrustFormFields(),
   }
 }

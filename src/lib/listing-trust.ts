@@ -1,15 +1,24 @@
 import type { Property } from './types'
+import {
+  CADASTRE_STATUS_LABELS,
+  COMMISSION_PAYER_LABELS,
+  DOCUMENTS_STATUS_LABELS,
+  RESPONSIBLE_ROLE_LABELS,
+  type CadastreStatus,
+  type CommissionPayer,
+  type DocumentsStatus,
+  type ResponsibleRole,
+} from './trust-fields'
 import { transactionKind } from './zone-evidence'
 
 /**
  * Listing trust + affordability logic.
  *
- * Data reality (inventoried 2026-12-28): the Property model has NO fields
- * for commission, monthly costs, energy class, cadastre, verification,
- * agent/owner identity, or price history. This module therefore derives
- * an honest structured status per item — "necompletat" until the data
- * exists — and reads optional extended fields if a future API provides
- * them, so declared/verified states appear only with real data (+date).
+ * Phase 5 slice 1 gave the Property model real trust fields (see
+ * trust-fields.ts), but they are optional and absent pre-migration or
+ * when the publisher declared nothing. This module therefore derives an
+ * honest structured status per item — "necompletat" until data exists —
+ * so declared/verified states appear only with real data (+date).
  * Nothing here invents values, dates, or names.
  */
 
@@ -70,6 +79,7 @@ function fieldItem(
   base: { key: string; label: string; missingDetail: string; nextStep: string },
   value: string | null,
   verifiedAt: string | null,
+  rejectedAt: string | null = null,
 ): TrustItem {
   if (!value) {
     return { key: base.key, label: base.label, status: 'necompletat', detail: base.missingDetail, nextStep: base.nextStep }
@@ -84,7 +94,16 @@ function fieldItem(
       nextStep: base.nextStep,
     }
   }
-  return { key: base.key, label: base.label, status: 'declarat', detail: value, nextStep: base.nextStep }
+  const rejectedDate = rejectedAt ? formatDateRo(rejectedAt) : null
+  return {
+    key: base.key,
+    label: base.label,
+    status: 'declarat',
+    detail: rejectedDate
+      ? `${value} · verificare administrativă respinsă la ${rejectedDate} — cere documentele justificative`
+      : value,
+    nextStep: base.nextStep,
+  }
 }
 
 export function deriveTrustChecklist(property: Property): TrustItem[] {
@@ -107,16 +126,64 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
   }
 
   const e = ext(property)
-  const verifiedAt = strField(e, 'verifiedAt', 'verificationDate')
-  const agentName = strField(e, 'agentName', 'ownerName', 'responsibleAgent')
+  // "Verificat" needs the admin status AND the date; a bare legacy date
+  // (no status field at all) still counts, a REJECTED review never does.
+  const verificationStatus = strField(e, 'trustVerificationStatus')
+  const verifiedAt = verificationStatus === 'REJECTED' || verificationStatus === 'UNVERIFIED'
+    ? null
+    : strField(e, 'verifiedAt', 'verificationDate')
+  const rejectedAt = verificationStatus === 'REJECTED'
+    ? strField(e, 'trustReviewedAt')
+    : null
+  const responsibleName = strField(e, 'responsibleName', 'agentName', 'ownerName', 'responsibleAgent')
+  const responsibleRole = strField(e, 'responsibleRole') as ResponsibleRole | null
+  const agentName = responsibleName
+    ? responsibleRole && RESPONSIBLE_ROLE_LABELS[responsibleRole]
+      ? `${responsibleName} (${RESPONSIBLE_ROLE_LABELS[responsibleRole]})`
+      : responsibleName
+    : null
+  const commissionType = strField(e, 'commissionType')
   const commissionPct = numField(e, 'commissionPercent', 'commissionPct')
+  const commissionAmount = numField(e, 'commissionAmount')
+  const commissionCurrency = strField(e, 'commissionCurrency') ?? property.currency
+  const commissionPayer = strField(e, 'commissionPayer') as CommissionPayer | null
+  const payerText = commissionPayer && COMMISSION_PAYER_LABELS[commissionPayer]
+    ? `, plătește ${COMMISSION_PAYER_LABELS[commissionPayer]}`
+    : ''
+  const commissionNote = strField(e, 'commissionNote')
   const commissionText =
-    strField(e, 'commission', 'commissionNote') ??
-    (commissionPct !== null ? `Comision declarat: ${commissionPct}%` : null)
+    commissionType === 'NONE'
+      ? 'Fără comision, declarat de publicator'
+      : commissionType === 'PERCENT' && commissionPct !== null
+        ? `Comision declarat: ${commissionPct}%${payerText}${commissionNote ? ` · ${commissionNote}` : ''}`
+        : commissionType === 'FIXED' && commissionAmount !== null
+          ? `Comision declarat: ${commissionAmount} ${commissionCurrency}${payerText}${commissionNote ? ` · ${commissionNote}` : ''}`
+          : strField(e, 'commission') ??
+            (commissionPct !== null ? `Comision declarat: ${commissionPct}%` : null)
   const monthlyCosts = numField(e, 'monthlyCosts', 'maintenanceCosts', 'monthlyCost')
+  const monthlyCostsCurrency = strField(e, 'monthlyCostsCurrency') ?? property.currency
   const energyClass = strField(e, 'energyClass', 'energyCertificateClass')
-  const cadastre = strField(e, 'cadastralNumber', 'cadastreStatus', 'landRegistryStatus')
-  const documents = strField(e, 'documentsStatus', 'ownershipDocuments')
+  const energyCertificateNumber = strField(e, 'energyCertificateNumber')
+  const energyExpires = strField(e, 'energyCertificateExpiresAt')
+  const energyExpired = energyExpires ? new Date(energyExpires).getTime() < Date.now() : false
+  const energyText = energyClass
+    ? `Clasă energetică declarată: ${energyClass}`
+      + (energyCertificateNumber ? ` · certificat ${energyCertificateNumber}` : '')
+      + (energyExpires
+        ? ` · ${energyExpired ? 'certificat expirat la' : 'certificat valabil până la'} ${formatDateRo(energyExpires) ?? energyExpires}`
+        : '')
+    : null
+  const cadastreStatus = strField(e, 'cadastreStatus') as CadastreStatus | null
+  const cadastralNumber = strField(e, 'cadastralNumber')
+  const cadastre = cadastreStatus && CADASTRE_STATUS_LABELS[cadastreStatus]
+    ? `${CADASTRE_STATUS_LABELS[cadastreStatus]}${cadastralNumber ? ` · nr. cadastral ${cadastralNumber}` : ''}`
+    : cadastralNumber
+      ? `Număr cadastral declarat: ${cadastralNumber}`
+      : strField(e, 'landRegistryStatus')
+  const documentsStatus = strField(e, 'documentsStatus') as DocumentsStatus | null
+  const documents = documentsStatus && DOCUMENTS_STATUS_LABELS[documentsStatus]
+    ? DOCUMENTS_STATUS_LABELS[documentsStatus]
+    : strField(e, 'ownershipDocuments')
   const updated = formatDateRo(property.updatedAt)
 
   const items: TrustItem[] = [
@@ -129,6 +196,7 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       },
       agentName,
       verifiedAt,
+      rejectedAt,
     ),
     fieldItem(
       {
@@ -138,7 +206,8 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
         nextStep: 'Cere procentul exact și cine îl plătește, în scris, înainte de ofertă.',
       },
       commissionText,
-      null,
+      verifiedAt,
+      rejectedAt,
     ),
     fieldItem(
       {
@@ -147,8 +216,9 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
         missingDetail: 'Întreținerea și utilitățile nu sunt publicate în anunț.',
         nextStep: 'Cere ultima listă de întreținere și costurile medii de utilități.',
       },
-      monthlyCosts !== null ? `Costuri lunare declarate: ${monthlyCosts} ${property.currency}` : null,
-      null,
+      monthlyCosts !== null ? `Costuri lunare declarate: ${monthlyCosts} ${monthlyCostsCurrency}` : null,
+      verifiedAt,
+      rejectedAt,
     ),
     fieldItem(
       {
@@ -157,8 +227,9 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
         missingDetail: 'Clasa energetică nu este publicată în anunț.',
         nextStep: 'Solicită certificatul de performanță energetică înainte de semnare.',
       },
-      energyClass ? `Clasă energetică declarată: ${energyClass}` : null,
+      energyText,
       verifiedAt,
+      rejectedAt,
     ),
     fieldItem(
       {
@@ -169,6 +240,7 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       },
       cadastre,
       verifiedAt,
+      rejectedAt,
     ),
     fieldItem(
       {
@@ -179,6 +251,7 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       },
       documents,
       verifiedAt,
+      rejectedAt,
     ),
     {
       key: 'date-anunt',
@@ -302,8 +375,9 @@ export interface DocumentReadinessItem {
 /**
  * Documents a transaction normally needs, from the repo's document
  * types (ownership_title, land_registry_excerpt, fiscal_certificate,
- * energy_certificate). Availability per listing is unknown unless the
- * data says otherwise — status stays "necompletat", never assumed.
+ * energy_certificate). Availability per listing is unknown unless a
+ * declared trust field speaks about that document — otherwise the
+ * status stays "necompletat", never assumed.
  */
 export function documentsReadiness(property: Property): DocumentReadinessItem[] {
   const kind = transactionKind(property.transaction)
@@ -321,14 +395,47 @@ export function documentsReadiness(property: Property): DocumentReadinessItem[] 
     ['handover_protocol', 'Proces-verbal de predare-primire'],
   ]
   const docs = kind === 'rent' ? rentDocs : saleDocs
-  return docs.map(([key, label]) => ({
-    key,
-    label,
-    status: property.isDemo ? 'demo' : 'necompletat',
-    detail: property.isDemo
-      ? 'Anunț demonstrativ — documentele nu există.'
-      : 'Disponibilitatea nu este confirmată în anunț.',
-  }))
+  if (property.isDemo) {
+    return docs.map(([key, label]) => ({
+      key,
+      label,
+      status: 'demo' as TrustStatus,
+      detail: 'Anunț demonstrativ — documentele nu există.',
+    }))
+  }
+  // Only the documents a declared field actually speaks about light up:
+  // energy class -> energy certificate, cadastre status -> land registry,
+  // documents availability -> ownership title. The rest stay unconfirmed.
+  const e = ext(property)
+  const verificationStatus = strField(e, 'trustVerificationStatus')
+  const verified = verificationStatus !== 'REJECTED' && verificationStatus !== 'UNVERIFIED'
+    && Boolean(strField(e, 'verifiedAt', 'verificationDate'))
+  const declaredStatus: TrustStatus = verified ? 'verificat' : 'declarat'
+  const energyClass = strField(e, 'energyClass', 'energyCertificateClass')
+  const cadastreStatus = strField(e, 'cadastreStatus')
+  const documentsStatus = strField(e, 'documentsStatus')
+  return docs.map(([key, label]) => {
+    if (key === 'energy_certificate' && energyClass) {
+      return { key, label, status: declaredStatus, detail: `Clasă energetică declarată: ${energyClass}. Cere certificatul în original.` }
+    }
+    if (key === 'land_registry_excerpt' && cadastreStatus === 'REGISTERED') {
+      return { key, label, status: declaredStatus, detail: 'Intabulare declarată în anunț. Cere extrasul actualizat de carte funciară.' }
+    }
+    if (key === 'land_registry_excerpt' && cadastreStatus) {
+      return { key, label, status: 'declarat' as TrustStatus, detail: 'Situația cadastrală declarată nu confirmă intabularea. Cere extrasul de carte funciară.' }
+    }
+    if (key === 'ownership_title' && (documentsStatus === 'AVAILABLE' || documentsStatus === 'PARTIAL')) {
+      return {
+        key,
+        label,
+        status: declaredStatus,
+        detail: documentsStatus === 'AVAILABLE'
+          ? 'Documentele sunt declarate disponibile. Cere lista exactă și verifică titlul.'
+          : 'Documentele sunt declarate parțial disponibile. Cere lista exactă a actelor existente.',
+      }
+    }
+    return { key, label, status: 'necompletat' as TrustStatus, detail: 'Disponibilitatea nu este confirmată în anunț.' }
+  })
 }
 
 /** Costs that exist in a purchase but are NOT in the data — listed, never estimated. */
@@ -346,3 +453,46 @@ export const UNKNOWN_RENT_COSTS = [
   'Garanție / depozit (neprecizat în anunț)',
   'Comision de intermediere (nepublicat în anunț)',
 ] as const
+
+/**
+ * Unknown-cost lists shrink when the publisher declared the value: a known
+ * commission / monthly cost moves to the "declared" side of the
+ * affordability block instead of staying listed as unknown.
+ */
+export function unknownPurchaseCosts(property: Property): string[] {
+  if (property.isDemo) return [...UNKNOWN_PURCHASE_COSTS]
+  return UNKNOWN_PURCHASE_COSTS.filter((item) => {
+    if (item.startsWith('Comision')) return !property.commissionType
+    if (item.startsWith('Costuri lunare')) return property.monthlyCosts === null || property.monthlyCosts === undefined
+    return true
+  })
+}
+
+export function unknownRentCosts(property: Property): string[] {
+  if (property.isDemo) return [...UNKNOWN_RENT_COSTS]
+  const costsKnown = property.monthlyCosts !== null && property.monthlyCosts !== undefined
+  return UNKNOWN_RENT_COSTS.filter((item) => {
+    if (item.startsWith('Întreținere') || item.startsWith('Utilități')) return !costsKnown
+    if (item.startsWith('Comision')) return !property.commissionType
+    return true
+  })
+}
+
+/**
+ * Commission in money terms from declared data only: percent of the
+ * listing price, the fixed amount, or 0 for declared "fără comision".
+ * Null when undeclared — never estimated.
+ */
+export function declaredCommissionAmount(
+  property: Property,
+): { amount: number; currency: string } | null {
+  if (property.isDemo || !property.commissionType) return null
+  if (property.commissionType === 'NONE') return { amount: 0, currency: property.currency }
+  if (property.commissionType === 'PERCENT' && property.commissionPercent != null) {
+    return { amount: (property.price * property.commissionPercent) / 100, currency: property.currency }
+  }
+  if (property.commissionType === 'FIXED' && property.commissionAmount != null) {
+    return { amount: property.commissionAmount, currency: property.commissionCurrency ?? property.currency }
+  }
+  return null
+}

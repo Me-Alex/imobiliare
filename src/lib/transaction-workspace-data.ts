@@ -4,6 +4,7 @@
  * types/logic, so existing importers are unchanged).
  */
 import { supabase } from '@/lib/supabase'
+import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
 import type { AccountRole } from '@/lib/account-roles'
 import {
   relationOne,
@@ -203,16 +204,23 @@ export async function autoAssignLeads() {
 }
 
 export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountRole, 'OWNER' | 'AGENT' | 'ADMIN'> = 'OWNER') {
-  const propertyQuery = supabase
-    .from('properties')
-    .select('id,title,slug,address,city,zone,sector,type,transaction_type,status,price,currency,area_sqm,cover_image_url,description,rooms,bathrooms,year_built,lat,lng,gallery_urls,amenities,agent_id,owner_id,created_at,updated_at,virtual_tours(id,status,provider,external_url,entry_scene_id,title)')
+  const baseSelect = 'id,title,slug,address,city,zone,sector,type,transaction_type,status,price,currency,area_sqm,cover_image_url,description,rooms,bathrooms,year_built,lat,lng,gallery_urls,amenities,agent_id,owner_id,created_at,updated_at,virtual_tours(id,status,provider,external_url,entry_scene_id,title)'
+  const trustSelect = baseSelect.replace(
+    'agent_id,owner_id,created_at,updated_at,',
+    `agent_id,owner_id,${TRUST_SELECT_COLUMNS.join(',')},created_at,updated_at,`,
+  )
+  const runPropertyQuery = (select: string) => {
+    const query = supabase.from('properties').select(select)
+    const scoped = role === 'ADMIN'
+      ? query
+      : query.eq(role === 'AGENT' ? 'agent_id' : 'owner_id', ownerId)
+    return scoped.order('updated_at', { ascending: false })
+  }
 
-  const scopedPropertyQuery = role === 'ADMIN'
-    ? propertyQuery
-    : propertyQuery.eq(role === 'AGENT' ? 'agent_id' : 'owner_id', ownerId)
-
-  const propertyResult = await scopedPropertyQuery
-    .order('updated_at', { ascending: false })
+  let propertyResult = await runPropertyQuery(trustSelect)
+  if (propertyResult.error && isTrustSchemaMissingError(propertyResult.error)) {
+    propertyResult = await runPropertyQuery(baseSelect)
+  }
 
   if (propertyResult.error) throw propertyResult.error
   const properties = (propertyResult.data ?? []) as unknown as WorkspaceProperty[]

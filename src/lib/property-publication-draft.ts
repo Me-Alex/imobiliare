@@ -2,6 +2,10 @@ import {
   createEmptyPropertyFormData,
   type PropertyFormData,
 } from '@/lib/property-form-data'
+import {
+  createEmptyTrustFormFields,
+  type TrustFormFields,
+} from '@/lib/trust-fields'
 import type {
   VirtualTourDraft,
   VirtualTourHotspot,
@@ -114,6 +118,29 @@ function sanitizeVirtualTour(value: unknown): VirtualTourDraft {
   }
 }
 
+function sanitizeTrustFormFields(value: unknown): TrustFormFields {
+  const empty = createEmptyTrustFormFields()
+  if (!isRecord(value)) return empty
+  return {
+    responsibleName: asString(value.responsibleName),
+    responsibleRole: asString(value.responsibleRole),
+    commissionType: asString(value.commissionType),
+    commissionPercent: asString(value.commissionPercent),
+    commissionAmount: asString(value.commissionAmount),
+    commissionCurrency: asString(value.commissionCurrency, empty.commissionCurrency),
+    commissionPayer: asString(value.commissionPayer),
+    commissionNote: asString(value.commissionNote),
+    monthlyCosts: asString(value.monthlyCosts),
+    monthlyCostsCurrency: asString(value.monthlyCostsCurrency, empty.monthlyCostsCurrency),
+    energyClass: asString(value.energyClass),
+    energyCertificateNumber: asString(value.energyCertificateNumber),
+    energyCertificateExpiresAt: asString(value.energyCertificateExpiresAt),
+    cadastreStatus: asString(value.cadastreStatus),
+    cadastralNumber: asString(value.cadastralNumber),
+    documentsStatus: asString(value.documentsStatus),
+  }
+}
+
 function sanitizeFormData(value: unknown): PropertyFormData | null {
   if (!isRecord(value)) return null
 
@@ -148,6 +175,7 @@ function sanitizeFormData(value: unknown): PropertyFormData | null {
       : galleryUrls[0] || '',
     galleryUrls,
     virtualTour: sanitizeVirtualTour(value.virtualTour),
+    trust: sanitizeTrustFormFields(value.trust),
   }
 }
 
@@ -176,6 +204,8 @@ export function hasMeaningfulPropertyDraft(data: PropertyFormData): boolean {
     || data.featured
     || data.galleryUrls.length > 0
     || data.virtualTour.mode !== 'NONE'
+    || Object.values(data.trust).some((value) => value.trim().length > 0
+      && value !== 'EUR' && value !== 'RON')
 }
 
 export function countTransientPropertyAssets(data: PropertyFormData): number {

@@ -11,13 +11,14 @@ import type { Property } from '@/lib/types'
 import { computeZoneEvidence, transactionKind } from '@/lib/zone-evidence'
 import {
   daysOnMarket,
+  declaredCommissionAmount,
   deriveTrustChecklist,
   documentsReadiness,
   mortgageEstimate,
   priceContext,
   TRUST_STATUS_LABELS,
-  UNKNOWN_PURCHASE_COSTS,
-  UNKNOWN_RENT_COSTS,
+  unknownPurchaseCosts,
+  unknownRentCosts,
   type TrustStatus,
 } from '@/lib/listing-trust'
 
@@ -175,6 +176,43 @@ export function PriceContextBlock({
 const DOWN_PAYMENT_OPTIONS = [10, 15, 20, 25, 30]
 const YEAR_OPTIONS = [15, 20, 25, 30]
 
+function KnownDeclaredCosts({ property }: { property: Property }) {
+  const commission = declaredCommissionAmount(property)
+  const monthlyKnown = property.monthlyCosts !== null && property.monthlyCosts !== undefined
+  if (!commission && !monthlyKnown) return null
+  const verified = property.trustVerificationStatus === 'VERIFIED' && Boolean(property.verifiedAt)
+  const provenance = verified ? 'verificat administrativ' : 'declarat în anunț, neverificat'
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        Costuri cunoscute din anunț
+      </p>
+      <dl className="mt-2 space-y-2 text-sm">
+        {commission ? (
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-muted-foreground">
+              Comision de intermediere <span className="text-xs">({provenance})</span>
+            </dt>
+            <dd className="font-medium tabular-nums">
+              {commission.amount === 0 ? 'Fără comision' : formatPrice(commission.amount, commission.currency)}
+            </dd>
+          </div>
+        ) : null}
+        {monthlyKnown ? (
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-muted-foreground">
+              Costuri lunare (întreținere + utilități) <span className="text-xs">({provenance})</span>
+            </dt>
+            <dd className="font-medium tabular-nums">
+              {formatPrice(property.monthlyCosts ?? 0, property.monthlyCostsCurrency ?? property.currency)} / lună
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
+  )
+}
+
 export function AffordabilityBlock({ property }: { property: Property }) {
   const kind = transactionKind(property.transaction)
   const [downPct, setDownPct] = useState(20)
@@ -206,10 +244,13 @@ export function AffordabilityBlock({ property }: { property: Property }) {
             </p>
           </div>
           <p className="pb-1 text-sm text-muted-foreground">
-            Totalul lunar real depinde de costurile nepublicate mai jos.
+            {property.monthlyCosts != null
+              ? 'Costurile lunare declarate sunt mai jos; totalul depinde și de costurile rămase necunoscute.'
+              : 'Totalul lunar real depinde de costurile nepublicate mai jos.'}
           </p>
         </div>
-        <UnknownCosts title="Costuri necunoscute, de confirmat" items={UNKNOWN_RENT_COSTS} />
+        <KnownDeclaredCosts property={property} />
+        <UnknownCosts title="Costuri necunoscute, de confirmat" items={unknownRentCosts(property)} />
       </div>
     )
   }
@@ -307,7 +348,8 @@ export function AffordabilityBlock({ property }: { property: Property }) {
         </div>
       </div>
 
-      <UnknownCosts title="Costuri de achiziție neincluse în estimare" items={UNKNOWN_PURCHASE_COSTS} />
+      <KnownDeclaredCosts property={property} />
+      <UnknownCosts title="Costuri de achiziție neincluse în estimare" items={unknownPurchaseCosts(property)} />
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
         Estimare orientativă, nu ofertă de credit. Rata reală depinde de bancă, DAE, eligibilitate
         și evaluarea proprietății.

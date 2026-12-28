@@ -1,4 +1,9 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import {
+  isTrustSchemaMissingError,
+  TRUST_SELECT_COLUMNS,
+  trustFieldsFromSupabaseRow,
+} from '@/lib/trust-fields'
 import type { Property } from '@/lib/types'
 import type { VirtualTour, VirtualTourHotspot, VirtualTourScene } from '@/lib/virtual-tours'
 
@@ -62,7 +67,7 @@ interface RawProperty {
   virtual_tours?: RawTour[] | RawTour | null
 }
 
-const PROPERTY_SELECT = `
+const PROPERTY_BASE_SELECT = `
   id,title,slug,description,type,transaction_type,price,currency,area_sqm,rooms,bathrooms,
   floor,year_built,address,zone,sector,city,lat,lng,status,featured,cover_image_url,gallery_urls,
   created_at,updated_at,
@@ -74,6 +79,17 @@ const PROPERTY_SELECT = `
     )
   )
 `
+
+/**
+ * Trust columns ride along when the Phase 5 migration is applied. Until
+ * then the select fails with a missing-column error and callers retry
+ * with PROPERTY_BASE_SELECT, so the catalog keeps working and trust
+ * fields stay honestly absent.
+ */
+const PROPERTY_SELECT = PROPERTY_BASE_SELECT.replace(
+  'created_at,updated_at,',
+  `created_at,updated_at,${TRUST_SELECT_COLUMNS.join(',')},`,
+)
 
 function firstTour(value: RawProperty['virtual_tours']): RawTour | null {
   if (Array.isArray(value)) return value.find((tour) => tour.status === 'PUBLISHED') || null
@@ -156,6 +172,7 @@ function normalizeProperty(row: RawProperty): Property {
     galleryUrls: JSON.stringify(row.gallery_urls || []),
     pricePerSqm: areaSqm > 0 ? Math.round(price / areaSqm) : null,
     virtualTour: normalizeTour(firstTour(row.virtual_tours)),
+    ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
     createdAt: row.created_at || now,
     updatedAt: row.updated_at || row.created_at || now,
   }
@@ -163,12 +180,16 @@ function normalizeProperty(row: RawProperty): Property {
 
 export async function getPublishedSupabaseProperties(): Promise<Property[]> {
   if (!isSupabaseConfigured) return []
-  const { data, error } = await supabase
+  const query = (select: string) => supabase
     .from('properties')
-    .select(PROPERTY_SELECT)
+    .select(select)
     .eq('status', 'PUBLISHED')
     .order('created_at', { ascending: false })
     .limit(200)
+  let { data, error } = await query(PROPERTY_SELECT)
+  if (error && isTrustSchemaMissingError(error)) {
+    ;({ data, error } = await query(PROPERTY_BASE_SELECT))
+  }
   if (error) {
     console.warn('Supabase properties unavailable:', error.message)
     return []
@@ -178,12 +199,16 @@ export async function getPublishedSupabaseProperties(): Promise<Property[]> {
 
 export async function getPublishedSupabasePropertyBySlug(slug: string): Promise<Property | null> {
   if (!isSupabaseConfigured) return null
-  const { data, error } = await supabase
+  const query = (select: string) => supabase
     .from('properties')
-    .select(PROPERTY_SELECT)
+    .select(select)
     .eq('slug', slug)
     .eq('status', 'PUBLISHED')
     .maybeSingle()
+  let { data, error } = await query(PROPERTY_SELECT)
+  if (error && isTrustSchemaMissingError(error)) {
+    ;({ data, error } = await query(PROPERTY_BASE_SELECT))
+  }
   if (error) {
     console.warn('Supabase property unavailable:', error.message)
     return null

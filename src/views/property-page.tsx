@@ -356,11 +356,17 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                     <AvatarFallback className="bg-accent font-semibold text-primary">HQS</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
-                    <p className="font-semibold">Echipa HQS Imobiliare</p>
+                    <p className="font-semibold">
+                      {!property.isDemo && property.responsibleName
+                        ? property.responsibleName
+                        : 'Echipa HQS Imobiliare'}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {property.isDemo
                         ? 'Anunț demonstrativ — fără agent responsabil'
-                        : 'Agentul responsabil nu este publicat în anunț'}
+                        : property.responsibleName
+                          ? `${property.responsibleRole === 'OWNER' ? 'Proprietar' : property.responsibleRole === 'AGENT' ? 'Agent responsabil' : 'Persoană responsabilă'} · ${property.trustVerificationStatus === 'VERIFIED' && property.verifiedAt ? 'date verificate administrativ' : 'date declarate în anunț'}`
+                          : 'Agentul responsabil nu este publicat în anunț'}
                     </p>
                   </div>
                 </div>

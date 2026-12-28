@@ -61,6 +61,13 @@ import {
   type AdminOperationsFlow,
 } from '@/lib/admin-operations-flow'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
+import {
+  declaredTrustSummaryLines,
+  hasDeclaredTrustFields,
+  TRUST_VERIFICATION_LABELS,
+  trustFieldsFromSupabaseRow,
+  type TrustVerificationStatus,
+} from '@/lib/trust-fields'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
@@ -106,6 +113,7 @@ export function AdminPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [redemptionNotes, setRedemptionNotes] = useState<Record<string, string>>({})
+  const [trustNotes, setTrustNotes] = useState<Record<string, string>>({})
 
   const fetchDashboard = useCallback(async () => {
     if (!session?.access_token) return
@@ -197,6 +205,16 @@ export function AdminPage() {
       : 0
 
     return { rows, operationalRows, needsOptimization, unassigned, readyToPublish, missingVirtualTour, averageScore }
+  }, [data])
+
+  const trustReviewQueue = useMemo(() => {
+    return (data?.properties || [])
+      .filter((property) => !CLOSED_PROPERTY_STATUSES.has(property.status))
+      .map((property) => ({
+        property,
+        trust: trustFieldsFromSupabaseRow(property as unknown as Record<string, unknown>),
+      }))
+      .filter(({ trust }) => hasDeclaredTrustFields(trust) && trust.trustVerificationStatus !== 'VERIFIED')
   }, [data])
 
   const filteredProperties = useMemo(() => {
@@ -738,6 +756,108 @@ export function AdminPage() {
               <MetricCard icon={AlertTriangle} label="De optimizat" value={propertyQualitySummary.needsOptimization.length} note={`${propertyQualitySummary.missingVirtualTour.length} fără tur virtual`} tone="bg-amber-500/10 text-amber-600" />
               <MetricCard icon={UserCheck} label="Fără agent" value={propertyQualitySummary.unassigned.length} note="necesită responsabil" tone="bg-rose-500/10 text-rose-600" />
               <MetricCard icon={CheckCircle2} label="Gata de publicat" value={propertyQualitySummary.readyToPublish.length} note="drafturi cu scor bun și agent" tone="bg-emerald-500/10 text-emerald-600" />
+            </div>
+            <div className="rounded-xl border p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold">
+                    <ShieldAlert className="h-4 w-4 text-primary" />
+                    Verificarea datelor de transparență
+                  </h3>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
+                    Comisionul, costurile, clasa energetică și cadastrul declarate de proprietar sau
+                    agent apar public ca „Declarat”. Marchează „Verificat” doar după documente;
+                    respingerea cere un motiv, ca anunțul să poată fi corectat.
+                  </p>
+                </div>
+                <Badge variant="outline">{trustReviewQueue.length} de verificat</Badge>
+              </div>
+              {data?.trustSchemaAvailable === false ? (
+                <p className="mt-4 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                  Câmpurile de transparență nu sunt încă disponibile: migrarea Phase 5
+                  (20261228120000_property_trust_fields.sql) nu este aplicată în Supabase.
+                  Până atunci anunțurile afișează onest „Necompletat”.
+                </p>
+              ) : trustReviewQueue.length === 0 ? (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  Niciun anunț cu date declarate neverificate. Anunțurile fără date declarate nu
+                  intră în coadă — nu este nimic de verificat.
+                </p>
+              ) : (
+                <ul className="mt-4 divide-y">
+                  {trustReviewQueue.map(({ property, trust }) => {
+                    const key = `trust:${property.id}`
+                    const status = (trust.trustVerificationStatus ?? 'UNVERIFIED') as TrustVerificationStatus
+                    return (
+                      <li key={property.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold">{property.title}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {[property.city, property.zone].filter(Boolean).join(' · ')}
+                              {' · '}{TRUST_VERIFICATION_LABELS[status]}
+                              {trust.trustReviewedAt ? ` · revizuit ${formatDate(trust.trustReviewedAt)}` : ''}
+                            </p>
+                          </div>
+                          <a href={`/proprietati/${property.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+                            Vezi anunțul <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                        <ul className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
+                          {declaredTrustSummaryLines(trust).map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                        {property.trust_verification_note ? (
+                          <p className="text-xs leading-5 text-muted-foreground">
+                            Notă anterioară: {property.trust_verification_note}
+                          </p>
+                        ) : null}
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <Input
+                            aria-label={`Notă de verificare pentru ${property.title}`}
+                            placeholder="Notă (obligatorie la respingere)"
+                            value={trustNotes[property.id] ?? ''}
+                            onChange={(event) => setTrustNotes((prev) => ({ ...prev, [property.id]: event.target.value }))}
+                            className="min-w-0 flex-1"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={busyKey === key}
+                              onClick={() => setConfirmation({
+                                title: 'Marchezi datele ca verificate?',
+                                description: 'Anunțul va afișa „Verificat” cu data de azi pentru datele declarate. Dacă proprietarul le modifică, verificarea se resetează automat.',
+                                confirmLabel: 'Verifică',
+                                run: () => runAction(key, { action: 'REVIEW_TRUST', propertyId: property.id, decision: 'VERIFIED', note: trustNotes[property.id] ?? '' }, 'Datele de transparență au fost marcate ca verificate.'),
+                              })}
+                            >
+                              {busyKey === key ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
+                              Verifică
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busyKey === key || !(trustNotes[property.id] ?? '').trim()}
+                              onClick={() => setConfirmation({
+                                title: 'Respingi verificarea?',
+                                description: 'Datele rămân afișate ca declarate, cu mențiunea respingerii. Motivul din notă ajunge în audit.',
+                                confirmLabel: 'Respinge',
+                                destructive: true,
+                                run: () => runAction(key, { action: 'REVIEW_TRUST', propertyId: property.id, decision: 'REJECTED', note: trustNotes[property.id] ?? '' }, 'Verificarea a fost respinsă.'),
+                              })}
+                            >
+                              Respinge
+                            </Button>
+                          </div>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
             </div>
             <div className="flex flex-wrap gap-3">
               <div className="relative min-w-64 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Caută proprietăți în administrare" placeholder="Caută după titlu, oraș, zonă sau tip..." className="pl-9" /></div>

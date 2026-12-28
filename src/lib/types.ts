@@ -1,4 +1,5 @@
 import type { PropertyPriceRange } from './property-price-range'
+import type { PropertyTrustFields } from './trust-fields'
 import type { VirtualTour } from '@/lib/virtual-tours'
 
 // Staff Member
@@ -244,8 +245,9 @@ export interface UserProperty {
   [key: string]: unknown
 }
 
-// Property
-export interface Property {
+// Property. Trust fields (Phase 5) are optional: absent pre-migration or
+// when the publisher declared nothing — absence is shown, never filled in.
+export interface Property extends PropertyTrustFields {
   id: string
   title: string
   slug: string

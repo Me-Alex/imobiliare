@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   daysOnMarket,
+  declaredCommissionAmount,
   deriveTrustChecklist,
   documentsReadiness,
   mortgageEstimate,
   priceContext,
+  unknownPurchaseCosts,
+  unknownRentCosts,
 } from './listing-trust'
 import type { Property } from './types'
 
@@ -142,5 +145,97 @@ describe('documentsReadiness', () => {
     expect(rent.map((d) => d.key)).toContain('rental_contract')
     const demo = documentsReadiness(prop({ isDemo: true }))
     expect(demo.every((d) => d.status === 'demo')).toBe(true)
+  })
+})
+
+describe('Phase 5 declared trust fields', () => {
+  const declared = () => prop({
+    responsibleName: 'Ana Popescu',
+    responsibleRole: 'AGENT',
+    commissionType: 'PERCENT',
+    commissionPercent: 2,
+    commissionPayer: 'BUYER',
+    monthlyCosts: 450,
+    monthlyCostsCurrency: 'RON',
+    energyClass: 'B',
+    cadastreStatus: 'REGISTERED',
+    cadastralNumber: '123456',
+    documentsStatus: 'AVAILABLE',
+    trustVerificationStatus: 'UNVERIFIED',
+  })
+
+  it('declared values light up as declarat with structured detail', () => {
+    const items = deriveTrustChecklist(declared())
+    const byKey = Object.fromEntries(items.map((i) => [i.key, i]))
+    expect(byKey.identitate?.status).toBe('declarat')
+    expect(byKey.identitate?.detail).toContain('Ana Popescu (agent)')
+    expect(byKey.comision?.detail).toContain('2%')
+    expect(byKey.comision?.detail).toContain('cumpărătorul')
+    expect(byKey.costuri?.detail).toContain('450 RON')
+    expect(byKey.energie?.detail).toContain('B')
+    expect(byKey.cadastru?.detail).toContain('Intabulat')
+    expect(byKey.documente?.status).toBe('declarat')
+  })
+
+  it('admin verification turns every declared item verificat, with date', () => {
+    const items = deriveTrustChecklist(prop({
+      ...declared(),
+      trustVerificationStatus: 'VERIFIED',
+      verifiedAt: '2026-12-20T00:00:00Z',
+    }))
+    for (const key of ['identitate', 'comision', 'costuri', 'energie', 'cadastru', 'documente']) {
+      const item = items.find((i) => i.key === key)
+      expect(item?.status).toBe('verificat')
+      expect(item?.detail).toContain('2026')
+    }
+  })
+
+  it('rejected verification stays declarat and says so', () => {
+    const items = deriveTrustChecklist(prop({
+      ...declared(),
+      trustVerificationStatus: 'REJECTED',
+      trustReviewedAt: '2026-12-21T00:00:00Z',
+      verifiedAt: '2026-12-20T00:00:00Z',
+    }))
+    const commission = items.find((i) => i.key === 'comision')
+    expect(commission?.status).toBe('declarat')
+    expect(commission?.detail).toContain('respinsă')
+  })
+
+  it('fără comision is a declared value, not an absence', () => {
+    const items = deriveTrustChecklist(prop({ commissionType: 'NONE' }))
+    const commission = items.find((i) => i.key === 'comision')
+    expect(commission?.status).toBe('declarat')
+    expect(commission?.detail).toContain('Fără comision')
+    expect(declaredCommissionAmount(prop({ commissionType: 'NONE' }))).toEqual({ amount: 0, currency: 'EUR' })
+  })
+
+  it('unknown-cost lists shrink when commission/costs are declared', () => {
+    expect(unknownPurchaseCosts(prop()).join(' ')).toContain('Comision')
+    const known = unknownPurchaseCosts(declared())
+    expect(known.join(' ')).not.toContain('Comision')
+    expect(known.join(' ')).not.toContain('Costuri lunare')
+    expect(known.join(' ')).toContain('notariale')
+    const rentKnown = unknownRentCosts(prop({ ...declared(), transaction: 'Inchiriere' }))
+    expect(rentKnown.join(' ')).not.toContain('Întreținere')
+    expect(rentKnown.join(' ')).toContain('Garanție')
+    // Demo never shrinks: nothing in a demo listing is real data.
+    expect(unknownPurchaseCosts(prop({ ...declared(), isDemo: true })).join(' ')).toContain('Comision')
+  })
+
+  it('declared commission amount is computed, never estimated when absent', () => {
+    expect(declaredCommissionAmount(declared())).toEqual({ amount: 3000, currency: 'EUR' })
+    expect(declaredCommissionAmount(prop())).toBeNull()
+    expect(declaredCommissionAmount(prop({ ...declared(), isDemo: true }))).toBeNull()
+  })
+
+  it('documents readiness lights up only what declared fields cover', () => {
+    const docs = documentsReadiness(declared())
+    const byKey = Object.fromEntries(docs.map((d) => [d.key, d]))
+    expect(byKey.energy_certificate?.status).toBe('declarat')
+    expect(byKey.land_registry_excerpt?.status).toBe('declarat')
+    expect(byKey.ownership_title?.status).toBe('declarat')
+    expect(byKey.fiscal_certificate?.status).toBe('necompletat')
+    expect(byKey.cadastral_plan?.status).toBe('necompletat')
   })
 })
