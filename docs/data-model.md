@@ -1,0 +1,63 @@
+# Canonical data model — who owns what
+
+Three stores exist. This document is the decision record for which one is
+canonical per domain, so a feature never has to guess. If code and this
+document disagree, that is a bug in one of them — fix it in the same change.
+
+## Stores
+
+| Store | Where | Access path |
+| --- | --- | --- |
+| Supabase (Postgres + Auth + Storage) | Hosted project, `NEXT_PUBLIC_SUPABASE_URL` | `@supabase/supabase-js` client (`src/lib/supabase.ts`), RLS-governed; schema in `supabase/migrations/` + `supabase-setup.sql` |
+| Cloudflare D1 | Worker binding `DB` (`wrangler.toml`) | Prisma-shaped adapter `src/lib/db-d1.ts` via `getSafeDb()` (`src/lib/edge-db.ts`) |
+| Prisma + SQLite | Local only, `DATABASE_URL=file:…` | Same `getSafeDb()`; schema in `prisma/schema.prisma`, seed in `prisma/seed.ts` |
+| Demo catalogue | In-repo constants | `src/lib/mock-data.ts` (`isDemo: true` on every entry) |
+
+D1 and local SQLite share the Prisma schema's table shape; they are the
+same logical store in two environments, never two sources at once.
+
+## Ownership by domain
+
+| Domain | Canonical store | Notes |
+| --- | --- | --- |
+| Auth users, sessions | Supabase Auth | Client-side session (localStorage); no SSR cookies. Layout gates are client-side for this reason. |
+| Profiles, roles | Supabase `profiles` | Role checks in `src/lib/account-roles.ts`; API routes verify the bearer token server-side. |
+| Published listings (public catalog) | Supabase `properties` **merged with** D1/SQLite `Property` | `/api/properties` merges both by slug, Supabase winning on conflict. This dual-write is legacy: new listing writes go to Supabase; D1 rows are read-only legacy inventory until migrated. |
+| Virtual tours | Supabase `virtual_tours`, `virtual_tour_scenes`, `virtual_tour_hotspots` + Storage buckets | Demo tour (`src/lib/demo-virtual-tours.ts`) only fills listings with no real tour and is labelled demo. |
+| Zones, market data | D1/SQLite `Zone`, `MarketData`, `PropertyAnalytics` | No Supabase equivalent yet. Zone evidence pages compute medians from listings and exclude demo rows. |
+| Viewings / appointments | Supabase `appointments` | Legacy D1 `Vizionare` is not written by current flows. |
+| Transaction case file | Supabase `deal_rooms`, `deal_events`, `deal_document_requirements`, `property_offers` | Documents/signatures: `client_documents`, `document_checklists`, `legal_document_requests`, `signatures`, `document_signers`, `agency_legal_profiles`, `admin_document_templates`. |
+| Leads / CRM | Supabase `leads`, `crm_follow_ups` for account flows; D1 `Lead`, `LeadActivity` for the public contact/lead API routes | Known split — consolidating leads into Supabase is future work; do not add a third path. |
+| Favorites | Supabase `client_favorites` (signed-in) + browser-local state (guest/shortlist notes) | Browser-local data is per-device by design and labelled as such. |
+| Saved searches, price alerts | Browser-local + D1 `PriceAlert` rows via API | No alert sender exists yet; the UI must not promise delivery. |
+| Contact, newsletter | D1/SQLite `ContactSubmission`, `NewsletterSubscription` | Public API routes via `getSafeDb()`. |
+| Offers (public API) | D1/SQLite `Offer` | Distinct from Supabase `property_offers` in the case file — same consolidation debt as leads. |
+| Coins / rewards | Supabase `coin_redemptions` (+ profile counters) | |
+| Admin audit | Supabase `admin_audit_log`; D1 `NotificationLog` for notification attempts | |
+| Staff, owner performance | D1/SQLite `StaffMember`, `UserProfile` (legacy) + Supabase profiles | `User`/`Post` Prisma models are template leftovers, unused. |
+
+## Demo data rules
+
+- Demo listings/zones (`src/lib/mock-data.ts`) may be served **only** when
+  `NEXT_PUBLIC_DEMO_MODE=1` is set explicitly, or the deployment is
+  entirely unconfigured (no Supabase URL/key and no `DATABASE_URL`) — the
+  local-preview case `/api/health` reports as `misconfigured`.
+  Policy lives in `src/lib/data-source.ts` (`canServeDemoData`).
+- A configured deployment whose database query fails answers
+  `503 { code: "data_unavailable" }` with a Romanian user-facing message.
+  It never substitutes demo content. The one partial exception is
+  `/api/properties`: if D1 fails but Supabase returns real listings, those
+  are served with `degraded: true`.
+- Demo responses carry `demo: true`; demo entries carry `isDemo: true` and
+  are badged “Demo” in the UI and excluded from zone evidence statistics.
+- Seed/demo rows must never be inserted into the production Supabase or D1
+  databases. `prisma/seed.ts` is for local SQLite only.
+
+## Environment contract
+
+Required for a real deployment: `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` (build-time, inlined into the client
+bundle — setting them only as Worker runtime vars is not enough),
+D1 binding `DB`. Optional: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_DEMO_MODE`,
+server-only integration keys. `/api/health` reports each variable's state
+(never its value).

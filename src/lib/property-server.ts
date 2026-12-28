@@ -3,6 +3,7 @@ import type { D1Database } from '@/lib/db-d1'
 import type { Property } from '@/lib/types'
 import { getPublishedSupabasePropertyBySlug } from '@/lib/supabase-properties'
 import { withDemoVirtualTour } from '@/lib/demo-virtual-tours'
+import { canServeDemoData } from '@/lib/data-source'
 
 type PropertyRow = Omit<Property, 'featured' | 'createdAt' | 'updatedAt'> & {
   featured: boolean | number
@@ -36,10 +37,17 @@ export async function getPropertyBySlugServer(slug: string): Promise<Property | 
 
       return property ? withDemoVirtualTour(normalizeProperty(property)) : null
     }
-  } catch {
-    // Standard Node preview has no Cloudflare request context.
+  } catch (error) {
+    // A D1 binding that exists but fails is an outage, not a demo cue:
+    // only the absence of a Cloudflare context may fall through, and
+    // only demo/unconfigured deployments may serve the demo catalogue.
+    if (!canServeDemoData(process.env)) {
+      console.error('D1 property query failed:', error)
+      return null
+    }
   }
 
+  if (!canServeDemoData(process.env)) return null
   const fallback = MOCK_PROPERTIES.find((property) => property.slug === slug)
   return fallback ? withDemoVirtualTour(normalizeProperty(fallback as PropertyRow)) : null
 }

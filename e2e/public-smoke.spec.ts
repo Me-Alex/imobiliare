@@ -65,3 +65,10 @@ test('security headers are present on public pages', async ({ request }) => {
   expect(headers['x-frame-options']).toBe('DENY')
   expect(headers['content-security-policy']).toContain("default-src 'self'")
 })
+
+for (const route of ['/cont', '/admin']) {
+  test(`unauthenticated ${route} redirects to login`, async ({ page }) => {
+    await page.goto(route)
+    await expect(page).toHaveURL(/\/login$/)
+  })
+}
