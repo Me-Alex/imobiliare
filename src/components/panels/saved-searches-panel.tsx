@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from 'react'
 import { ArrowRight, Bookmark, Trash2, Undo2 } from 'lucide-react'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/contexts/auth-context'
+import { pushSavedSearchDelete, syncSavedSearches } from '@/lib/shortlist-sync-client'
 import { useAppStore } from '@/store/use-app-store'
 import { restorePriceRange } from '@/lib/property-price-range'
 import { buildCatalogUrl } from '@/lib/catalog-url'
@@ -19,6 +21,7 @@ interface SavedSearchesPanelProps {
 }
 
 export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelProps) {
+  const { user } = useAuth()
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([])
   const [removed, setRemoved] = useState<SavedSearch[]>([])
   const [error, setError] = useState('')
@@ -87,6 +90,8 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
         return current.filter(search => id !== undefined && search.id !== id)
       })
       setRemoved(previous => [...previous.filter(search => !deleted.some(item => item.id === search.id)), ...deleted])
+      // Push deletions so the next sync does not resurrect them.
+      for (const item of deleted) void pushSavedSearchDelete(user?.id ?? null, item.id)
       requestAnimationFrame(() => undoButton.current?.focus())
     } catch {
       setError('Ștergerea nu a reușit. Căutările au fost păstrate. Verifică stocarea browserului și încearcă din nou.')
@@ -98,6 +103,8 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
     try {
       restoreDeletedSearches(removed)
       setRemoved([])
+      // Re-upload restored searches that were deleted server-side.
+      if (user) void syncSavedSearches(user.id)
       requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>('button[aria-label^="Vezi proprietățile"]')?.focus())
     } catch {
       setError('Căutările nu au putut fi recuperate. Verifică stocarea browserului și apasă din nou „Anulează ștergerea”.')

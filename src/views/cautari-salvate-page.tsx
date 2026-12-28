@@ -6,7 +6,14 @@ import { toast } from 'sonner'
 import { PageContainer, PageHero } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
+import { useAuth } from '@/contexts/auth-context'
 import { getAllProperties } from '@/lib/api'
+import { SYNC_STATE_LABELS, type ShortlistSyncState } from '@/lib/shortlist-sync'
+import {
+  pushSavedSearchCheck,
+  pushSavedSearchDelete,
+  syncSavedSearches,
+} from '@/lib/shortlist-sync-client'
 import { buildCatalogUrl, type CatalogFilterState } from '@/lib/catalog-url'
 import { restorePriceRange } from '@/lib/property-price-range'
 import {
@@ -87,6 +94,16 @@ export function CautariSalvatePage() {
   const navigateTo = useAppStore((state) => state.navigateTo)
   const searches = useSavedSearches()
   const checks = useSavedSearchChecks()
+  const { user } = useAuth()
+  const [syncState, setSyncState] = useState<ShortlistSyncState | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void syncSavedSearches(user?.id ?? null).then((result) => {
+      if (!cancelled) setSyncState(result.state)
+    })
+    return () => { cancelled = true }
+  }, [user?.id])
   const [catalogue, setCatalogue] = useState<Property[] | null>(null)
   const [catalogueError, setCatalogueError] = useState(false)
 
@@ -117,6 +134,7 @@ export function CautariSalvatePage() {
   const deleteSearch = (id: string) => {
     try {
       updateSavedSearches((current) => current.filter((item) => item.id !== id))
+      void pushSavedSearchDelete(user?.id ?? null, id).then(setSyncState)
     } catch {
       toast.error('Căutarea nu a putut fi ștearsă.')
     }
@@ -127,7 +145,7 @@ export function CautariSalvatePage() {
       <PageHero
         icon={Bookmark}
         title="Căutări salvate"
-        description="Criteriile salvate în acest browser. Verificarea se face la vizită, aici — nu trimitem emailuri și nu există alerte automate pentru căutările salvate."
+        description="Criteriile tale salvate. Verificarea detaliată se face la vizită, aici; potrivirile noi pot apărea și ca notificări în cont."
         breadcrumb={[{ label: 'Cont', page: 'dashboard' }, { label: 'Căutări salvate' }]}
       />
       <PageContainer as="section" className="py-6 sm:py-8">
@@ -141,6 +159,11 @@ export function CautariSalvatePage() {
           />
         ) : (
           <>
+            {syncState && (
+              <p className="mb-4 text-sm text-muted-foreground" aria-live="polite">
+                Căutări salvate: {SYNC_STATE_LABELS[syncState]}
+              </p>
+            )}
             {catalogueError && (
               <p role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
                 Potrivirile nu au putut fi calculate acum. Căutările salvate rămân valabile și se
@@ -156,6 +179,8 @@ export function CautariSalvatePage() {
                   check={checks[search.id]}
                   onOpen={() => openSearch(search)}
                   onDelete={() => deleteSearch(search.id)}
+                  userId={user?.id ?? null}
+                  onSyncState={setSyncState}
                 />
               ))}
             </ul>
@@ -172,12 +197,16 @@ function SavedSearchCard({
   check,
   onOpen,
   onDelete,
+  userId,
+  onSyncState,
 }: {
   search: SavedSearch
   catalogue: Property[] | null
   check: SavedSearchCheck | undefined
   onOpen: () => void
   onDelete: () => void
+  userId: string | null
+  onSyncState: (state: ShortlistSyncState) => void
 }) {
   const matches = useMemo(() => {
     if (!catalogue) return null
@@ -227,7 +256,7 @@ function SavedSearchCard({
             {diff && !diff.isFirstCheck && (
               <div className="mt-2 space-y-1 text-sm">
                 <p className="text-muted-foreground">
-                  Față de ultima verificare din acest browser (
+                  Față de ultima verificare (
                   {check ? formatDateRO(check.lastCheckedAt) : ''}):
                 </p>
                 {diff.newMatches.length > 0 && (
@@ -259,7 +288,7 @@ function SavedSearchCard({
             )}
             {diff?.isFirstCheck && (
               <p className="mt-2 text-sm text-muted-foreground">
-                Prima verificare în acest browser. Salveaz-o ca să vezi data viitoare ce e nou și
+                Prima verificare. Salveaz-o ca să vezi data viitoare ce e nou și
                 ce prețuri au scăzut.
               </p>
             )}
@@ -299,8 +328,18 @@ function SavedSearchCard({
           <Button
             variant="outline"
             onClick={() => {
-              recordSavedSearchCheck(search.id, matches.map((entry) => entry.property))
-              toast.success('Verificarea a fost salvată în acest browser.')
+              const next = recordSavedSearchCheck(search.id, matches.map((entry) => entry.property))
+              const savedCheck = next[search.id]
+              if (savedCheck) {
+                void pushSavedSearchCheck(userId, search.id, savedCheck).then((state) => {
+                  onSyncState(state)
+                  toast.success(
+                    state === 'synced'
+                      ? 'Verificarea a fost salvată în contul tău.'
+                      : 'Verificarea a fost salvată în acest browser.',
+                  )
+                })
+              }
             }}
           >
             {check ? 'Marchează ca verificat acum' : 'Salvează verificarea'}

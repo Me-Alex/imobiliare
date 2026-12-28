@@ -6,6 +6,8 @@ import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogDe
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '@/contexts/auth-context'
+import { syncSavedSearches } from '@/lib/shortlist-sync-client'
 import { useAppStore } from '@/store/use-app-store'
 import { describeSavedSearch, savedSearchFilterError, updateSavedSearches } from '@/lib/saved-searches'
 import { toast } from 'sonner'
@@ -34,6 +36,7 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState(false)
+  const { user } = useAuth()
   const { selectedType, selectedZone, priceRange, rooms, transaction, featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter } = useAppStore()
   const filters: SavedSearch['filters'] = {
     selectedType, selectedZone, priceRange, priceRangeVersion: 2, rooms, transaction,
@@ -54,7 +57,17 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
     try {
       const search: SavedSearch = { id: uuidv4(), name: name.trim(), filters, createdAt: new Date().toISOString() }
       updateSavedSearches(current => [search, ...current])
-      toast.success('Căutare salvată în acest browser.')
+      if (user) {
+        void syncSavedSearches(user.id).then((result) => {
+          toast.success(
+            result.state === 'synced'
+              ? 'Căutare salvată în contul tău.'
+              : 'Căutare salvată în acest browser.',
+          )
+        })
+      } else {
+        toast.success('Căutare salvată în acest browser.')
+      }
       onClose()
     } catch {
       setError('Căutarea nu a fost salvată. Verifică dacă browserul permite stocarea datelor și încearcă din nou. Căutările existente nu au fost modificate.')
@@ -65,7 +78,7 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
     <form onSubmit={handleSave} className="min-w-0 space-y-5">
       <DialogHeader className="pr-7 text-left">
         <DialogTitle className="leading-snug">Salvează căutarea</DialogTitle>
-        <DialogDescription>Revino la aceste filtre din „Căutări salvate”. Sunt păstrate doar în acest browser, pe acest dispozitiv.</DialogDescription>
+        <DialogDescription>Revino la aceste filtre din „Căutări salvate”. Autentificat, se sincronizează în cont; altfel rămân în acest browser.</DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
         <Label htmlFor={id}>Numele căutării</Label>

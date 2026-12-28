@@ -29,7 +29,19 @@ import {
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
 import { isPriceHistoryMissingError } from '@/lib/price-history'
-import { isSupabaseConfigured, supabase } from '@/lib/supabase'
+import {
+  isShortlistSchemaMissingError,
+  planSavedSearchMatches,
+  sanitizeSavedSearchFilters,
+  savedSearchNotificationCopy,
+  type SavedSearchForRunner,
+  type SavedSearchListing,
+} from '@/lib/shortlist-sync'
+import {
+  createServiceRoleSupabaseClient,
+  isSupabaseConfigured,
+  supabase,
+} from '@/lib/supabase'
 
 export interface AlertRunReport {
   status:
@@ -46,9 +58,16 @@ export interface AlertRunReport {
   emailsSkippedNotConfigured: number
   emailsFailed: number
   emailConfigured: boolean
+  /** Saved-search matching (slice 4): runs only with a service-role key. */
+  savedSearchStatus: 'ok' | 'not_configured' | 'migration_pending' | 'error'
+  savedSearchesConsidered: number
+  savedSearchNotificationsCreated: number
 }
 
 const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
+  savedSearchStatus: 'not_configured',
+  savedSearchesConsidered: 0,
+  savedSearchNotificationsCreated: 0,
   alertsConsidered: 0,
   eventsConsidered: 0,
   notificationsCreated: 0,
@@ -332,5 +351,230 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
     }
   }
 
+  await runSavedSearchMatching(db, events, emailConfigured, report)
   return report
+}
+
+/**
+ * Saved-search matching (Phase 5 slice 4). Saved searches are private
+ * rows (RLS own-only), so the runner can read them across users ONLY
+ * with a service-role key. Without SUPABASE_SERVICE_ROLE_KEY this is a
+ * reported no-op — never an anon read, never a fake "active" state.
+ * Notifications reuse the AlertNotification store, dedupe and email
+ * honesty; caps are separate from price alerts (documented).
+ */
+async function runSavedSearchMatching(
+  db: Db,
+  events: AlertPriceEvent[],
+  emailConfigured: boolean,
+  report: AlertRunReport,
+): Promise<void> {
+  const service = createServiceRoleSupabaseClient()
+  if (!service) {
+    report.savedSearchStatus = 'not_configured'
+    return
+  }
+  try {
+    const { data: searchRows, error: searchError } = await service
+      .from('saved_searches')
+      .select('id,user_id,name,filters,created_at')
+      .limit(1000)
+    if (searchError) {
+      report.savedSearchStatus = isShortlistSchemaMissingError(searchError)
+        ? 'migration_pending'
+        : 'error'
+      if (report.savedSearchStatus === 'error') {
+        console.error('[alerts] saved searches read failed:', searchError.message)
+      }
+      return
+    }
+
+    interface SavedSearchRunnerRow {
+      id: string
+      user_id: string
+      name: string
+      filters: unknown
+      created_at: string
+    }
+    const rows = (searchRows ?? []) as SavedSearchRunnerRow[]
+    const userIds = [...new Set(rows.map((row) => row.user_id))]
+    const emailByUser = new Map<string, string>()
+    if (userIds.length > 0) {
+      const { data: profiles, error: profileError } = await service
+        .from('profiles')
+        .select('id,email')
+        .in('id', userIds)
+      if (profileError) {
+        report.savedSearchStatus = 'error'
+        console.error('[alerts] profile read failed:', profileError.message)
+        return
+      }
+      interface ProfileRow { id: string; email: string | null }
+      for (const profile of (profiles ?? []) as ProfileRow[]) {
+        if (profile.email) emailByUser.set(profile.id, profile.email.toLowerCase())
+      }
+    }
+
+    const searches: SavedSearchForRunner[] = []
+    for (const row of rows) {
+      const email = emailByUser.get(row.user_id)
+      const filters = sanitizeSavedSearchFilters(row.filters)
+      if (!email || !filters) continue
+      searches.push({
+        id: row.id,
+        userId: row.user_id,
+        email,
+        name: row.name,
+        filters,
+        createdAt: row.created_at,
+      })
+    }
+    report.savedSearchesConsidered = searches.length
+    report.savedSearchStatus = 'ok'
+    if (searches.length === 0 || events.length === 0) return
+
+    const propertyIds = [...new Set(events.map((event) => event.propertyId))]
+    const { data: listingRows, error: listingError } = await service
+      .from('properties')
+      .select(
+        'id,slug,title,description,address,zone,type,transaction_type,price,currency,area_sqm,rooms,featured,status,virtual_tours(id)',
+      )
+      .in('id', propertyIds)
+      .eq('status', 'PUBLISHED')
+    if (listingError) {
+      report.savedSearchStatus = 'error'
+      console.error('[alerts] saved-search listing read failed:', listingError.message)
+      return
+    }
+    interface ListingRow {
+      id: string
+      slug: string
+      title: string
+      description: string | null
+      address: string | null
+      zone: string | null
+      type: string
+      transaction_type: string
+      price: number | string
+      currency: string | null
+      area_sqm: number | string | null
+      rooms: number | null
+      featured: boolean | null
+      status: string
+      virtual_tours: unknown
+    }
+    const listingsById = new Map<string, SavedSearchListing>()
+    for (const row of (listingRows ?? []) as ListingRow[]) {
+      listingsById.set(String(row.id), {
+        id: String(row.id),
+        slug: String(row.slug),
+        title: String(row.title),
+        description: row.description ?? '',
+        address: row.address ?? '',
+        zone: row.zone ?? '',
+        type: String(row.type),
+        transaction: String(row.transaction_type),
+        price: Number(row.price),
+        currency: row.currency ?? 'EUR',
+        areaSqm: Number(row.area_sqm ?? 0),
+        rooms: Number(row.rooms ?? 0),
+        featured: Boolean(row.featured),
+        hasVirtualTour: Array.isArray(row.virtual_tours)
+          ? row.virtual_tours.length > 0
+          : Boolean(row.virtual_tours),
+        status: String(row.status),
+        isDemo: false,
+      })
+    }
+
+    const existing = await db.alertNotification.findMany({
+      select: { dedupeKey: true },
+      take: 5000,
+      orderBy: { createdAt: 'desc' },
+    })
+    const plan = planSavedSearchMatches({
+      searches,
+      listingsById,
+      events,
+      existingDedupeKeys: new Set(existing.map((row: { dedupeKey: string }) => row.dedupeKey)),
+    })
+    report.alreadyNotified += plan.alreadyNotified
+    report.deferredByCap += plan.deferredByCap
+
+    for (const match of plan.matches) {
+      const copy = savedSearchNotificationCopy(match)
+      let notificationId: string
+      try {
+        const created = await db.alertNotification.create({
+          data: {
+            email: match.search.email,
+            userId: match.search.userId,
+            alertId: `saved-search:${match.search.id}`,
+            propertyId: match.listing.id,
+            propertySlug: match.listing.slug,
+            kind: match.kind,
+            title: copy.title,
+            message: copy.message,
+            dedupeKey: match.dedupeKey,
+            emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
+            emailError: emailConfigured ? null : 'Email provider not configured',
+          },
+        })
+        notificationId = created.id
+        report.notificationsCreated += 1
+        report.savedSearchNotificationsCreated += 1
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          report.alreadyNotified += 1
+          continue
+        }
+        console.error('[alerts] saved-search notification insert failed:', error)
+        continue
+      }
+
+      if (!emailConfigured) {
+        report.emailsSkippedNotConfigured += 1
+        continue
+      }
+      const base = siteUrl()
+      const listingUrl = base
+        ? `${base}/proprietati/${match.listing.slug}`
+        : `/proprietati/${match.listing.slug}`
+      const result = await notify({
+        channel: 'email',
+        to: match.search.email,
+        subject: copy.title,
+        body: [
+          copy.message,
+          '',
+          `Vezi proprietatea: ${listingUrl}`,
+          '',
+          'Primești acest email pentru că ai o căutare salvată în contul tău HQS Imobiliare.',
+          'O poți șterge oricând din cont, la Căutări salvate (autentificare necesară).',
+        ].join('\n'),
+        template: match.kind,
+        metadata: { savedSearchId: match.search.id, propertyId: match.listing.id },
+      })
+      const emailStatus =
+        result.status === 'SENT'
+          ? 'SENT'
+          : result.status === 'SKIPPED'
+            ? 'SKIPPED_NOT_CONFIGURED'
+            : 'FAILED'
+      if (emailStatus === 'SENT') report.emailsSent += 1
+      else if (emailStatus === 'SKIPPED_NOT_CONFIGURED') report.emailsSkippedNotConfigured += 1
+      else report.emailsFailed += 1
+      try {
+        await db.alertNotification.update({
+          where: { id: notificationId },
+          data: { emailStatus, emailError: result.error ?? null },
+        })
+      } catch (error) {
+        console.error('[alerts] saved-search email status update failed:', error)
+      }
+    }
+  } catch (error) {
+    report.savedSearchStatus = 'error'
+    console.error('[alerts] saved-search matching failed:', error)
+  }
 }

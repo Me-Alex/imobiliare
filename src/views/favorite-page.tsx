@@ -8,7 +8,10 @@ import { PropertyCard } from '@/components/property/property-card'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/contexts/auth-context'
 import { getPropertiesByIds } from '@/lib/api'
+import { SYNC_STATE_LABELS, type ShortlistSyncState } from '@/lib/shortlist-sync'
+import { pushFavoriteMeta, syncFavoriteMeta } from '@/lib/shortlist-sync-client'
 import {
   buildCompareUrl,
   DEFAULT_FAVORITE_META,
@@ -59,6 +62,16 @@ export function FavoritePage() {
   const toggleCompare = useAppStore((state) => state.toggleCompare)
   const navigateTo = useAppStore((state) => state.navigateTo)
   const metaMap = useFavoriteMetaMap()
+  const { user } = useAuth()
+  const [syncState, setSyncState] = useState<ShortlistSyncState | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void syncFavoriteMeta(user?.id ?? null).then((state) => {
+      if (!cancelled) setSyncState(state)
+    })
+    return () => { cancelled = true }
+  }, [user?.id])
   const [properties, setProperties] = useState<Property[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [statusFilter, setStatusFilter] = useState<ShortlistStatus | 'toate'>('toate')
@@ -100,10 +113,15 @@ export function FavoritePage() {
       <PageHero
         icon={Heart}
         title="Lista scurtă"
-        description="Proprietățile salvate, cu stare și notițe. Favoritele sunt în contul tău; starea, notițele și prețul de la salvare sunt doar în acest browser."
+        description="Proprietățile salvate, cu stare și notițe private."
         breadcrumb={[{ label: 'Cont', page: 'dashboard' }, { label: 'Favorite' }]}
       />
       <PageContainer as="section" className="py-6 sm:py-8">
+        {syncState && (
+          <p className="mb-4 text-sm text-muted-foreground" aria-live="polite">
+            Stare, notițe și preț de la salvare: {SYNC_STATE_LABELS[syncState]}
+          </p>
+        )}
         {favoritesError && (
           <p role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
             {favoritesError} Lista afișată poate fi cea din acest browser.
@@ -198,6 +216,8 @@ export function FavoritePage() {
                     inCompare={compareList.includes(property.id)}
                     compareFull={compareList.length >= 3}
                     onToggleCompare={() => toggleCompare(property.id)}
+                    userId={user?.id ?? null}
+                    onSyncState={setSyncState}
                   />
                 ))}
               </div>
@@ -215,12 +235,16 @@ function ShortlistItemInner({
   inCompare,
   compareFull,
   onToggleCompare,
+  userId,
+  onSyncState,
 }: {
   property: Property
   meta: FavoriteMeta
   inCompare: boolean
   compareFull: boolean
   onToggleCompare: () => void
+  userId: string | null
+  onSyncState: (state: ShortlistSyncState) => void
 }) {
   const [note, setNote] = useState(meta.note)
   const change = priceChangeSinceSaved(meta, property)
@@ -228,7 +252,14 @@ function ShortlistItemInner({
   const saveNote = () => {
     if (note === meta.note) return
     updateFavoriteMeta(property.id, { note })
-    toast.success('Notița a fost salvată în acest browser.')
+    void pushFavoriteMeta(userId, property.id).then((state) => {
+      onSyncState(state)
+      toast.success(
+        state === 'synced'
+          ? 'Notița a fost salvată în contul tău.'
+          : 'Notița a fost salvată în acest browser.',
+      )
+    })
   }
 
   return (
@@ -240,9 +271,10 @@ function ShortlistItemInner({
             <span className="sr-only">Starea pentru {property.title}</span>
             <select
               value={meta.status}
-              onChange={(event) =>
+              onChange={(event) => {
                 updateFavoriteMeta(property.id, { status: event.target.value as ShortlistStatus })
-              }
+                void pushFavoriteMeta(userId, property.id).then(onSyncState)
+              }}
               className="h-9 rounded-md border border-input bg-background px-2 text-sm font-medium"
             >
               {SHORTLIST_STATUSES.map(({ value, label }) => (
@@ -302,7 +334,7 @@ function ShortlistItemInner({
         ) : null}
 
         <label className="mt-3 block text-sm">
-          <span className="eyebrow">Notița ta (doar în acest browser)</span>
+          <span className="eyebrow">Notița ta privată</span>
           <Textarea
             value={note}
             onChange={(event) => setNote(event.target.value)}
