@@ -4,6 +4,7 @@ import { PropertyRouteLoader } from './property-route-loader'
 import { getPropertyBySlugServer } from '@/lib/property-server'
 import { formatPrice } from '@/lib/utils'
 import { getPropertyImages, PROPERTY_TYPE_LABELS, TRANSACTION_LABELS } from '@/lib/property-details'
+import { jsonLdScript, propertyJsonLd } from '@/lib/seo'
 
 interface PropertyRouteProps {
   params: Promise<{ slug: string }>
@@ -31,6 +32,7 @@ export async function generateMetadata({ params }: PropertyRouteProps): Promise<
     title,
     description,
     alternates: { canonical },
+    ...(property.isDemo ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title,
       description,
@@ -52,5 +54,13 @@ export default async function PropertyRoute({ params }: PropertyRouteProps) {
   const property = await getPropertyBySlugServer(slug)
   if (!property) notFound()
 
-  return <PropertyRouteLoader property={property} />
+  const structuredData = propertyJsonLd(property)
+  return (
+    <>
+      {structuredData && (
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(structuredData) }} />
+      )}
+      <PropertyRouteLoader property={property} />
+    </>
+  )
 }

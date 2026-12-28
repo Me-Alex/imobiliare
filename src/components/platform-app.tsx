@@ -9,8 +9,6 @@ import { ThemeProvider } from 'next-themes'
 import { AnnouncementBanner } from '@/components/layout/announcement-banner'
 import { SiteHeader } from '@/components/layout/site-header'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
-import { ProfileWorkspace } from '@/components/account/profile-workspace'
-import { TransactionAccountWorkspace } from '@/components/account/transaction-account-workspace'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { CookieConsent } from '@/components/layout/cookie-consent'
 import { BackToTop } from '@/components/layout/back-to-top'
@@ -41,6 +39,8 @@ const viewLoading = () => <PageState compact tone="loading" title="Se încarcă 
 
 // Account panels, dialogs and AI chat are lazy: public pages should not
 // download them until the user actually opens one (Phase 1 shell split).
+const ProfileWorkspace = dynamic(() => import('@/components/account/profile-workspace').then((m) => m.ProfileWorkspace))
+const TransactionAccountWorkspace = dynamic(() => import('@/components/account/transaction-account-workspace').then((m) => m.TransactionAccountWorkspace))
 const FavoritesPanel = dynamic(() => import('@/components/panels/favorites-panel').then((m) => m.FavoritesPanel))
 const PriceAlertsPanel = dynamic(() => import('@/components/panels/price-alerts-panel').then((m) => m.PriceAlertsPanel))
 const SavedSearchesPanel = dynamic(() => import('@/components/panels/saved-searches-panel').then((m) => m.SavedSearchesPanel))

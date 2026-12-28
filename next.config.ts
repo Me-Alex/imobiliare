@@ -7,7 +7,14 @@ const nextConfig: NextConfig = {
     : {
         // Cloudflare Pages compatibility
         images: {
+          // Cloudflare Worker has no Next image optimizer; keep
+          // unoptimized but pin the remote allow-list to hosts the
+          // app actually serves (Supabase storage, demo Unsplash).
           unoptimized: true,
+          remotePatterns: [
+            { protocol: 'https', hostname: '*.supabase.co', pathname: '/storage/v1/object/public/**' },
+            { protocol: 'https', hostname: 'images.unsplash.com' },
+          ],
         },
       }),
   reactStrictMode: true,

@@ -8,13 +8,14 @@ import { SiteHeader } from '@/components/layout/site-header'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { CookieConsent } from '@/components/layout/cookie-consent'
 import { BackToTop } from '@/components/layout/back-to-top'
-import { GalleryLightbox } from '@/components/dialogs/gallery-lightbox'
-import { PropertyCompare } from '@/components/property/property-compare'
-import { FavoritesPanel } from '@/components/panels/favorites-panel'
-import { PriceAlertsPanel } from '@/components/panels/price-alerts-panel'
-import { SavedSearchesPanel } from '@/components/panels/saved-searches-panel'
-import { NotificationsPanel } from '@/components/panels/notifications-panel'
 import { AuthProvider } from '@/contexts/auth-context'
+import dynamic from 'next/dynamic'
+const GalleryLightbox = dynamic(() => import('@/components/dialogs/gallery-lightbox').then((m) => m.GalleryLightbox))
+const PropertyCompare = dynamic(() => import('@/components/property/property-compare').then((m) => m.PropertyCompare))
+const FavoritesPanel = dynamic(() => import('@/components/panels/favorites-panel').then((m) => m.FavoritesPanel))
+const PriceAlertsPanel = dynamic(() => import('@/components/panels/price-alerts-panel').then((m) => m.PriceAlertsPanel))
+const SavedSearchesPanel = dynamic(() => import('@/components/panels/saved-searches-panel').then((m) => m.SavedSearchesPanel))
+const NotificationsPanel = dynamic(() => import('@/components/panels/notifications-panel').then((m) => m.NotificationsPanel))
 import { useCoinsHydration } from '@/hooks/use-coin-actions'
 import { useAppStore } from '@/store/use-app-store'
 import { PropertyPage } from '@/views/property-page'

@@ -1,4 +1,5 @@
 'use client'
+import 'leaflet/dist/leaflet.css'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'

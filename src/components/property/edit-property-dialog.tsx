@@ -162,7 +162,7 @@ function ImageEditor({
                         Eroare
                       </div>
                     ) : (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={url}
                         alt={`Poza ${i + 1}`}
                         className="h-full w-full object-cover"

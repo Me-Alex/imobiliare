@@ -538,7 +538,7 @@ function PropertyGallery({
         <div className="flex gap-2 overflow-x-auto border-b bg-background px-4 py-3">
           {images.map((image, index) => (
             <button key={`${image}-${index}`} type="button" onClick={() => setCurrentImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage} className={`h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-all ${index === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-65 hover:opacity-100'}`}>
-              <img src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
+              <img loading="lazy" decoding="async" src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>
