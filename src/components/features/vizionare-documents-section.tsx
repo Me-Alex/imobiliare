@@ -35,7 +35,7 @@ export function VizionareDocumentsSection({ vizionareId }: { vizionareId: string
   }
 
   if (loading) {
-    return <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Se incarca documentele...</div>
+    return <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Se încarcă documentele...</div>
   }
   if (documents.length === 0) return null
 

@@ -49,7 +49,7 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
       window.dispatchEvent(new Event('pm-valuation-history-updated'))
       toast.success('Evaluare stearsa din istoric')
     } catch {
-      toast.error('Eroare la stergere')
+      toast.error('Eroare la ștergere')
     }
   }
 
@@ -60,7 +60,7 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
       window.dispatchEvent(new Event('pm-valuation-history-updated'))
       toast.success('Istoricul a fost sters')
     } catch {
-      toast.error('Eroare la stergerea istoricului')
+      toast.error('Eroare la ștergerea istoricului')
     }
   }
 

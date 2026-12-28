@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
       console.error('Eroare la trimiterea formularului de contact:', error)
     }
     return NextResponse.json(
-      { error: 'A aparut o eroare la trimiterea mesajului. Va rugam incercati din nou.' },
+      { error: 'A apărut o eroare la trimiterea mesajului. Vă rugăm încercați din nou.' },
       { status: 500 }
     )
   }

@@ -132,7 +132,7 @@ export function MortgageCalculator() {
               Calculator Ipotecar
             </h2>
             <p className="text-muted-foreground mt-1">
-              Estimeaza rata lunara si costul total al creditului tau imobiliar.
+              Estimează rata lunară și costul total al creditului tău imobiliar.
             </p>
           </div>
         </motion.div>

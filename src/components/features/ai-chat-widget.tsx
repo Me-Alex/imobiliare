@@ -16,7 +16,7 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'ai',
   content:
-    'Salut! Sunt asistentul tau HQS Imobiliare. Poti sa ma intrebi despre proprietati, zone, preturi sau orice altceva legat de piata imobiliara din Bucuresti.',
+    'Salut! Sunt asistentul tău HQS Imobiliare. Poți să mă întrebi despre proprietăți, zone, prețuri sau orice altceva legat de piața imobiliară din București.',
 }
 
 interface AIChatWidgetProps {

@@ -165,7 +165,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
       resetForm()
       fetchAlerts()
     } catch {
-      toast.error('A aparut o eroare. Te rugam incearca din nou.')
+      toast.error('A apărut o eroare. Te rugăm încearcă din nou.')
     } finally {
       setSubmitting(false)
     }
@@ -191,7 +191,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         toast.error('Eroare la dezactivarea alertei.')
       }
     } catch {
-      toast.error('A aparut o eroare. Te rugam incearca din nou.')
+      toast.error('A apărut o eroare. Te rugăm încearcă din nou.')
     }
   }
 
@@ -285,7 +285,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
               {/* Price range */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">Pret (EUR, optional)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Preț (EUR, opțional)</Label>
                 <div className="flex gap-2">
                   <Input
                     type="number"

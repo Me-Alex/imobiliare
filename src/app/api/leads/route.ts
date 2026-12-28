@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   const db = await getSafeDb()
   if (!db || !hasLegacyCrmModels(db)) {
-    return NextResponse.json({ error: 'CRM legacy indisponibil in acest mediu.' }, { status: 503 })
+    return NextResponse.json({ error: 'CRM legacy indisponibil în acest mediu.' }, { status: 503 })
   }
 
   const { searchParams } = new URL(request.url)
@@ -138,7 +138,7 @@ export async function POST(request: NextRequest) {
 
   const db = await getSafeDb()
   if (!db || !hasLegacyCrmModels(db)) {
-    return NextResponse.json({ error: 'CRM legacy indisponibil in acest mediu.' }, { status: 503 })
+    return NextResponse.json({ error: 'CRM legacy indisponibil în acest mediu.' }, { status: 503 })
   }
 
   try {

@@ -136,7 +136,7 @@ export function ConfirmationStep({
         </Label>
         <Textarea
           id="notes"
-          placeholder="Adauga observatii pentru vizionare (ex: preferi sa vezi zona de noapte, ai intrebari specifice etc.)"
+          placeholder="Adaugă observații pentru vizionare (ex.: preferi să vezi zona noaptea, ai întrebări specifice etc.)"
           value={notes}
           onChange={(e) => onNotesChange(e.target.value)}
           rows={3}

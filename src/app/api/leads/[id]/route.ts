@@ -23,7 +23,7 @@ export async function GET(request: NextRequest, context: Ctx) {
 
   const { id } = await context.params
   const db = await getSafeDb()
-  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil in acest mediu.' }, { status: 503 })
+  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil în acest mediu.' }, { status: 503 })
 
   try {
     const lead = await db.lead.findUnique({
@@ -64,7 +64,7 @@ export async function PATCH(request: NextRequest, context: Ctx) {
   const actorName = staff.email || staff.userId
 
   const db = await getSafeDb()
-  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil in acest mediu.' }, { status: 503 })
+  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil în acest mediu.' }, { status: 503 })
 
   try {
     const existing = await db.lead.findUnique({
@@ -208,7 +208,7 @@ export async function DELETE(request: NextRequest, context: Ctx) {
 
   const { id } = await context.params
   const db = await getSafeDb()
-  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil in acest mediu.' }, { status: 503 })
+  if (!db || !hasLegacyCrmModels(db)) return NextResponse.json({ error: 'CRM legacy indisponibil în acest mediu.' }, { status: 503 })
 
   try {
     await db.lead.delete({ where: { id } })

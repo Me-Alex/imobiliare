@@ -167,7 +167,7 @@ function buildActivityItems(userId: string | undefined): ActivityItem[] {
       id: `val-${v.id}`,
       type: 'valuation',
       title: 'Evaluare proprietate',
-      description: `${v.formData?.type || 'Proprietate'} — ${v.formData?.zone || 'Bucuresti'} · ${v.result?.estimatedValue?.toLocaleString('ro-RO') || '—'} EUR`,
+      description: `${v.formData?.type || 'Proprietate'} — ${v.formData?.zone || 'București'} · ${v.result?.estimatedValue?.toLocaleString('ro-RO') || '—'} EUR`,
       timestamp: v.date,
       icon: TrendingUp,
       color: TYPE_STYLES.valuation.icon,

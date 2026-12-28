@@ -57,7 +57,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Cauta dupa titlu sau nume fisier..."
+            placeholder="Caută după titlu sau nume fișier..."
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
             className="pl-9"
