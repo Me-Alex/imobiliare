@@ -25,9 +25,12 @@ export async function GET() {
         ? Math.round(avgResult._avg.pricePerSqm)
         : 0
 
+      // No initial value: zones[0] is Zone | undefined under
+      // noUncheckedIndexedAccess once Prisma types are generated (CI),
+      // which made the accumulator possibly undefined. Length is checked.
       const topZone = zones.length > 0 ? zones.reduce((top, z) => {
         return (z.avgPriceSqm ?? 0) > (top.avgPriceSqm ?? 0) ? z : top
-      }, zones[0]) : null
+      }) : null
 
       return NextResponse.json({
         zones,
