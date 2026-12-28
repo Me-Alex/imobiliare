@@ -14,6 +14,7 @@ import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { toast } from 'sonner'
 import type { Property } from '@/lib/types'
 import { getPropertyImages } from '@/lib/property-details'
+import { recordFavoriteSnapshot } from '@/lib/shortlist'
 
 interface PropertyCardProps {
   property: Property
@@ -64,7 +65,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
   const handleToggleFavorite = () => {
     const wasFavorite = favorites.includes(property.id)
     toggleFavorite(property.id)
-    if (!wasFavorite) void onFavorite(property.id)
+    if (!wasFavorite) { recordFavoriteSnapshot(property); void onFavorite(property.id) }
     else void onUnfavorite(property.id)
   }
 

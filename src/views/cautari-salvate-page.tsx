@@ -1,15 +1,32 @@
 'use client'
 
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Bookmark, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageContainer, PageHero } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
+import { getAllProperties } from '@/lib/api'
 import { buildCatalogUrl, type CatalogFilterState } from '@/lib/catalog-url'
 import { restorePriceRange } from '@/lib/property-price-range'
-import { describeSavedSearch, readSavedSearches, SAVED_SEARCHES_UPDATED, savedSearchFilterError, updateSavedSearches } from '@/lib/saved-searches'
-import type { SavedSearch } from '@/lib/types'
+import {
+  describeSavedSearch,
+  readSavedSearches,
+  SAVED_SEARCHES_UPDATED,
+  savedSearchFilterError,
+  updateSavedSearches,
+} from '@/lib/saved-searches'
+import {
+  diffSavedSearchCheck,
+  matchReasons,
+  parseSavedSearchChecks,
+  readSavedSearchChecks,
+  recordSavedSearchCheck,
+  SAVED_SEARCH_CHECKS_UPDATED,
+  type SavedSearchCheck,
+} from '@/lib/shortlist'
+import type { Property, SavedSearch } from '@/lib/types'
+import { formatDateRO, formatPrice } from '@/lib/utils'
 import { useAppStore } from '@/store/use-app-store'
 
 function catalogStateFromSaved(search: SavedSearch): Partial<CatalogFilterState> {
@@ -29,9 +46,8 @@ function catalogStateFromSaved(search: SavedSearch): Partial<CatalogFilterState>
   }
 }
 
-export function CautariSalvatePage() {
-  const navigateTo = useAppStore((state) => state.navigateTo)
-  const searchesSnapshot = useSyncExternalStore(
+function useSavedSearches(): SavedSearch[] | null {
+  const snapshot = useSyncExternalStore(
     (onChange) => {
       window.addEventListener(SAVED_SEARCHES_UPDATED, onChange)
       window.addEventListener('storage', onChange)
@@ -45,10 +61,49 @@ export function CautariSalvatePage() {
     },
     () => null,
   )
-  const searches = useMemo<SavedSearch[] | null>(
-    () => (searchesSnapshot === null ? null : JSON.parse(searchesSnapshot) as SavedSearch[]),
-    [searchesSnapshot],
+  return useMemo(
+    () => (snapshot === null ? null : (JSON.parse(snapshot) as SavedSearch[])),
+    [snapshot],
   )
+}
+
+function useSavedSearchChecks(): Record<string, SavedSearchCheck> {
+  const snapshot = useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener(SAVED_SEARCH_CHECKS_UPDATED, onChange)
+      window.addEventListener('storage', onChange)
+      return () => {
+        window.removeEventListener(SAVED_SEARCH_CHECKS_UPDATED, onChange)
+        window.removeEventListener('storage', onChange)
+      }
+    },
+    () => JSON.stringify(readSavedSearchChecks()),
+    () => '{}',
+  )
+  return useMemo(() => parseSavedSearchChecks(JSON.parse(snapshot)), [snapshot])
+}
+
+export function CautariSalvatePage() {
+  const navigateTo = useAppStore((state) => state.navigateTo)
+  const searches = useSavedSearches()
+  const checks = useSavedSearchChecks()
+  const [catalogue, setCatalogue] = useState<Property[] | null>(null)
+  const [catalogueError, setCatalogueError] = useState(false)
+
+  useEffect(() => {
+    if (!searches || searches.length === 0) return
+    let cancelled = false
+    getAllProperties()
+      .then((properties) => {
+        if (!cancelled) setCatalogue(properties)
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogueError(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [searches])
 
   const openSearch = (search: SavedSearch) => {
     const error = savedSearchFilterError(search.filters)
@@ -56,7 +111,6 @@ export function CautariSalvatePage() {
       toast.error(error)
       return
     }
-    // A saved search is a named catalog URL: shareable and Back-friendly.
     window.location.assign(buildCatalogUrl(catalogStateFromSaved(search)))
   }
 
@@ -73,7 +127,7 @@ export function CautariSalvatePage() {
       <PageHero
         icon={Bookmark}
         title="Căutări salvate"
-        description="Criteriile salvate în acest browser. Fiecare căutare se deschide ca un link de catalog pe care îl poți distribui."
+        description="Criteriile salvate în acest browser. Verificarea se face la vizită, aici — nu trimitem emailuri și nu există alerte automate pentru căutările salvate."
         breadcrumb={[{ label: 'Cont', page: 'dashboard' }, { label: 'Căutări salvate' }]}
       />
       <PageContainer as="section" className="py-6 sm:py-8">
@@ -86,29 +140,173 @@ export function CautariSalvatePage() {
             action={<Button onClick={() => navigateTo('proprietati')}>Mergi la catalog</Button>}
           />
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
-            {searches.map((search) => (
-              <li key={search.id} className="rounded-2xl border bg-card p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="font-semibold">{search.name}</h2>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Șterge căutarea ${search.name}`}
-                    onClick={() => deleteSearch(search.id)}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </div>
-                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
-                  {describeSavedSearch(search.filters).map((label) => <li key={label}>{label}</li>)}
-                </ul>
-                <Button className="mt-4" onClick={() => openSearch(search)}>Deschide căutarea</Button>
-              </li>
-            ))}
-          </ul>
+          <>
+            {catalogueError && (
+              <p role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
+                Potrivirile nu au putut fi calculate acum. Căutările salvate rămân valabile și se
+                pot deschide în catalog.
+              </p>
+            )}
+            <ul className="grid gap-4 md:grid-cols-2">
+              {searches.map((search) => (
+                <SavedSearchCard
+                  key={search.id}
+                  search={search}
+                  catalogue={catalogue}
+                  check={checks[search.id]}
+                  onOpen={() => openSearch(search)}
+                  onDelete={() => deleteSearch(search.id)}
+                />
+              ))}
+            </ul>
+          </>
         )}
       </PageContainer>
     </>
+  )
+}
+
+function SavedSearchCard({
+  search,
+  catalogue,
+  check,
+  onOpen,
+  onDelete,
+}: {
+  search: SavedSearch
+  catalogue: Property[] | null
+  check: SavedSearchCheck | undefined
+  onOpen: () => void
+  onDelete: () => void
+}) {
+  const matches = useMemo(() => {
+    if (!catalogue) return null
+    return catalogue
+      .map((property) => ({ property, result: matchReasons(property, search.filters) }))
+      .filter((entry) => entry.result.matches)
+  }, [catalogue, search.filters])
+
+  const diff = useMemo(
+    () => (matches ? diffSavedSearchCheck(check, matches.map((entry) => entry.property)) : null),
+    [matches, check],
+  )
+  const demoCount = matches?.filter((entry) => entry.property.isDemo).length ?? 0
+
+  return (
+    <li className="rounded-lg border bg-card p-5">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="font-semibold">{search.name}</h2>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Șterge căutarea ${search.name}`}
+          onClick={onDelete}
+        >
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
+      <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+        {describeSavedSearch(search.filters).map((label) => (
+          <li key={label}>{label}</li>
+        ))}
+      </ul>
+
+      <div className="mt-4 border-t pt-4" aria-live="polite">
+        {matches === null ? (
+          <p className="text-sm text-muted-foreground">Se calculează potrivirile din catalog…</p>
+        ) : (
+          <>
+            <p className="text-sm tabular-nums">
+              <strong>
+                {matches.length} {matches.length === 1 ? 'proprietate se potrivește' : 'proprietăți se potrivesc'}
+              </strong>{' '}
+              acum
+              {demoCount > 0 ? ` (dintre care ${demoCount} demo)` : ''}.
+            </p>
+
+            {diff && !diff.isFirstCheck && (
+              <div className="mt-2 space-y-1 text-sm">
+                <p className="text-muted-foreground">
+                  Față de ultima verificare din acest browser (
+                  {check ? formatDateRO(check.lastCheckedAt) : ''}):
+                </p>
+                {diff.newMatches.length > 0 && (
+                  <p>
+                    {diff.newMatches.length}{' '}
+                    {diff.newMatches.length === 1 ? 'potrivire nouă' : 'potriviri noi'}:{' '}
+                    {diff.newMatches.slice(0, 3).map((p) => p.title).join('; ')}
+                    {diff.newMatches.length > 3 ? '…' : ''}
+                  </p>
+                )}
+                {diff.priceDrops.map(({ property, from, to }) => (
+                  <p key={property.id} className="tabular-nums">
+                    Preț scăzut la „{property.title}”: {formatPrice(from)} → {formatPrice(to)}.
+                  </p>
+                ))}
+                {diff.removedCount > 0 && (
+                  <p className="text-muted-foreground">
+                    {diff.removedCount}{' '}
+                    {diff.removedCount === 1
+                      ? 'proprietate nu se mai potrivește'
+                      : 'proprietăți nu se mai potrivesc'}
+                    .
+                  </p>
+                )}
+                {diff.newMatches.length === 0 && diff.priceDrops.length === 0 && diff.removedCount === 0 && (
+                  <p className="text-muted-foreground">Nimic nou de la ultima verificare.</p>
+                )}
+              </div>
+            )}
+            {diff?.isFirstCheck && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Prima verificare în acest browser. Salveaz-o ca să vezi data viitoare ce e nou și
+                ce prețuri au scăzut.
+              </p>
+            )}
+
+            {matches.length > 0 && (
+              <div className="mt-3">
+                <p className="eyebrow">De ce se potrivesc (primele {Math.min(3, matches.length)})</p>
+                <ul className="mt-2 space-y-2 text-sm">
+                  {matches.slice(0, 3).map(({ property, result }) => (
+                    <li key={property.id}>
+                      <a
+                        href={`/proprietati/${encodeURIComponent(property.slug)}`}
+                        className="font-medium hover:underline"
+                      >
+                        {property.title}
+                      </a>
+                      {property.isDemo && (
+                        <span className="ml-2 inline-flex rounded-sm bg-amber-500 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          Demo
+                        </span>
+                      )}
+                      <span className="block text-muted-foreground">
+                        {result.reasons.join(' · ') || 'Fără criterii restrictive'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button onClick={onOpen}>Deschide căutarea</Button>
+        {matches !== null && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              recordSavedSearchCheck(search.id, matches.map((entry) => entry.property))
+              toast.success('Verificarea a fost salvată în acest browser.')
+            }}
+          >
+            {check ? 'Marchează ca verificat acum' : 'Salvează verificarea'}
+          </Button>
+        )}
+      </div>
+    </li>
   )
 }

@@ -139,6 +139,8 @@ export const LS_KEYS = {
   COOKIES_ACCEPTED: 'pm-cookies-accepted',
   ANNOUNCEMENT_DISMISSED: 'pm-announcement-dismissed',
   SAVED_SEARCHES: 'pm-saved-searches',
+  SHORTLIST_META: 'pm-shortlist-meta',
+  SAVED_SEARCH_CHECKS: 'pm-saved-search-checks',
   USER_PROFILE: 'pm-user-profile',
   VALUATION_HISTORY: 'pm-valuation-history',
   COINS_BALANCE: 'pm-coins-balance',

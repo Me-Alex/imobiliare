@@ -133,7 +133,8 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
               <p role="status" className="text-sm">{removed.length === 1 ? 'O căutare ștearsă.' : `${removed.length} căutări șterse.`}</p>
               <Button ref={undoButton} variant="outline" className="min-h-11 w-full" onClick={handleUndo}><Undo2 className="size-4" />Anulează ștergerea</Button>
             </div>}
-            {savedSearches.length > 0 && <Button variant="ghost" className="min-h-11 w-full text-muted-foreground hover:text-destructive" onClick={() => handleDelete()}><Trash2 className="size-4" />Șterge toate căutările ({savedSearches.length})</Button>}
+            <Button variant="outline" className="min-h-11 w-full" onClick={() => { onOpenChange(false); useAppStore.getState().navigateTo('cautari-salvate') }}>Deschide pagina cu potriviri și noutăți</Button>
+          {savedSearches.length > 0 && <Button variant="ghost" className="min-h-11 w-full text-muted-foreground hover:text-destructive" onClick={() => handleDelete()}><Trash2 className="size-4" />Șterge toate căutările ({savedSearches.length})</Button>}
           </div>
         )}
       </SheetContent>

@@ -200,16 +200,25 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         <SheetHeader className="px-6 pt-6 pb-2">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <Bell className="h-5 w-5 text-primary" />
-            Alerte de Pret
+            Alerte de preț
           </SheetTitle>
           <SheetDescription>
             {activeAlerts.length === 0
-              ? 'Nu ai nicio alerta activa.'
-              : `${activeAlerts.length} ${activeAlerts.length === 1 ? 'alerta' : 'alerte'} active`}
+              ? 'Nu ai nicio alertă activă.'
+              : `${activeAlerts.length} ${activeAlerts.length === 1 ? 'alertă activă' : 'alerte active'}`}
           </SheetDescription>
         </SheetHeader>
 
         <Separator className="mt-2" />
+
+        <p className="mx-6 mt-4 rounded-lg border border-dashed p-3 text-xs leading-5 text-muted-foreground">
+          Alertele sunt salvate în contul tău, dar trimiterea automată nu este încă activă: nu
+          primești emailuri pentru ele. Până atunci, verificarea se face la vizită, în{' '}
+          <a href="/cont/cautari-salvate" className="font-medium text-primary underline">
+            căutările salvate
+          </a>
+          .
+        </p>
 
         <ScrollArea className="flex-1">
           <div className="px-6 py-4 space-y-6">
@@ -217,12 +226,12 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
             <form onSubmit={handleSubmit} className="space-y-4">
               <h3 className="text-sm font-semibold flex items-center gap-2">
                 <Plus className="h-4 w-4 text-primary" />
-                Creeaza o alerta noua
+                Creează o alertă nouă
               </h3>
 
               <div className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
                 {authLoading
-                  ? 'Verificam contul...'
+                  ? 'Verificăm contul…'
                   : user?.email
                     ? 'Alerta va fi asociata contului ' + user.email + '.'
                     : 'Autentifica-te pentru a crea si administra alertele tale.'}

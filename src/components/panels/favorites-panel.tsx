@@ -26,7 +26,7 @@ interface FavoritesPanelProps {
 }
 
 export function FavoritesPanel({ open, onOpenChange }: FavoritesPanelProps) {
-  const { favorites, toggleFavorite } = useAppStore()
+  const { favorites, toggleFavorite, navigateTo } = useAppStore()
   const { onUnfavorite } = useCoinActions()
   const [properties, setProperties] = useState<Property[] | null>(null)
 
@@ -71,8 +71,8 @@ export function FavoritesPanel({ open, onOpenChange }: FavoritesPanelProps) {
           </SheetTitle>
           <SheetDescription>
             {favorites.length === 0
-              ? 'Nu ai salvat nicio proprietate inca.'
-              : `${favorites.length} ${favorites.length === 1 ? 'proprietate' : 'proprietati'} salvate`}
+              ? 'Nu ai salvat nicio proprietate încă.'
+              : `${favorites.length} ${favorites.length === 1 ? 'proprietate salvată' : 'proprietăți salvate'}`}
           </SheetDescription>
         </SheetHeader>
 
@@ -105,6 +105,17 @@ export function FavoritesPanel({ open, onOpenChange }: FavoritesPanelProps) {
               </div>
             </ScrollArea>
           )}
+        </div>
+
+        <Separator />
+        <div className="px-6 py-4">
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => { onOpenChange(false); navigateTo('favorite') }}
+          >
+            Deschide lista scurtă (stare și notițe)
+          </Button>
         </div>
       </SheetContent>
     </Sheet>
@@ -142,6 +153,9 @@ function FavoriteItem({
         <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between gap-2">
           <div>
             <h3 className="font-semibold text-sm line-clamp-1">{property.title}</h3>
+          {property.isDemo && (
+            <span className="mt-1 inline-flex rounded-sm bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white">Demo</span>
+          )}
             <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
               <MapPin className="h-3 w-3 shrink-0" />
               <span className="line-clamp-1">{formatBucharestLocation(property.zone, property.sector)}</span>
@@ -172,7 +186,7 @@ function FavoriteItem({
               onClick={onRemove}
             >
               <Trash2 className="h-3 w-3" />
-              Sterge
+              Șterge
             </Button>
           </div>
         </div>
@@ -187,9 +201,9 @@ function EmptyState() {
       <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 mb-4">
         <Heart className="h-8 w-8 text-primary" />
       </div>
-      <h3 className="font-semibold text-lg mb-1">Nu ai favorite inca</h3>
+      <h3 className="font-semibold text-lg mb-1">Nu ai favorite încă</h3>
       <p className="text-sm text-muted-foreground max-w-xs">
-        Apasa pe iconita de inima de pe orice proprietate pentru a o salva aici.
+        Apasă pe iconița de inimă de pe orice proprietate pentru a o salva aici.
       </p>
     </div>
   )
