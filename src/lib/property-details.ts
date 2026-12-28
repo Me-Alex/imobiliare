@@ -115,9 +115,3 @@ export function getMapEmbedUrl(lat: number, lng: number): string {
   return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat},${lng}`
 }
 
-export function getNearbySearchUrl(query: string, property: Property): string {
-  const location = property.lat && property.lng
-    ? `${property.lat},${property.lng}`
-    : `${property.zone}, București`
-  return `https://www.google.com/maps/search/${encodeURIComponent(`${query} lângă ${location}`)}`
-}
