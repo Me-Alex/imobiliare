@@ -16,7 +16,7 @@ import { CookieConsent } from '@/components/layout/cookie-consent'
 import { BackToTop } from '@/components/layout/back-to-top'
 import { MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AuthProvider, useAuth } from '@/contexts/auth-context'
+import { useAuth } from '@/contexts/auth-context'
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { canAccessAccountPage, getAllowedRolesForPage } from '@/lib/account-roles'
 import { useAppStore, type PageKey } from '@/store/use-app-store'
@@ -276,9 +276,7 @@ export function PlatformApp({ initialPage = 'acasa' }: { initialPage?: PageKey }
         enableSystem
         disableTransitionOnChange
       >
-        <AuthProvider>
           <AppContent initialPage={initialPage} />
-        </AuthProvider>
       </ThemeProvider>
           </MotionConfig>
     </QueryClientProvider>

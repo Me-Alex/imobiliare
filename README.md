@@ -4,7 +4,7 @@ A responsive real-estate platform for Bucharest, built with Next.js 16, React 19
 
 ## Local setup
 
-Requirements: Node.js 20+ and [Bun](https://bun.sh/).
+Requirements: Node.js 22+ (Wrangler 4 requires it; pinned in `.node-version`/`.nvmrc`) and [Bun](https://bun.sh/) 1.3.6.
 
 ```bash
 bun install --frozen-lockfile
@@ -86,4 +86,35 @@ If the project hostname does not resolve, restore the existing project in the Su
 
 Build for Cloudflare with `bun run cf:build`. Preview with `bun run cf:preview`, or deploy with `bun run cf:deploy` after configuring Cloudflare credentials outside the repository. Configure `ZAI_API_KEY` in the Worker secrets dashboard before enabling live AI responses; the deploy command preserves dashboard-managed variables and secrets. The `Deploy Cloudflare Worker` GitHub Actions workflow validates lint, types, and the OpenNext build before each production deployment. It requires the `CLOUDFLARE_API_TOKEN` repository secret and `CLOUDFLARE_ACCOUNT_ID` repository variable.
 
-This project targets Cloudflare **Workers**, not the legacy static Pages export. For Workers Builds, use `bun run cf:build` as the build command and `bun run cf:deploy` as the deploy command. Because `bun run build` now generates the Prisma client itself, a Workers Builds configuration that invokes the OpenNext build directly also works; a configuration that only runs `wrangler deploy` without building first does not. Remove or reconfigure any older Cloudflare Pages integration that still calls `pages:build`.
+This project targets Cloudflare **Workers**, not the legacy static Pages export.
+
+There are two possible deploy paths — use exactly one, or they race:
+
+1. **GitHub Actions** (`.github/workflows/deploy-cloudflare.yml`, on push to
+   `main`): needs repository secret `CLOUDFLARE_API_TOKEN` and repository
+   variables `CLOUDFLARE_ACCOUNT_ID`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+   If the secret/variables are absent the quality job passes but the deploy
+   job fails and the live Worker stays on the old build.
+2. **Cloudflare Workers Builds** (dashboard, Settings → Builds): root
+   directory `/`, production branch `main`, build command
+   `bun run cf:build`, deploy command `bunx wrangler deploy --keep-vars`
+   (not `bun run cf:deploy`, which would build a second time; and never
+   `wrangler deploy` alone without the build step, which ships nothing new
+   or fails on the missing `.open-next/worker.js`). Build variables must
+   include `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and
+   `NEXT_PUBLIC_SITE_URL` — `NEXT_PUBLIC_*` values are inlined at build
+   time, so the `[vars]` in `wrangler.toml` alone are not sufficient.
+   Do not set `NODE_ENV=production` as a build variable and do not pin
+   `NODE_VERSION` below 22 (Wrangler 4 requires Node ≥ 22; `.node-version`
+   pins 22.22.0). If the dashboard Bun is older than the lockfile, set
+   `BUN_VERSION=1.3.6`.
+
+`bun install` runs `prisma generate` via `postinstall`, and `bun run build`
+generates the client again, so every build entry point type-checks against
+a generated Prisma client. Remove or reconfigure any older Cloudflare Pages
+integration that still calls `pages:build`.
+
+Data ownership (Supabase vs D1/SQLite vs demo) is documented in
+[`docs/data-model.md`](docs/data-model.md). Demo data is served only with
+`NEXT_PUBLIC_DEMO_MODE=1` or when nothing is configured; a configured
+deployment with a failing database returns `503 data_unavailable`.

@@ -39,6 +39,8 @@ const CHECKS: Array<{
   { name: 'ZAI_API_KEY', required: false },
   { name: 'RESEND_API_KEY', required: false },
   { name: 'DATABASE_URL', required: false },
+  // Explicit demo catalogue opt-in; absent means demo only when unconfigured.
+  { name: 'NEXT_PUBLIC_DEMO_MODE', required: false },
 ]
 
 export function checkEnvironment(env: EnvSource): EnvCheck[] {

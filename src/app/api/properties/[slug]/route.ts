@@ -4,6 +4,7 @@ import { MOCK_PROPERTIES } from '@/lib/mock-data'
 import { getPublishedSupabasePropertyBySlug } from '@/lib/supabase-properties'
 import { withDemoVirtualTour } from '@/lib/demo-virtual-tours'
 import type { Property } from '@/lib/types'
+import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 export async function GET(
   _request: NextRequest,
@@ -42,11 +43,20 @@ export async function GET(
 
       return NextResponse.json({ property: withDemoVirtualTour(property as unknown as Property) })
     } catch (error) {
-      console.error('DB query error, falling back to mock:', error)
+      console.error('DB query error:', error)
+      if (!canServeDemoData(process.env)) {
+        return NextResponse.json(dataUnavailableBody(), { status: 503 })
+      }
     }
   }
 
-  // Fallback mock data — also gated to PUBLISHED so a stale mock entry
+  if (!canServeDemoData(process.env)) {
+    return NextResponse.json(
+      { error: 'Property not found' },
+      { status: 404 }
+    )
+  }
+  // Demo data — also gated to PUBLISHED so a stale mock entry
   // can never leak a non-public listing.
   const property = MOCK_PROPERTIES.find(p => p.slug === slug && p.status === 'PUBLISHED')
   if (!property) {
@@ -55,5 +65,5 @@ export async function GET(
       { status: 404 }
     )
   }
-  return NextResponse.json({ property: withDemoVirtualTour(property as unknown as Property) })
+  return NextResponse.json({ property: withDemoVirtualTour(property as unknown as Property), demo: true })
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { MOCK_ZONES } from '@/lib/mock-data'
+import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 export async function GET() {
   const db = await getSafeDb()
@@ -39,12 +40,18 @@ export async function GET() {
         },
       })
     } catch (error) {
-      console.error('DB query error, falling back to mock:', error)
+      console.error('DB query error:', error)
+      if (!canServeDemoData(process.env)) {
+        return NextResponse.json(dataUnavailableBody(), { status: 503 })
+      }
     }
   }
 
-  // Fallback mock data
+  if (!canServeDemoData(process.env)) {
+    return NextResponse.json(dataUnavailableBody(), { status: 503 })
+  }
   return NextResponse.json({
+    demo: true,
     zones: MOCK_ZONES,
     weeklyData: [],
     summary: { totalProperties: 9, avgPriceSqm: 2500, totalZones: 9, topZone: { name: 'Dorobanti', avgPriceSqm: 3200 } }

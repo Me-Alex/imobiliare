@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { MOCK_PROPERTIES } from '@/lib/mock-data'
+import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 export async function POST(request: NextRequest) {
   const body = await request.json()
@@ -29,11 +30,17 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ properties })
     } catch (error) {
-      console.error('DB query error, falling back to mock:', error)
+      console.error('DB query error:', error)
+      if (!canServeDemoData(process.env)) {
+        return NextResponse.json(dataUnavailableBody(), { status: 503 })
+      }
     }
   }
 
-  // Fallback mock data
+  if (!canServeDemoData(process.env)) {
+    return NextResponse.json(dataUnavailableBody(), { status: 503 })
+  }
+  // Demo data
   const properties = MOCK_PROPERTIES.filter(p => ids.includes(p.id))
   if (properties.length < 2) {
     return NextResponse.json(
@@ -41,5 +48,5 @@ export async function POST(request: NextRequest) {
       { status: 404 }
     )
   }
-  return NextResponse.json({ properties })
+  return NextResponse.json({ properties, demo: true })
 }

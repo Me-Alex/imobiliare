@@ -4,6 +4,7 @@ import { MOCK_PROPERTIES } from '@/lib/mock-data'
 import { getPublishedSupabaseProperties } from '@/lib/supabase-properties'
 import { withDemoVirtualTours } from '@/lib/demo-virtual-tours'
 import type { Property } from '@/lib/types'
+import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 const PROPERTY_TYPE_ALIASES: Record<string, string> = {
   APARTAMENT: 'APARTMENT',
@@ -71,7 +72,10 @@ export async function GET(request: NextRequest) {
   const page = positiveInteger(searchParams.get('page'), 1)
   const pageSize = positiveInteger(searchParams.get('pageSize'), 12, 50)
 
-  let baseProperties: Property[] = MOCK_PROPERTIES as Property[]
+  const demoAllowed = canServeDemoData(process.env)
+  let baseProperties: Property[] = demoAllowed ? MOCK_PROPERTIES as Property[] : []
+  let demo = demoAllowed
+  let degraded = false
   const db = await getSafeDb()
   if (db) {
     try {
@@ -79,12 +83,20 @@ export async function GET(request: NextRequest) {
         where: { status: 'PUBLISHED' },
         orderBy: { createdAt: 'desc' },
       }) as unknown as Property[]
+      demo = false
     } catch (error) {
-      console.error('DB property query failed, keeping demo catalogue:', error)
+      console.error('DB property query failed:', error)
+      if (!demoAllowed) degraded = true
     }
   }
 
   const supabaseProperties = await getPublishedSupabaseProperties()
+  // Configured deployment, database down, and no real Supabase listings
+  // either: say so honestly instead of serving the demo catalogue.
+  if (degraded && supabaseProperties.length === 0) {
+    return NextResponse.json(dataUnavailableBody(), { status: 503 })
+  }
+  if (supabaseProperties.length > 0 && !db) demo = false
   const merged = new Map<string, Property>()
   baseProperties.forEach((property) => merged.set(property.slug, normalizeProperty(property)))
   supabaseProperties.forEach((property) => merged.set(property.slug, normalizeProperty(property)))
@@ -135,5 +147,7 @@ export async function GET(request: NextRequest) {
     page,
     pageSize,
     hasMore: start + pageSize < total,
+    ...(demo ? { demo: true } : {}),
+    ...(degraded ? { degraded: true } : {}),
   })
 }

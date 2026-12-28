@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Archivo, Fraunces } from "next/font/google";
 import "./globals.css";
 import "leaflet/dist/leaflet.css";
+import { AuthProvider } from "@/contexts/auth-context";
 
 // Editorial display face for headlines/zone pages. latin-ext carries
 // Romanian diacritics (ă â î ș ț); latin alone would fall back mid-word.
@@ -61,7 +62,7 @@ export default function RootLayout({
       <body
         className={`${fraunces.variable} ${archivo.variable} antialiased bg-background text-foreground`}
       >
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
