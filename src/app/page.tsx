@@ -76,6 +76,7 @@ const ContactPage = dynamic(() => import('@/views/contact-page').then((module) =
 const FavoritePage = dynamic(() => import('@/views/favorite-page').then((module) => module.FavoritePage), { loading: viewLoading })
 const CautariSalvatePage = dynamic(() => import('@/views/cautari-salvate-page').then((module) => module.CautariSalvatePage), { loading: viewLoading })
 const ZonaPage = dynamic(() => import('@/views/zona-page').then((module) => module.ZonaPage), { loading: viewLoading })
+const ComparaPage = dynamic(() => import('@/views/compara-page').then((module) => module.ComparaPage), { loading: viewLoading })
 
 const pageComponents: Record<string, React.ComponentType<Record<string, unknown>>> = {
   acasa: AcasaPage,
@@ -105,6 +106,7 @@ const pageComponents: Record<string, React.ComponentType<Record<string, unknown>
   favorite: FavoritePage,
   'cautari-salvate': CautariSalvatePage,
   zona: ZonaPage,
+  compara: ComparaPage,
 }
 
 // Focused flows keep the shared header, but do not use the public marketing chrome.

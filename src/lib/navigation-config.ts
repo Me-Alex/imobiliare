@@ -75,7 +75,7 @@ const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
   documente: { label: 'Documente', page: 'documente', icon: FileText, description: 'Documente, versiuni și semnături' },
   monede: { label: 'Recompense', page: 'monede', icon: CircleDollarSign, description: 'Monede HQS: sold, activitate și recompense' },
   favorite: { label: 'Favorite', page: 'favorite', icon: Heart, description: 'Proprietăți salvate pentru comparație' },
-  'cautari-salvate': { label: 'Căutări salvate', page: 'cautari-salvate', icon: Bookmark, description: 'Criterii salvate și alerte de preț' },
+  'cautari-salvate': { label: 'Căutări salvate', page: 'cautari-salvate', icon: Bookmark, description: 'Criterii salvate, verificate la vizită' },
   profil: { label: 'Profil', page: 'profil', icon: User, description: 'Datele și preferințele contului' },
 }
 

@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAppStore } from '@/store/use-app-store'
 import { useProperty } from '@/hooks/use-properties'
 import { useCoinActions } from '@/hooks/use-coin-actions'
+import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useQuery } from '@tanstack/react-query'
 import { getProperties } from '@/lib/api'
 import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
@@ -138,13 +139,13 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
               onClick={() => {
                 const wasFav = favorites.includes(property.id)
                 toggleFavorite(property.id)
-                if (!wasFav) void onFavorite(property.id)
+                if (!wasFav) { recordFavoriteSnapshot(property); void onFavorite(property.id) }
                 else void onUnfavorite(property.id)
               }}
               className="gap-2"
             >
               <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-              {isFav ? 'Salvat la favorite' : 'Salveaza'}
+              {isFav ? 'Salvat la favorite' : 'Salvează'}
             </Button>
             <Button
               variant={isCompare ? 'default' : 'outline'}

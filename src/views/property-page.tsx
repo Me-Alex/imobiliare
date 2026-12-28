@@ -42,6 +42,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useAppStore } from '@/store/use-app-store'
 import { useAuth } from '@/contexts/auth-context'
 import { useCoinActions } from '@/hooks/use-coin-actions'
+import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useProperties, useProperty } from '@/hooks/use-properties'
 import { PropertyShareButtons } from '@/components/property/property-share-buttons'
 import {
@@ -132,7 +133,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
   const handleToggleFavorite = () => {
     const wasFavorite = favorites.includes(property.id)
     toggleFavorite(property.id)
-    if (!wasFavorite) void onFavorite(property.id)
+    if (!wasFavorite) { recordFavoriteSnapshot(property); void onFavorite(property.id) }
     else void onUnfavorite(property.id)
   }
 
