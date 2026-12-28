@@ -96,7 +96,10 @@ export function getAgentCrmWorkbench({
   const overdueFollowUps = openFollowUps.filter((followUp) => isPast(parseTime(followUp.due_at), now))
   const todayFollowUps = openFollowUps.filter((followUp) => parseTime(followUp.due_at) <= todayBoundary)
   const overdueLeads = activeLeads.filter((lead) => {
-    if (stage(lead.status) !== 'NEW') return false
+    // Awaiting = still NEW with no recorded first response. An explicit
+    // "Am răspuns" stamps first_response_at without a stage change, so a
+    // responded NEW lead is not overdue.
+    if (stage(lead.status) !== 'NEW' || lead.first_response_at) return false
     return isPast(parseTime(lead.response_due_at || lead.created_at), now)
   })
   const freshLeads = activeLeads.filter((lead) => stage(lead.status) === 'NEW')
