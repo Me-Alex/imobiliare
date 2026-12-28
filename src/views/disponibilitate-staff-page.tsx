@@ -121,8 +121,9 @@ export function DisponibilitateStaffPage() {
   const groupedSlots = useMemo(() => {
     const groups: Record<string, AvailabilitySlot[]> = {}
     staffSlots.forEach((slot) => {
-      if (!groups[slot.date]) groups[slot.date] = []
-      groups[slot.date].push(slot)
+      const dateGroup = groups[slot.date] ?? []
+      groups[slot.date] = dateGroup
+      dateGroup.push(slot)
     })
     // Sort within each group by startTime
     Object.values(groups).forEach((arr) => arr.sort((a, b) => a.startTime.localeCompare(b.startTime)))
@@ -310,7 +311,7 @@ export function DisponibilitateStaffPage() {
                 <div>
                   <h2 className="text-lg font-semibold">Adaugă un interval liber</h2>
                   <p className="text-xs text-muted-foreground">
-                    pentru {selectedStaff.name}
+                    pentru {selectedStaff?.name}
                   </p>
                 </div>
               </div>
@@ -417,7 +418,7 @@ export function DisponibilitateStaffPage() {
                               {new Date(dateStr + 'T00:00:00').getDate()}
                             </span>
                             <span className="text-[10px] font-medium uppercase text-primary/80 mt-0.5">
-                              {MONTH_NAMES_FULL[new Date(dateStr + 'T00:00:00').getMonth()].slice(0, 3)}
+                              {(MONTH_NAMES_FULL[new Date(dateStr + 'T00:00:00').getMonth()] ?? '').slice(0, 3)}
                             </span>
                           </div>
                           <div>

@@ -61,7 +61,7 @@ async function openTransactions(page: Page, role = 'CLIENT', options: { failRead
   await page.route('**/rest/v1/**', async route => {
     const request = route.request()
     const url = new URL(request.url())
-    const resource = url.pathname.split('/rest/v1/')[1]
+    const resource = url.pathname.split('/rest/v1/')[1] ?? ''
     if (resource === 'rpc/get_coin_account') {
       await route.fulfill({ status: 200, json: { balance: 0, lifetime_earned: 0, lifetime_spent: 0 } }); return
     }
@@ -121,7 +121,7 @@ async function openTransactions(page: Page, role = 'CLIENT', options: { failRead
   await page.goto('/?page=login')
   await page.getByRole('button', { name: 'Doar necesare', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Doar necesare', exact: true })).toHaveCount(0)
-  await page.getByLabel('Email', { exact: true }).fill(accounts[role])
+  await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
   await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
   const profileResponse = page.waitForResponse(response => response.url().includes('/rest/v1/profiles?') && response.request().method() === 'GET' && new URL(response.url()).searchParams.get('id')?.startsWith('eq.') === true && response.ok()).catch(() => null)
   await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
@@ -422,7 +422,7 @@ test('staff step drafts survive refresh, failure and switching; local deadlines 
   await due.fill('2026-10-02T14:30')
   await save.click()
   await expect.poll(() => mock.writes.length).toBe(3)
-  expect(mock.writes[2].payload.p_due_at).toBe('2026-10-02T11:30:00.000Z')
+  expect(mock.writes[2]?.payload.p_due_at).toBe('2026-10-02T11:30:00.000Z')
   await expect(save).toBeDisabled()
   expect(mock.unexpectedWrites).toEqual([])
 })
@@ -446,7 +446,7 @@ test('a saved counteroffer with a failed parent transition cannot be submitted t
   const submit = page.getByRole('button', { name: 'Trimite contraoferta', exact: true })
   await expect(submit).toBeDisabled()
   expect(mock.writes.filter(write => write.resource === 'property_offers')).toHaveLength(1)
-  expect(mock.writes[0].payload).toMatchObject({
+  expect(mock.writes[0]?.payload).toMatchObject({
     deal_id: 'qa-deal-negotiation', user_id: 'qa-client', client_name: 'Client QA 2', client_email: 'client@example.test',
     created_by: mock.profile!.id, offer_price: 147500, offer_kind: 'COUNTER_OFFER', parent_offer_id: 'qa-offer-negotiation',
   })

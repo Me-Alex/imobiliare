@@ -76,8 +76,11 @@ const eventLabels: Record<string, string> = {
 export function ownerEventSummary(value: unknown): string {
   const summary = typeof value === 'string' ? value : ''
   const stage = /^Etapa a fost schimbată din ([A-Z_]+) în ([A-Z_]+)$/.exec(summary)
-  if (stage && eventLabels[stage[1]] && eventLabels[stage[2]]) return `Etapă: ${eventLabels[stage[1]]} → ${eventLabels[stage[2]]}`
+  const fromLabel = stage?.[1] ? eventLabels[stage[1]] : undefined
+  const toLabel = stage?.[2] ? eventLabels[stage[2]] : undefined
+  if (fromLabel && toLabel) return `Etapă: ${fromLabel} → ${toLabel}`
   const status = /^Starea (ofertei|tranzacției) a fost (?:actualizată|schimbată) în ([A-Z_]+)$/.exec(summary)
-  if (status && eventLabels[status[2]]) return `${status[1] === 'ofertei' ? 'Ofertă' : 'Tranzacție'}: ${eventLabels[status[2]]}`
+  const statusLabel = status?.[2] ? eventLabels[status[2]] : undefined
+  if (status && statusLabel) return `${status[1] === 'ofertei' ? 'Ofertă' : 'Tranzacție'}: ${statusLabel}`
   return summary
 }

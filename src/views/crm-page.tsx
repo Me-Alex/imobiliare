@@ -87,6 +87,7 @@ export function CrmPage() {
     const current = CRM_STAGES.indexOf(normalizeCrmStage(lead.status))
     if (current >= CRM_STAGES.length - 1) return
     const next = CRM_STAGES[current + 1]
+    if (!next) return
     setWorkingId(lead.id)
     try {
       await updateLeadStage(lead.id, next)

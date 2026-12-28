@@ -196,6 +196,7 @@ export function getAgentCrmWorkbench({
   const primaryStage = stages.find((item) => item.state === 'urgent')
     ?? stages.find((item) => item.state === 'active')
     ?? stages[0]
+  if (!primaryStage) throw new Error('Agent CRM stages must not be empty')
 
   return {
     headline: activeCount > 0

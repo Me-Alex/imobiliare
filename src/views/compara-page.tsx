@@ -109,11 +109,11 @@ export function ComparaPage() {
           <>
             <PageState
               title="Mai adaugă o proprietate"
-              description={`„${properties[0].title}” e singură în comparație. Compromisurile apar de la două proprietăți în sus.`}
+              description={`„${properties[0]?.title ?? ''}” e singură în comparație. Compromisurile apar de la două proprietăți în sus.`}
               action={<Button onClick={() => navigateTo('proprietati')}>Vezi proprietățile</Button>}
             />
             <div className="mt-6 flex justify-center">
-              <Button variant="outline" onClick={() => remove(properties[0].id)}>
+              <Button variant="outline" onClick={() => { const only = properties[0]; if (only) remove(only.id) }}>
                 Scoate din comparație
               </Button>
             </div>

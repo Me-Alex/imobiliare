@@ -70,7 +70,7 @@ function parseGeneratedContent(raw: string): Omit<ListingResult, 'generatedBy'> 
     const label = cleanText(typeof variant === 'string' ? '' : variant.label, 80)
     return {
       id: `v${index + 1}`,
-      label: label || VARIANT_LABELS[index],
+      label: label || VARIANT_LABELS[index] || VARIANT_LABELS[0],
       text,
     }
   }).filter((variant) => variant.text.length >= 40)
@@ -157,7 +157,7 @@ function buildFallback(input: ListingInput): Omit<ListingResult, 'generatedBy'> 
   return {
     variants: (input.language === 'ro' ? roVariants : enVariants).map((text, index) => ({
       id: `v${index + 1}`,
-      label: VARIANT_LABELS[index],
+      label: VARIANT_LABELS[index] ?? VARIANT_LABELS[0],
       text: text.replace(/\s+/g, ' ').trim(),
     })),
     titles: titleBase.map(truncateTitle),
@@ -211,13 +211,15 @@ export async function regenerateListingVariant(
   input: ListingInput,
   variantIndex: number,
 ): Promise<{ variant: ListingVariant; generatedBy: ListingResult['generatedBy'] }> {
-  const fallback = buildFallback(input).variants[variantIndex] || buildFallback(input).variants[0]
+  const fallbackVariants = buildFallback(input).variants
+  const fallback = fallbackVariants[variantIndex] || fallbackVariants[0]
+  if (!fallback) throw new Error('Template fallback produced no variants')
   try {
     const prompt = buildRegenerationPrompt(input, variantIndex)
     const text = cleanText(await aiCompletion(prompt.system, prompt.user))
     if (text.length < 40) throw new Error('AI response was too short')
     return {
-      variant: { id: `v${variantIndex + 1}`, label: VARIANT_LABELS[variantIndex], text },
+      variant: { id: `v${variantIndex + 1}`, label: VARIANT_LABELS[variantIndex] ?? VARIANT_LABELS[0], text },
       generatedBy: 'ai',
     }
   } catch (error) {

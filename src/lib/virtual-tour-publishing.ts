@@ -29,8 +29,7 @@ export async function uploadListingImages(params: {
   const uploadedPaths: string[] = []
   try {
     const result: string[] = []
-    for (let index = 0; index < params.urls.length; index += 1) {
-      const url = params.urls[index]
+    for (const [index, url] of params.urls.entries()) {
       if (!url.startsWith('data:')) {
         result.push(url)
         continue
@@ -112,8 +111,7 @@ export async function submitVirtualTour(params: {
       initial_pitch: number
       initial_fov: number
     }> = []
-    for (let index = 0; index < orderedScenes.length; index += 1) {
-      const scene = orderedScenes[index]
+    for (const [index, scene] of orderedScenes.entries()) {
       const mimeType = dataUrlMimeType(scene.imageUrl)
       const extension = extensionForMimeType(mimeType)
       const path = `${params.userId}/${params.propertyId}/${scene.id}.${extension}`
@@ -149,7 +147,8 @@ export async function submitVirtualTour(params: {
       if (hotspotsError) throw new Error(hotspotsError.message)
     }
 
-    const entrySceneId = draft.entrySceneId || orderedScenes[0].id
+    const entrySceneId = draft.entrySceneId || orderedScenes[0]?.id
+    if (!entrySceneId) throw new Error('Turul virtual nu are scene de publicat.')
     const { error: entryError } = await supabase
       .from('virtual_tours')
       .update({ entry_scene_id: entrySceneId, updated_at: new Date().toISOString() })

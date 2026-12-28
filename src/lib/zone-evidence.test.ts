@@ -199,8 +199,8 @@ describe('platform baseline and aggregation', () => {
       },
     ]
     const rows = aggregateZoneEvidence(zones, [property({})], NOW)
-    expect(rows[0].evidence.totalListings).toBe(1)
-    expect(rows[1].evidence.totalListings).toBe(0)
+    expect(rows[0]?.evidence.totalListings).toBe(1)
+    expect(rows[1]?.evidence.totalListings).toBe(0)
   })
 
   it('parses popularFor defensively', () => {

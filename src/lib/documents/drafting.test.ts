@@ -21,7 +21,7 @@ describe('document drafting integrity', () => {
   it('rejects impossible dates, reversed terms and invalid rental due days', () => {
     const rental = { kind: 'rental_contract', fields: [{ key: 'lease_start_date', label: 'Start', type: 'date' }, { key: 'lease_end_date', label: 'End', type: 'date' }, { key: 'rent_due_day', label: 'Due', type: 'number' }] }
     expect(getDraftIssues(rental, { requiredFields: [] }, { lease_start_date: '2026-02-30', rent_due_day: '32' }).map(issue => issue.key)).toEqual(['lease_start_date', 'rent_due_day'])
-    expect(getDraftIssues(rental, { requiredFields: [] }, { lease_start_date: '2026-09-09', lease_end_date: '2026-09-08' })[0].key).toBe('lease_end_date')
+    expect(getDraftIssues(rental, { requiredFields: [] }, { lease_start_date: '2026-09-09', lease_end_date: '2026-09-08' })[0]?.key).toBe('lease_end_date')
   })
 })
 

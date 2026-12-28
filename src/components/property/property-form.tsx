@@ -886,7 +886,7 @@ export function PropertyForm({
                   {requiredItems.length > 0 ? (
                     <button
                       type="button"
-                      onClick={() => document.getElementById(requiredItems[0].sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      onClick={() => document.getElementById(requiredItems[0]?.sectionId ?? '')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                       className="mt-2 w-full rounded-md bg-muted/50 px-3 py-2 text-left text-xs leading-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       Completează: {requiredItems.slice(0, 3).map((item) => item.label).join(', ')}

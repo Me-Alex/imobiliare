@@ -97,6 +97,7 @@ export const DocumentUploadArea = forwardRef<DocumentUploadAreaRef, DocumentUplo
       if (!files || files.length === 0) return
 
       const file = files[0]
+      if (!file) return
       // When dropping without explicit type selection, default to 'other'
       const docType: DocType = 'other'
       pendingTypeRef.current = docType

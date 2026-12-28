@@ -106,14 +106,18 @@ function parseCoordinateList(value: string | null, count: number): number[] | nu
 function parseMapBounds(value: string | null): MapBounds | null {
   const parts = parseCoordinateList(value, 4)
   if (!parts) return null
-  const bounds: MapBounds = { south: parts[0], west: parts[1], north: parts[2], east: parts[3] }
+  const [south, west, north, east] = parts
+  if (south === undefined || west === undefined || north === undefined || east === undefined) return null
+  const bounds: MapBounds = { south, west, north, east }
   return isValidBounds(bounds) ? normalizeBounds(bounds) : null
 }
 
 function parseMapRadius(value: string | null): MapRadius | null {
   const parts = parseCoordinateList(value, 3)
   if (!parts) return null
-  const radius: MapRadius = { lat: parts[0], lng: parts[1], km: parts[2] }
+  const [lat, lng, km] = parts
+  if (lat === undefined || lng === undefined || km === undefined) return null
+  const radius: MapRadius = { lat, lng, km }
   return isValidRadius(radius) ? normalizeRadius(radius) : null
 }
 
@@ -167,8 +171,10 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   const params = new URLSearchParams()
   if (state.searchQuery.trim()) params.set('cautare', state.searchQuery.trim())
   if (state.selectedZone) params.set('zona', state.selectedZone)
-  if (state.selectedType && TYPE_TO_PARAM[state.selectedType]) params.set('tip', TYPE_TO_PARAM[state.selectedType])
-  if (state.transaction && TRANSACTION_TO_PARAM[state.transaction]) params.set('tranzactie', TRANSACTION_TO_PARAM[state.transaction])
+  const typeParam = state.selectedType ? TYPE_TO_PARAM[state.selectedType] : undefined
+  if (typeParam) params.set('tip', typeParam)
+  const transactionParam = state.transaction ? TRANSACTION_TO_PARAM[state.transaction] : undefined
+  if (transactionParam) params.set('tranzactie', transactionParam)
   if (state.priceRange[0] > 0) params.set('pret-min', String(state.priceRange[0]))
   if (state.priceRange[1] !== null) params.set('pret-max', String(state.priceRange[1]))
   if (state.rooms > 0) params.set('camere', String(state.rooms))
@@ -176,7 +182,8 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (state.maxArea) params.set('suprafata-max', state.maxArea)
   if (state.featuredOnly) params.set('populare', '1')
   if (state.virtualTourFilter !== 'all') params.set('tur-virtual', state.virtualTourFilter === 'with' ? 'cu' : 'fara')
-  if (state.sort && SORT_TO_PARAM[state.sort]) params.set('sortare', SORT_TO_PARAM[state.sort])
+  const sortParam = state.sort ? SORT_TO_PARAM[state.sort] : undefined
+  if (sortParam) params.set('sortare', sortParam)
   if (state.splitViewMode) params.set('vizualizare', 'impartit')
   else if (state.mapViewMode) params.set('vizualizare', 'harta')
   else if (state.viewMode === 'list') params.set('vizualizare', 'lista')

@@ -38,11 +38,13 @@ function interestLabel(inquiries: number, viewings: number) {
   return `${total} interacțiuni`
 }
 
-function primaryStage(stages: readonly OwnerDashboardJourneyStage[]) {
-  return stages.find((stage) => stage.state === 'attention')
+function primaryStage(stages: readonly OwnerDashboardJourneyStage[]): OwnerDashboardJourneyStage {
+  const primary = stages.find((stage) => stage.state === 'attention')
     ?? stages.find((stage) => stage.state === 'active')
     ?? stages.find((stage) => stage.state === 'waiting')
     ?? stages[stages.length - 1]
+  if (!primary) throw new Error('Owner dashboard stages must not be empty')
+  return primary
 }
 
 export function getOwnerDashboardJourney(input: OwnerDashboardJourneyInput): OwnerDashboardJourney {

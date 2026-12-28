@@ -107,7 +107,7 @@ const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
 ])
 
 function resolveItems(order: readonly string[]): AccountNavigationItem[] {
-  return order.map((key) => ACCOUNT_ITEMS[key]).filter(Boolean)
+  return order.map((key) => ACCOUNT_ITEMS[key]).filter((item): item is AccountNavigationItem => Boolean(item))
 }
 
 export function getAccountMenuItems(role: AccountRole): AccountNavigationItem[] {

@@ -12,7 +12,7 @@ describe('owner price comparison', () => {
     }
   })
   it('excludes different currencies, transactions, cities, zones and the subject itself', () => {
-    const unrelated = [subject, { ...comparables[0], currency: 'RON' }, { ...comparables[1], transaction_type: 'RENT' }, { ...comparables[2], city: 'Cluj' }, { ...comparables[0], zone: 'Nord' }]
+    const unrelated: WorkspaceProperty[] = [subject, { ...subject, id: 'a', price: 90000, currency: 'RON' }, { ...subject, id: 'b', price: 90000, transaction_type: 'RENT' }, { ...subject, id: 'c', price: 90000, city: 'Cluj' }, { ...subject, id: 'a2', price: 90000, zone: 'Nord' }]
     expect(analyzeOwnerProperty(subject, unrelated).comparableCount).toBe(0)
   })
   it('calculates from compatible listings and does not round low-value prices to zero', () => {

@@ -245,6 +245,7 @@ export function deriveTradeoffs(
   const sentences: string[] = []
   const sorted = [...properties].sort((a, b) => a.price - b.price)
   const cheapest = sorted[0]
+  if (!cheapest) return sentences
 
   for (const other of sorted.slice(1)) {
     const priceDiff = other.price - cheapest.price
@@ -297,7 +298,7 @@ export function deriveTradeoffs(
 
   const trust = properties
     .map((p) => ({ p, ctx: contexts[p.id] }))
-    .filter((entry) => entry.ctx)
+    .filter((entry): entry is { p: Property; ctx: CompareContext } => Boolean(entry.ctx))
   if (trust.length >= 2) {
     const counts = trust.map((entry) => entry.ctx.trustCompleted)
     if (Math.max(...counts) !== Math.min(...counts)) {
@@ -694,9 +695,10 @@ export function diffSavedSearchCheck(
   const currentIds = new Set(matches.map((p) => p.id))
   return {
     newMatches: matches.filter((p) => !seen.has(p.id)),
-    priceDrops: matches
-      .filter((p) => previous.prices[p.id] !== undefined && p.price < previous.prices[p.id])
-      .map((p) => ({ property: p, from: previous.prices[p.id], to: p.price })),
+    priceDrops: matches.flatMap((p) => {
+      const from = previous.prices[p.id]
+      return from !== undefined && p.price < from ? [{ property: p, from, to: p.price }] : []
+    }),
     removedCount: previous.seenIds.filter((id) => !currentIds.has(id)).length,
     isFirstCheck: false,
   }

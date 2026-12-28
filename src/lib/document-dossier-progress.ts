@@ -99,6 +99,7 @@ export function getDocumentDossierProgress({
   const currentStage = stages.find((stage) => ['blocked', 'current', 'waiting'].includes(stage.state))
     ?? stages.find((stage) => stage.state === 'pending')
     ?? stages[stages.length - 1]
+  if (!currentStage) throw new Error('Document dossier stages must not be empty')
   const progressPercent = Math.round((completedCount / stages.length) * 100)
 
   return {

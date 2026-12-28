@@ -183,7 +183,7 @@ export const VirtualTourViewer = forwardRef<VirtualTourViewerHandle, VirtualTour
             ? requestedSceneId
             : tour.entrySceneId && validSceneIds.has(tour.entrySceneId)
               ? tour.entrySceneId
-              : orderedScenes[0].id
+              : orderedScenes[0]?.id ?? ''
           setCurrentSceneId(firstSceneId)
 
           const scenes = Object.fromEntries(orderedScenes.map((scene) => [

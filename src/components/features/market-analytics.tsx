@@ -84,8 +84,9 @@ export function MarketAnalytics() {
     if (!marketData?.length) return []
     const byWeek: Record<string, { week: string; avgPriceSqm: number }> = {}
     for (const d of marketData) {
-      if (!byWeek[d.week]) byWeek[d.week] = { week: d.week, avgPriceSqm: 0 }
-      byWeek[d.week].avgPriceSqm += d.avgPriceSqm
+      const weekBucket = byWeek[d.week] ?? { week: d.week, avgPriceSqm: 0 }
+      byWeek[d.week] = weekBucket
+      weekBucket.avgPriceSqm += d.avgPriceSqm
     }
     const entries = Object.values(byWeek)
     const counts: Record<string, number> = {}
@@ -104,9 +105,10 @@ export function MarketAnalytics() {
     if (!marketData?.length) return []
     const byZone: Record<string, { zone: string; totalListed: number; soldCount: number }> = {}
     for (const d of marketData) {
-      if (!byZone[d.zone]) byZone[d.zone] = { zone: d.zone, totalListed: 0, soldCount: 0 }
-      byZone[d.zone].totalListed += d.totalListed
-      byZone[d.zone].soldCount += d.soldCount
+      const zoneBucket = byZone[d.zone] ?? { zone: d.zone, totalListed: 0, soldCount: 0 }
+      byZone[d.zone] = zoneBucket
+      zoneBucket.totalListed += d.totalListed
+      zoneBucket.soldCount += d.soldCount
     }
     return Object.values(byZone).sort((a, b) => b.totalListed - a.totalListed).slice(0, 8)
   }, [marketData])

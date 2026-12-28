@@ -184,11 +184,12 @@ export function AiDescriptionGenerator({ form, onApply }: AiDescriptionGenerator
     try {
       const data = await requestContent(buildPayload(form, options()))
       const nextVariants = data.variants || []
-      if (!nextVariants.length) throw new Error('Nu au fost returnate variante de descriere.')
+      const firstVariant = nextVariants[0]
+      if (!firstVariant) throw new Error('Nu au fost returnate variante de descriere.')
       setVariants(nextVariants)
       setTitles(data.titles || [])
-      setActiveVariantId(nextVariants[0].id)
-      setEditedText(nextVariants[0].text)
+      setActiveVariantId(firstVariant.id)
+      setEditedText(firstVariant.text)
       setSelectedTitleIndex(0)
       setGeneratedBy(data.generatedBy || 'template')
       toast.success('Conținutul anunțului este gata', {

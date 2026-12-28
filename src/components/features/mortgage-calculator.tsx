@@ -182,7 +182,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[propertyPrice]}
-                    onValueChange={([v]) => setPropertyPrice(v)}
+                    onValueChange={([v]) => { if (v !== undefined) setPropertyPrice(v) }}
                     min={50000}
                     max={1000000}
                     step={5000}
@@ -218,7 +218,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[downPaymentPercent]}
-                    onValueChange={([v]) => setDownPaymentPercent(v)}
+                    onValueChange={([v]) => { if (v !== undefined) setDownPaymentPercent(v) }}
                     min={5}
                     max={50}
                     step={5}
@@ -254,7 +254,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[loanYears]}
-                    onValueChange={([v]) => setLoanYears(v)}
+                    onValueChange={([v]) => { if (v !== undefined) setLoanYears(v) }}
                     min={5}
                     max={35}
                     step={1}
@@ -291,7 +291,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[annualRate]}
-                    onValueChange={([v]) => setAnnualRate(v)}
+                    onValueChange={([v]) => { if (v !== undefined) setAnnualRate(v) }}
                     min={2}
                     max={10}
                     step={0.1}

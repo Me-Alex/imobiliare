@@ -69,7 +69,8 @@ export function mergeDraftSubmissions(
     if (!['REQUESTED', 'IN_REVIEW'].includes(submission.status)) continue
     const allowed = allowedKeysByParticipant[submission.requesterId] || []
     for (const key of allowed) {
-      if (Object.hasOwn(submission.submittedData, key)) inputValues[key] = submission.submittedData[key]
+      const submittedValue = submission.submittedData[key]
+      if (submittedValue !== undefined) inputValues[key] = submittedValue
     }
   }
   return prepareDraftValues(definition, baseValues, inputValues)
@@ -139,14 +140,16 @@ export function getDraftIssues(
       addIssue(field.key, `Introdu o sumă ${positiveAmounts.has(field.key) ? 'mai mare decât zero' : 'pozitivă sau zero'}, de exemplu 1250 sau 1.250,50.`)
     }
   }
-  const datePairs = definition.kind === 'rental_contract'
+  const datePairs: ReadonlyArray<readonly [string, string]> = definition.kind === 'rental_contract'
     ? [['lease_start_date', 'lease_end_date']]
     : ['brokerage_agreement', 'owner_mandate'].includes(definition.kind)
       ? [['contract_start_date', 'contract_end_date']]
       : []
   for (const [startKey, endKey] of datePairs) {
-    if (values[startKey] && values[endKey] && !issues.has(startKey) && !issues.has(endKey)
-      && values[endKey] <= values[startKey]) {
+    const startValue = values[startKey]
+    const endValue = values[endKey]
+    if (startValue && endValue && !issues.has(startKey) && !issues.has(endKey)
+      && endValue <= startValue) {
       addIssue(endKey, 'Data încetării trebuie să fie după data începerii.')
     }
   }
@@ -157,8 +160,9 @@ export function getDraftIssues(
     }
   }
   for (const match of (template.body || '').matchAll(/{{([^{}]*)}}/g)) {
-    if (!/^[a-z0-9_]+$/.test(match[1]) || (!Object.hasOwn(values, match[1]) && !fieldByKey.has(match[1]))) {
-      addIssue(match[1], 'Câmpul din șablon nu este disponibil. Cere administratorului să verifice șablonul.')
+    const key = match[1] ?? ''
+    if (!/^[a-z0-9_]+$/.test(key) || (!Object.hasOwn(values, key) && !fieldByKey.has(key))) {
+      addIssue(key, 'Câmpul din șablon nu este disponibil. Cere administratorului să verifice șablonul.')
     }
   }
   return [...issues.values()]

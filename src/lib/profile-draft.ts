@@ -18,7 +18,11 @@ export function rebaseProfileDraft(saved: ProfileDraft, draft: ProfileDraft, lat
   const next = { ...latest, notificationPreferences: { ...latest.notificationPreferences } }
   for (const key of textFields) if (draft[key] !== saved[key]) next[key] = draft[key]
   for (const key of new Set([...Object.keys(saved.notificationPreferences), ...Object.keys(draft.notificationPreferences)])) {
-    if (draft.notificationPreferences[key] !== saved.notificationPreferences[key]) next.notificationPreferences[key] = draft.notificationPreferences[key]
+    const draftValue = draft.notificationPreferences[key]
+    if (draftValue !== saved.notificationPreferences[key]) {
+      if (draftValue === undefined) delete next.notificationPreferences[key]
+      else next.notificationPreferences[key] = draftValue
+    }
   }
   return next
 }

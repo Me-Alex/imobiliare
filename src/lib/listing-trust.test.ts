@@ -44,14 +44,14 @@ describe('deriveTrustChecklist', () => {
   it('marks missing trust fields necompletat, never invents values', () => {
     const items = deriveTrustChecklist(prop())
     const byKey = Object.fromEntries(items.map((i) => [i.key, i]))
-    expect(byKey.identitate.status).toBe('necompletat')
-    expect(byKey.comision.status).toBe('necompletat')
-    expect(byKey.costuri.status).toBe('necompletat')
-    expect(byKey.energie.status).toBe('necompletat')
-    expect(byKey.cadastru.status).toBe('necompletat')
-    expect(byKey.documente.status).toBe('necompletat')
-    expect(byKey['date-anunt'].status).toBe('declarat')
-    expect(byKey.pozitie.status).toBe('declarat')
+    expect(byKey.identitate?.status).toBe('necompletat')
+    expect(byKey.comision?.status).toBe('necompletat')
+    expect(byKey.costuri?.status).toBe('necompletat')
+    expect(byKey.energie?.status).toBe('necompletat')
+    expect(byKey.cadastru?.status).toBe('necompletat')
+    expect(byKey.documente?.status).toBe('necompletat')
+    expect(byKey['date-anunt']?.status).toBe('declarat')
+    expect(byKey.pozitie?.status).toBe('declarat')
     for (const item of items) {
       expect(item.nextStep.length).toBeGreaterThan(0)
     }
@@ -67,9 +67,9 @@ describe('deriveTrustChecklist', () => {
       prop({ commissionPercent: 2, energyClass: 'B' } as Partial<Property>),
     )
     const byKey = Object.fromEntries(declared.map((i) => [i.key, i]))
-    expect(byKey.comision.status).toBe('declarat')
-    expect(byKey.comision.detail).toContain('2%')
-    expect(byKey.energie.status).toBe('declarat')
+    expect(byKey.comision?.status).toBe('declarat')
+    expect(byKey.comision?.detail).toContain('2%')
+    expect(byKey.energie?.status).toBe('declarat')
 
     const verified = deriveTrustChecklist(
       prop({ energyClass: 'B', verifiedAt: '2026-12-15T00:00:00Z' } as Partial<Property>),

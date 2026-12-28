@@ -60,7 +60,7 @@ test('footer shortcuts clear stale filters and newsletter confirms only successf
   for (const [group, action, expectedType] of [
     ['Căutări populare', 'Case Militari', 'Casă'],
     ['Tipuri de proprietăți', 'Apartamente', 'Apartament'],
-  ]) {
+  ] as const) {
     const expand = page.getByRole('button', { name: 'Zonă, buget și alte filtre' })
     if (await expand.isVisible()) await expand.click()
     await page.getByLabel('Preț minim în euro', { exact: true }).fill('100')

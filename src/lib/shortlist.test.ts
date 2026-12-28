@@ -177,11 +177,11 @@ describe('compare rows', () => {
       prop({ id: 'c', price: 180000, areaSqm: 60 }),
       prop({ id: 'demo', price: 60000, areaSqm: 60, isDemo: true }),
     ]
-    const contexts = buildCompareContexts([catalogue[0]], catalogue, new Date('2026-12-28T00:00:00Z'))
-    expect(contexts.a.zoneSample).toBe(3)
-    expect(contexts.a.zoneMedianPricePerSqm).toBe(2500)
-    expect(contexts.a.zoneDeltaPercent).toBeCloseTo(-20)
-    expect(contexts.a.daysOnMarket).toBe(26)
+    const contexts = buildCompareContexts(catalogue.slice(0, 1), catalogue, new Date('2026-12-28T00:00:00Z'))
+    expect(contexts.a?.zoneSample).toBe(3)
+    expect(contexts.a?.zoneMedianPricePerSqm).toBe(2500)
+    expect(contexts.a?.zoneDeltaPercent).toBeCloseTo(-20)
+    expect(contexts.a?.daysOnMarket).toBe(26)
   })
 })
 
@@ -231,8 +231,8 @@ describe('saved-search check snapshot', () => {
     const parsed = parseSavedSearchChecks({
       s1: { lastCheckedAt: '2026-12-20T00:00:00Z', seenIds: ['a', 3], prices: { a: 100, b: -1 } },
     })
-    expect(parsed.s1.seenIds).toEqual(['a'])
-    expect(parsed.s1.prices).toEqual({ a: 100 })
+    expect(parsed.s1?.seenIds).toEqual(['a'])
+    expect(parsed.s1?.prices).toEqual({ a: 100 })
   })
 
   it('diffs new matches, price drops and removals; first check is explicit', () => {
