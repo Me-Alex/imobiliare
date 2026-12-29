@@ -12,6 +12,11 @@ import {
   type PropertyTrustFields,
 } from '@/lib/trust-fields'
 import { uploadListingImages } from '@/lib/virtual-tour-publishing'
+import {
+  hasAnyBlur,
+  isBlurSchemaMissingError,
+  sanitizeBlurUrls,
+} from '@/lib/gallery-blur'
 
 const PROPERTY_CACHE_PREFIX = 'hqs_managed_property_snapshot'
 
@@ -26,8 +31,12 @@ const MANAGED_PROPERTY_BASE_SELECT = `
  * retry with the base select pre-migration (honest absence, no crash). */
 const MANAGED_PROPERTY_SELECT = MANAGED_PROPERTY_BASE_SELECT.replace(
   'gallery_urls,owner_id,agent_id,created_at,updated_at,',
-  `gallery_urls,owner_id,agent_id,created_at,updated_at,${TRUST_SELECT_COLUMNS.join(',')},`,
+  `gallery_urls,gallery_blur_urls,owner_id,agent_id,created_at,updated_at,${TRUST_SELECT_COLUMNS.join(',')},`,
 )
+
+function isExtendedSelectMissingError(error: unknown): boolean {
+  return isTrustSchemaMissingError(error) || isBlurSchemaMissingError(error)
+}
 
 interface ManagedVirtualTourRow {
   id: string
@@ -63,6 +72,7 @@ interface ManagedPropertyRow {
   featured: boolean | null
   cover_image_url: string | null
   gallery_urls: string[] | null
+  gallery_blur_urls?: unknown
   owner_id: string | null
   agent_id: string | null
   created_at: string | null
@@ -88,6 +98,7 @@ export interface ManagedPropertyUpdate {
   sector: string
   featured: boolean
   galleryUrls: string[]
+  galleryBlurUrls?: (string | null)[]
 }
 
 function requireSupabaseConfiguration() {
@@ -181,6 +192,7 @@ export function toManagedUserProperty(value: unknown): UserProperty {
     coverUrl,
     gallery_urls: JSON.stringify(galleryUrls),
     galleryUrls,
+    galleryBlurUrls: sanitizeBlurUrls(row.gallery_blur_urls, galleryUrls.length),
     virtual_tour: toManagedVirtualTour(row.virtual_tours),
     price_per_sqm: areaSqm > 0 ? Math.round(price / areaSqm) : null,
     status: row.status,
@@ -211,7 +223,7 @@ export async function fetchManagedProperties(params: {
       .limit(200)
   }
   let { data, error } = await runQuery(MANAGED_PROPERTY_SELECT)
-  if (error && isTrustSchemaMissingError(error)) {
+  if (error && isExtendedSelectMissingError(error)) {
     ;({ data, error } = await runQuery(MANAGED_PROPERTY_BASE_SELECT))
   }
 
@@ -266,9 +278,18 @@ export async function updateManagedProperty(params: {
     .select(select)
     .single()
 
+  const blurUrls = sanitizeBlurUrls(
+    params.values.galleryBlurUrls,
+    galleryUrls.length,
+  )
+  if (hasAnyBlur(blurUrls)) payload.gallery_blur_urls = blurUrls
+
   let { data, error } = await runUpdate(payload, MANAGED_PROPERTY_SELECT)
-  if (error && isTrustSchemaMissingError(error)) {
-    ;({ data, error } = await runUpdate(payload, MANAGED_PROPERTY_BASE_SELECT))
+  if (error && isExtendedSelectMissingError(error)) {
+    // Pre-migration: drop the blur column and retry with the base
+    // select — the edit itself must not fail over a placeholder.
+    const { gallery_blur_urls: _dropped, ...basePayload } = payload
+    ;({ data, error } = await runUpdate(basePayload, MANAGED_PROPERTY_BASE_SELECT))
   }
 
   if (error || !data) throw new Error(error?.message || 'Proprietatea nu a putut fi actualizata.')

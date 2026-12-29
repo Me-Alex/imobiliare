@@ -6,22 +6,22 @@ import { flushSync } from 'react-dom'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { documentSectionUrl, readDocumentSection, type DocumentSection } from '@/lib/document-section-navigation'
 import {
-  FileCheck2,
-  FileSignature,
   FolderLock,
   Loader2,
-  ShieldCheck,
-  User,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { PageContainer, PageHero, PageShell } from '@/components/layout'
 import { SigningConfirmDialog } from '@/views/documente/signing-confirm-dialog'
+import {
+  DocumenteAuthState,
+  DocumenteLoadingState,
+  DossierChooser,
+  LegalDocumentChooser,
+} from '@/views/documente/documente-sections'
 import { PageState } from '@/components/ui/page-state'
 import {
   DocumentUploadArea,
@@ -37,13 +37,10 @@ import { LegalDocumentRequestPanel } from '@/components/features/documents/legal
 import type { DocType } from '@/components/features/documents/document-type-selector'
 import type { DocumentSigner, LegalDocumentRequest, ViewingDocument, Vizionare } from '@/lib/types'
 import {
-  getLegalDocumentDefinition,
-  LEGAL_DOCUMENT_ORDER,
   LEGAL_REQUEST_REQUIRED_ROLES,
   type LegalDocumentKind,
 } from '@/lib/legal-documents'
 import { LS_KEYS } from '@/lib/constants'
-import { INTERNAL_SIGNING_LABEL } from '@/lib/documents/e-signature'
 import { saveToLS } from '@/lib/storage'
 import { getDocumentFlowSummary } from '@/lib/document-flow'
 import { getDocumentActionPlan } from '@/lib/document-action-plan'
@@ -74,7 +71,6 @@ import {
 } from '@/lib/legal-document-requests'
 import { formatDateRO } from '@/lib/utils'
 import {
-  getViewingWorkspaceLabel,
   isDocumentWorkspaceClosed,
 } from '@/lib/document-workspace'
 import { getDocumentWorkspaceEmptyState } from '@/lib/document-workspace-empty-state'
@@ -572,34 +568,9 @@ export function DocumentePage() {
     navigateSection('files')
   }
 
-  if (authLoading) {
-    return (
-      <PageShell>
-        <PageContainer width="narrow" className="py-10">
-          <PageState
-            tone="loading"
-            title="Încărcăm dosarul digital"
-            description="Sincronizăm vizionările, documentele și semnăturile disponibile pentru contul tău."
-          />
-        </PageContainer>
-      </PageShell>
-    )
-  }
-
+  if (authLoading) return <DocumenteLoadingState />
   if (!user || !profile) {
-    return (
-      <PageShell>
-        <PageContainer width="narrow" className="py-10">
-          <PageState
-            tone="neutral"
-            icon={User}
-            title="Autentifică-te"
-            description="Documentele sunt disponibile numai utilizatorilor autentificați."
-            action={<Button onClick={() => navigateTo('login')}>Autentificare</Button>}
-          />
-        </PageContainer>
-      </PageShell>
-    )
+    return <DocumenteAuthState onLogin={() => navigateTo('login')} />
   }
 
   const emptyDocumentState = getDocumentWorkspaceEmptyState(profile.role)
@@ -639,21 +610,19 @@ export function DocumentePage() {
           />
         ) : (
           <>
-            {choosingDossier || !selectedViewing ? <section aria-label="Alege dosarul" className="space-y-5">
-              <div><h2 className="text-lg font-semibold">Pentru ce proprietate?</h2><p className="mt-1 text-sm text-muted-foreground">Alege dosarul în care vrei să completezi date sau să consulți documente. Pentru etapa, oferta și cronologia unei tranzacții, deschide <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('deal-room')}>dosarele de tranzacție</button>.</p></div>
-              {requestedAppointment && !selectedViewing && <p role="alert" className="text-sm text-destructive">Dosarul din link nu este disponibil pentru acest cont. Alege un dosar din listă.</p>}
-              {viewings.length > 3 && <Input aria-label="Caută un dosar" placeholder="Proprietate sau client" value={dossierQuery} onChange={event => setDossierQuery(event.target.value)} />}
-              {[{ title: 'În lucru', items: actionableViewings }, { title: 'Închise · doar consultare', items: closedViewings }].map(group => ({ ...group, items: group.items.filter(viewing => [viewing.propertyTitle, viewing.userName, viewing.userEmail].join(' ').toLocaleLowerCase('ro').includes(dossierQuery.trim().toLocaleLowerCase('ro'))) })).filter(group => group.items.length).map(group => <section key={group.title}>
-                <h3 className="mb-2 text-sm font-medium text-muted-foreground">{group.title}</h3>
-                <div className="divide-y rounded-xl border">{group.items.map(viewing => <button type="button" key={viewing.id} className="block min-h-20 w-full p-4 text-left hover:bg-muted focus-visible:outline-ring" onClick={() => {
-                  chooseDossier(viewing.id)
-                }}>
-                  <span className="block font-medium">{viewing.propertyTitle}</span>
-                  <span className="mt-1 block text-sm text-muted-foreground">{formatDateRO(viewing.date)}, {viewing.startTime} · {getViewingWorkspaceLabel(viewing.status)}{canGenerateDocuments ? ` · ${viewing.userName || viewing.userEmail}` : ''}</span>
-                </button>)}</div>
-              </section>)}
-              {dossierQuery && !viewings.some(viewing => [viewing.propertyTitle, viewing.userName, viewing.userEmail].join(' ').toLocaleLowerCase('ro').includes(dossierQuery.trim().toLocaleLowerCase('ro'))) && <p role="status" className="py-6 text-sm text-muted-foreground">Niciun dosar găsit. Încearcă alt nume sau altă proprietate.</p>}
-            </section> : <>
+            {choosingDossier || !selectedViewing ? (
+              <DossierChooser
+                viewingsCount={viewings.length}
+                actionableViewings={actionableViewings}
+                closedViewings={closedViewings}
+                query={dossierQuery}
+                onQueryChange={setDossierQuery}
+                requestedUnavailable={Boolean(requestedAppointment && !selectedViewing)}
+                canGenerateDocuments={canGenerateDocuments}
+                onChoose={chooseDossier}
+                onOpenDealRoom={() => navigateTo('deal-room')}
+              />
+            ) : <>
               <div className="mb-5 flex items-start justify-between gap-3 border-b pb-4">
                 <div className="min-w-0"><h2 className="break-words font-semibold">{selectedViewing.propertyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{formatDateRO(selectedViewing.date)}, {selectedViewing.startTime}</p>{canGenerateDocuments && <p className="mt-1 break-words text-sm" data-testid="dossier-client">Client: {selectedViewing.userName || selectedViewing.userEmail || 'Date de identitate necompletate'}</p>}</div>
 
@@ -702,58 +671,13 @@ export function DocumentePage() {
             {tool === 'generate' && !canGenerateDocuments && <p className="text-sm text-muted-foreground">Agentul pregătește documentele. Tu poți completa informațiile din secțiunea „Date pentru agent”.</p>}
 
             {selectedViewing && canGenerateDocuments && tool === 'generate' && (
-              <div className="space-y-5 mb-6">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base">Ce document pregătești?</CardTitle>
-                    <CardDescription>Datele verificate sunt reutilizate; alegi doar documentul necesar etapei.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {LEGAL_DOCUMENT_ORDER.map((kind) => {
-                      const definition = getLegalDocumentDefinition(kind)
-                      const viewingReportBlocked = kind === 'viewing_report'
-                        && selectedViewing.status !== 'completed'
-                      const missingRoles = missingRequestRoles(kind)
-                      const requestBlocked = profile.role === 'AGENT' && missingRoles.length > 0
-                      const blocked = viewingReportBlocked || requestBlocked
-                      const readyRequests = activeRequestsForKind(kind)
-                      return (
-                        <Button
-                          key={kind}
-                          variant="outline"
-                          className="h-auto min-h-20 py-4 justify-start gap-3 whitespace-normal"
-                          onClick={() => void handleOpenBuilder(kind)}
-                          disabled={blocked}
-                        >
-                          {kind === 'viewing_report'
-                            ? <FileCheck2 className="h-5 w-5 shrink-0 text-primary" />
-                            : <FileSignature className="h-5 w-5 shrink-0 text-primary" />}
-                          <span className="text-left">
-                            <span className="block font-medium">{definition.shortTitle}</span>
-                            <span className="block text-xs font-normal text-muted-foreground">
-                              {viewingReportBlocked
-                                ? 'Disponibilă numai după confirmarea prezenței și finalizarea vizionării.'
-                                : requestBlocked
-                                  ? `Așteaptă datele de la: ${missingRoles.map((role) => role === 'CLIENT' ? 'client' : 'proprietar').join(' și ')}.`
-                                  : readyRequests.length > 0
-                                    ? 'Datele participanților sunt pregătite pentru verificare.'
-                                    : definition.description}
-                            </span>
-                          </span>
-                        </Button>
-                      )
-                    })}
-                  </CardContent>
-                </Card>
-
-                <Alert>
-                  <ShieldCheck className="h-4 w-4" />
-                  <AlertTitle>Nivelul semnăturii este impus de șablon</AlertTitle>
-                  <AlertDescription>
-                    {INTERNAL_SIGNING_LABEL} Contractele și documentele cu obligații financiare rămân blocate până la activarea unui furnizor de semnătură avansată sau calificată.
-                  </AlertDescription>
-                </Alert>
-              </div>
+              <LegalDocumentChooser
+                viewingStatus={selectedViewing.status}
+                isAgent={profile.role === 'AGENT'}
+                missingRequestRoles={missingRequestRoles}
+                activeRequestsForKind={activeRequestsForKind}
+                onOpenBuilder={(kind) => void handleOpenBuilder(kind)}
+              />
             )}
 
             {selectedViewing && canUploadDocuments && tool === 'upload' && (

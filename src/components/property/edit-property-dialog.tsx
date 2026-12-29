@@ -133,6 +133,7 @@ export function EditPropertyDialog({
           sector: form.sector,
           featured: form.featured,
           galleryUrls: form.galleryUrls,
+          galleryBlurUrls: form.galleryBlurUrls,
         },
       })
 
@@ -526,7 +527,11 @@ export function EditPropertyDialog({
                 </h3>
                 <ImageEditor
                   urls={form.galleryUrls}
-                  onChange={(urls) => updateField('galleryUrls', urls)}
+                  blurUrls={form.galleryBlurUrls}
+                  onChange={(urls, blurUrls) => {
+                    updateField('galleryUrls', urls)
+                    updateField('galleryBlurUrls', blurUrls)
+                  }}
                 />
               </section>
 

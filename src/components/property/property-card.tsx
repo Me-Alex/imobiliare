@@ -13,7 +13,8 @@ import { useCoinActions } from '@/hooks/use-coin-actions'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { toast } from 'sonner'
 import type { Property } from '@/lib/types'
-import { getPropertyImages } from '@/lib/property-details'
+import { getPropertyImages, parseGalleryUrls } from '@/lib/property-details'
+import { blurForImageUrl } from '@/lib/gallery-blur'
 import { FALLBACK_IMAGE_SRC, fallbackSrcFor } from '@/lib/image-processing'
 import { recordFavoriteSnapshot } from '@/lib/shortlist'
 
@@ -63,6 +64,11 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
   const coverImage = getPropertyImages(property)[0]
+  const coverBlur = blurForImageUrl(
+    parseGalleryUrls(property.galleryUrls),
+    property.galleryBlurUrls,
+    coverImage,
+  )
   const propertyHref = `/proprietati/${encodeURIComponent(property.slug)}`
 
   const handleToggleFavorite = () => {
@@ -106,6 +112,9 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
       </a>
       <div className={`relative shrink-0 overflow-hidden bg-muted ${isList ? 'h-56 md:h-auto md:min-h-72 md:w-64' : 'aspect-[4/3]'}`}>
         <Image src={failedCover === coverImage ? FALLBACK_IMAGE_SRC : coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
+          {...(coverBlur && failedCover !== coverImage
+            ? { placeholder: 'blur' as const, blurDataURL: coverBlur }
+            : {})}
           onError={() => { if (fallbackSrcFor(coverImage)) setFailedCover(coverImage) }}
           fetchPriority={priorityImage ? 'high' : 'auto'}
           sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}

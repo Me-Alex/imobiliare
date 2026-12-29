@@ -15,14 +15,31 @@ export function FallbackImage({
   src,
   alt,
   onError,
+  blurSrc,
+  style,
   ...rest
-}: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & { src: string | undefined; alt: string }) {
+}: Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
+  src: string | undefined
+  alt: string
+  /** Stored blur placeholder (slice 9), shown behind the loading img. */
+  blurSrc?: string
+}) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const effectiveSrc = !src || failedSrc === src ? FALLBACK_IMAGE_SRC : src
 
   return (
     <img
       {...rest}
+      style={
+        blurSrc && effectiveSrc === src
+          ? {
+              backgroundImage: `url(${blurSrc})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              ...style,
+            }
+          : style
+      }
       src={effectiveSrc}
       alt={alt}
       onError={(event) => {

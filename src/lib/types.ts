@@ -219,6 +219,7 @@ export interface UserProperty {
   coverUrl?: string
   cover_url?: string
   galleryUrls?: string[]
+  galleryBlurUrls?: (string | null)[]
   virtual_tour?: VirtualTour | null
   [key: string]: unknown
 }
@@ -249,6 +250,8 @@ export interface Property extends PropertyTrustFields {
   featured: boolean
   coverUrl: string | null
   galleryUrls: string
+  /** Parallel to galleryUrls; absent pre-migration / for demo rows. */
+  galleryBlurUrls?: (string | null)[]
   pricePerSqm: number | null
   virtualTour?: VirtualTour | null
   /**

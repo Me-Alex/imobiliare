@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ImagePlus, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { sanitizeBlurUrls } from '@/lib/gallery-blur'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,6 +35,7 @@ export interface EditFormData {
   sector: string
   featured: boolean
   galleryUrls: string[]
+  galleryBlurUrls: (string | null)[]
   trust: TrustFormFields
 }
 
@@ -42,7 +44,7 @@ export function emptyForm(): EditFormData {
     title: '', description: '', type: '', transaction: 'VANZARE',
     price: '', currency: 'EUR', areaSqm: '', rooms: '', bathrooms: '',
     floor: '', totalFloors: '', yearBuilt: '', address: '',
-    zone: '', sector: '', featured: false, galleryUrls: [],
+    zone: '', sector: '', featured: false, galleryUrls: [], galleryBlurUrls: [],
     trust: createEmptyTrustFormFields(),
   }
 }
@@ -60,10 +62,13 @@ export function propertyToForm(prop: UserProperty): EditFormData {
     galleryUrls = []
   }
 
+  const galleryBlurUrls = sanitizeBlurUrls(prop.galleryBlurUrls, galleryUrls.length)
+
   // Ensure cover_url is first in the gallery
   const coverUrl = (prop.cover_url as string) || ''
   if (coverUrl && !galleryUrls.includes(coverUrl)) {
     galleryUrls.unshift(coverUrl)
+    galleryBlurUrls.unshift(null)
   }
 
   return {
@@ -84,6 +89,7 @@ export function propertyToForm(prop: UserProperty): EditFormData {
     sector: (prop.sector as string) || '',
     featured: !!(prop.featured),
     galleryUrls,
+    galleryBlurUrls,
     trust: trustFormFieldsFromProperty(prop as unknown as PropertyTrustFields),
   }
 }
@@ -93,10 +99,12 @@ export function propertyToForm(prop: UserProperty): EditFormData {
 
 export function ImageEditor({
   urls,
+  blurUrls,
   onChange,
 }: {
   urls: string[]
-  onChange: (urls: string[]) => void
+  blurUrls: (string | null)[]
+  onChange: (urls: string[], blurUrls: (string | null)[]) => void
 }) {
   const [urlInput, setUrlInput] = useState('')
   const [erroredIndices, setErroredIndices] = useState<Set<number>>(new Set())
@@ -113,12 +121,16 @@ export function ImageEditor({
       toast.error('Aceasta imagine este deja adaugata')
       return
     }
-    onChange([...urls, trimmed])
+    // URL-added photos have no generated blur (null, never invented).
+    onChange([...urls, trimmed], [...sanitizeBlurUrls(blurUrls, urls.length), null])
     setUrlInput('')
   }
 
   const removeUrl = (index: number) => {
-    onChange(urls.filter((_, i) => i !== index))
+    onChange(
+      urls.filter((_, i) => i !== index),
+      sanitizeBlurUrls(blurUrls, urls.length).filter((_, i) => i !== index),
+    )
   }
 
   return (

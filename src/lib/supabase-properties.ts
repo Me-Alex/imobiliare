@@ -6,6 +6,7 @@ import {
   PRICE_HISTORY_DETAIL_LIMIT,
   summarizePriceHistory,
 } from '@/lib/price-history'
+import { isBlurSchemaMissingError, sanitizeBlurUrls } from '@/lib/gallery-blur'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import {
   isTrustSchemaMissingError,
@@ -70,6 +71,7 @@ interface RawProperty {
   featured: boolean | null
   cover_image_url: string | null
   gallery_urls: string[] | null
+  gallery_blur_urls?: unknown
   created_at: string | null
   updated_at: string | null
   virtual_tours?: RawTour[] | RawTour | null
@@ -96,8 +98,13 @@ const PROPERTY_BASE_SELECT = `
  */
 const PROPERTY_SELECT = PROPERTY_BASE_SELECT.replace(
   'created_at,updated_at,',
-  `created_at,updated_at,${TRUST_SELECT_COLUMNS.join(',')},`,
+  `created_at,updated_at,gallery_blur_urls,${TRUST_SELECT_COLUMNS.join(',')},`,
 )
+
+/** Extended select (trust + blur) missing pre-migration → base retry. */
+function isExtendedSelectMissingError(error: unknown): boolean {
+  return isTrustSchemaMissingError(error) || isBlurSchemaMissingError(error)
+}
 
 function firstTour(value: RawProperty['virtual_tours']): RawTour | null {
   if (Array.isArray(value)) return value.find((tour) => tour.status === 'PUBLISHED') || null
@@ -178,6 +185,10 @@ function normalizeProperty(row: RawProperty): Property {
     featured: Boolean(row.featured),
     coverUrl: row.cover_image_url,
     galleryUrls: JSON.stringify(row.gallery_urls || []),
+    galleryBlurUrls: sanitizeBlurUrls(
+      row.gallery_blur_urls,
+      (row.gallery_urls || []).length,
+    ),
     pricePerSqm: areaSqm > 0 ? Math.round(price / areaSqm) : null,
     virtualTour: normalizeTour(firstTour(row.virtual_tours)),
     ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
@@ -228,7 +239,7 @@ export async function getPublishedSupabaseProperties(): Promise<Property[]> {
     .order('created_at', { ascending: false })
     .limit(200)
   let { data, error } = await query(PROPERTY_SELECT)
-  if (error && isTrustSchemaMissingError(error)) {
+  if (error && isExtendedSelectMissingError(error)) {
     ;({ data, error } = await query(PROPERTY_BASE_SELECT))
   }
   if (error) {
@@ -248,7 +259,7 @@ export async function getPublishedSupabasePropertyBySlug(slug: string): Promise<
     .eq('status', 'PUBLISHED')
     .maybeSingle()
   let { data, error } = await query(PROPERTY_SELECT)
-  if (error && isTrustSchemaMissingError(error)) {
+  if (error && isExtendedSelectMissingError(error)) {
     ;({ data, error } = await query(PROPERTY_BASE_SELECT))
   }
   if (error) {

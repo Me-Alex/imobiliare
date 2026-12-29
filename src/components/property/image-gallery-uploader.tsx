@@ -30,12 +30,15 @@ import {
   planBlurDimensions,
   planResize,
 } from '@/lib/image-processing'
+import { alignBlurUrls } from '@/lib/gallery-blur'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 interface ImageGalleryUploaderProps {
   urls: string[]
-  onChange: (urls: string[]) => void
+  /** Parallel blur placeholders already stored for `urls` (slice 9). */
+  blurUrls?: (string | null)[]
+  onChange: (urls: string[], blurUrls: (string | null)[]) => void
 }
 
 const MAX_FILE_SIZE = PHOTO_MAX_FILE_BYTES
@@ -144,7 +147,7 @@ function readAsDataUrl(file: File): Promise<string> {
   })
 }
 
-export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderProps) {
+export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryUploaderProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isReading, setIsReading] = useState(false)
   const [isCheckingUrl, setIsCheckingUrl] = useState(false)
@@ -152,9 +155,17 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
   const [urlInput, setUrlInput] = useState('')
   const [urlError, setUrlError] = useState('')
   // Blur placeholders generated from the actual uploads, keyed by the
-  // resulting gallery URL. Session-scoped preview only: gallery_urls
-  // has no column for them yet (see docs/listing-photo-standards.md).
-  const [blurByUrl, setBlurByUrl] = useState<Record<string, string>>({})
+  // resulting gallery URL, seeded from stored values and emitted as a
+  // parallel array on every change for persistence (slice 9).
+  const [blurByUrl, setBlurByUrl] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      urls.flatMap((url, index) => {
+        const blur = blurUrls?.[index]
+        return blur ? [[url, blur] as const] : []
+      }),
+    ),
+  )
+  const blurRef = useRef(blurByUrl)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
   const urlsRef = useRef(urls)
@@ -165,7 +176,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
 
   const commitUrls = useCallback((nextUrls: string[]) => {
     urlsRef.current = nextUrls
-    onChange(nextUrls)
+    onChange(nextUrls, alignBlurUrls(nextUrls, blurRef.current))
   }, [onChange])
 
   const processImage = useCallback(async (file: File): Promise<string> => {
@@ -174,8 +185,8 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
     try {
       warnAboutDimensions(file.name, decoded.width, decoded.height)
 
-      // Blur placeholder from the actual image (preview use; storage
-      // design documented in docs/listing-photo-standards.md).
+      // Blur placeholder from the actual image; persisted parallel to
+      // gallery_urls via onChange (slice 9).
       const blurPlan = planBlurDimensions(decoded.width, decoded.height)
       const blurCanvas = document.createElement('canvas')
       blurCanvas.width = blurPlan.width
@@ -217,7 +228,9 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
 
       if (blurDataUrl) {
         const blur = blurDataUrl
-        setBlurByUrl((current) => ({ ...current, [resultUrl]: blur }))
+        // Ref first: commitUrls may run before the state flush.
+        blurRef.current = { ...blurRef.current, [resultUrl]: blur }
+        setBlurByUrl(blurRef.current)
       }
       return resultUrl
     } finally {
