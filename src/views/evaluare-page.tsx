@@ -3,7 +3,7 @@
 import { useState, useCallback } from 'react'
 import {
   BadgeDollarSign,
-  Brain,
+  Scale,
   BarChart3,
   FileText,
   History,
@@ -14,15 +14,12 @@ import {
 import { PageHero } from '@/components/layout/page-hero'
 import { ValuationForm, type ValuationFormData } from '@/components/features/valuation-form'
 import { ValuationResult, type ValuationResultData } from '@/components/features/valuation-result'
-import { ValuationHistory } from '@/components/features/valuation-history'
+import {
+  ValuationHistory,
+  saveValuationToHistory,
+  type ValuationHistoryEntry,
+} from '@/components/features/valuation-history'
 import { toast } from 'sonner'
-
-interface HistoryEntry {
-  id: string
-  date: string
-  formData: ValuationFormData
-  result: ValuationResultData
-}
 
 export function EvaluarePage() {
   const [isLoading, setIsLoading] = useState(false)
@@ -48,11 +45,12 @@ export function EvaluarePage() {
 
       const json = await res.json() as ValuationResultData
       setResult(json)
+      saveValuationToHistory(data, json)
 
-      if (json._fallback) {
-        toast.info('Estimarea a fost generată cu date de rezervă')
+      if (json.status === 'insufficient_data') {
+        toast.info('Date insuficiente pentru o estimare din comparabile')
       } else {
-        toast.success('Evaluare completă!')
+        toast.success('Estimare calculată din anunțuri reale')
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Eroare necunoscută'
@@ -62,7 +60,13 @@ export function EvaluarePage() {
     }
   }, [])
 
-  const handleHistorySelect = useCallback((entry: HistoryEntry) => {
+  const handleHistorySelect = useCallback((entry: ValuationHistoryEntry) => {
+    if (entry.legacy) {
+      toast.info(
+        'Această evaluare a fost produsă de vechea metodă AI, cu comparabile inventate. Rulează o estimare nouă pentru un calcul din anunțuri reale.',
+      )
+      return
+    }
     setResultFormData(entry.formData)
     setResult(entry.result)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -73,16 +77,16 @@ export function EvaluarePage() {
       <PageHero
         icon={BadgeDollarSign}
         title="Evaluare imobiliară"
-        description="Estimează valoarea de piață a proprietății tale cu ajutorul AI"
+        description="Estimează valoarea din anunțurile reale publicate pe platformă — mediană €/m², interval și comparabile legate"
         breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Servicii', page: 'servicii' }, { label: 'Evaluare imobiliară' }]}
       >
         {/* Quick info cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
           {[
-            { icon: Brain, label: 'Evaluare AI', desc: 'Analiză inteligentă' },
-            { icon: BarChart3, label: 'Date reale', desc: 'Bazat pe piață' },
-            { icon: FileText, label: 'Raport detaliat', desc: 'Recomandări incluse' },
-            { icon: History, label: 'Istoric evaluări', desc: 'Salvează rezultatele' },
+            { icon: Scale, label: 'Din comparabile', desc: 'Anunțuri reale, cu n=' },
+            { icon: BarChart3, label: 'Interval onest', desc: 'Intercuartilic, nu inventat' },
+            { icon: FileText, label: 'Raport printabil', desc: 'Metodă și eșantion incluse' },
+            { icon: History, label: 'Istoric evaluări', desc: 'Salvat în browser' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -105,7 +109,7 @@ export function EvaluarePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
             {/* Form — left side on desktop */}
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-2 print:hidden">
               <ValuationForm onSubmit={handleSubmit} isLoading={isLoading} />
             </div>
 
@@ -114,8 +118,8 @@ export function EvaluarePage() {
               {isLoading && !result && (
                 <div className="rounded-lg border border-border bg-card p-12 text-center shadow-none">
                   <div className="h-10 w-10 mx-auto mb-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-                  <p className="text-muted-foreground font-medium">Analizăm datele proprietății...</p>
-                  <p className="text-xs text-muted-foreground mt-1">Acest proces poate dura câteva secunde</p>
+                  <p className="text-muted-foreground font-medium">Căutăm anunțuri comparabile reale...</p>
+                  <p className="text-xs text-muted-foreground mt-1">Calculăm mediana €/m² din eșantionul găsit</p>
                 </div>
               )}
 
@@ -130,7 +134,7 @@ export function EvaluarePage() {
                     Evaluează-ți proprietatea
                   </h3>
                   <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                    Completează formularul din stânga și vei primi o estimare detaliată bazată pe analiza AI a pieței imobiliare din București
+                    Completează formularul și primești o estimare calculată din anunțurile reale similare — sau un răspuns onest de „date insuficiente” dacă eșantionul e prea mic
                   </p>
                 </div>
               )}
@@ -138,14 +142,14 @@ export function EvaluarePage() {
           </div>
 
           {/* History Section */}
-          <div className="mt-12">
+          <div className="mt-12 print:hidden">
             <ValuationHistory onSelect={handleHistorySelect} />
           </div>
         </div>
       </section>
 
       {/* Extra Info Section */}
-      <section className="py-16 bg-muted/30">
+      <section className="py-16 bg-muted/30 print:hidden">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Despre estimare</p>
@@ -156,17 +160,17 @@ export function EvaluarePage() {
             {[
               {
                 title: 'Cum funcționează?',
-                text: 'Sistemul nostru utilizează inteligența artificială pentru a analiza datele proprietății tale și a le compara cu tranzacțiile recente de pe piață. Algoritmul ia în considerare multiple variabile: locația, suprafața, numărul de camere, starea proprietății și tendințele pieței imobiliare din București pentru a genera o estimare cât mai precisă.',
+                text: 'Căutăm anunțuri reale publicate pe platformă, mai întâi în aceeași zonă și de același tip, lărgind eșantionul doar dacă e prea mic. Estimarea este mediana prețului pe m² al comparabilelor înmulțită cu suprafața ta, iar intervalul este intervalul intercuartilic al acelorași anunțuri. Anunțurile demonstrative sunt excluse întotdeauna.',
                 icon: Calculator,
               },
               {
-                title: 'Factori de influență',
-                text: 'Prețul estimat este influențat de: zona (zonele centrale și premium precum Dorobanți, Primăverii au prețuri mai ridicate), suprafața totală în m², numărul de camere, etajul (pentru apartamente — etajele intermediare sunt mai căutate), anul construcției și starea generală a proprietății.',
+                title: 'Ce nu cuantificăm',
+                text: 'Etajul, anul construcției și starea influențează prețul real, dar nu avem coeficienți verificați pentru ele, așa că nu le prețuim cu procente inventate: apar în raport ca factori necuantificați. Pentru camere și suprafață similară arătăm mediane separate, calculate din același eșantion.',
                 icon: Layers,
               },
               {
                 title: 'Precizia estimării',
-                text: 'Estimarea oferită este o indicație a valorii de piață bazată pe date disponibile și algoritmi AI. Aceasta nu înlocuiește o evaluare profesională realizată de un evaluator autorizat ANEVAR. Recomandăm să folosiți această estimare ca punct de plecare în luarea deciziilor imobiliare.',
+                text: 'Comparabilele sunt prețuri de listare, nu prețuri de tranzacție, iar eșantionul poate fi mic — de aceea afișăm întotdeauna n= și intervalul, și refuzăm estimarea sub 3 comparabile reale. Rezultatul nu înlocuiește o evaluare profesională realizată de un evaluator autorizat ANEVAR.',
                 icon: ShieldCheck,
               },
             ].map((item) => (

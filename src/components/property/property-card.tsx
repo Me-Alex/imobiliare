@@ -14,6 +14,7 @@ import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { toast } from 'sonner'
 import type { Property } from '@/lib/types'
 import { getPropertyImages } from '@/lib/property-details'
+import { FALLBACK_IMAGE_SRC, fallbackSrcFor } from '@/lib/image-processing'
 import { recordFavoriteSnapshot } from '@/lib/shortlist'
 
 interface PropertyCardProps {
@@ -58,6 +59,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
   const [authOpen, setAuthOpen] = useState(false)
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
   const coverImage = getPropertyImages(property)[0]
@@ -103,7 +105,8 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
         <span className="sr-only">Vezi detaliile proprietății {property.title}</span>
       </a>
       <div className={`relative shrink-0 overflow-hidden bg-muted ${isList ? 'h-56 md:h-auto md:min-h-72 md:w-64' : 'aspect-[4/3]'}`}>
-        <Image src={coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
+        <Image src={failedCover === coverImage ? FALLBACK_IMAGE_SRC : coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
+          onError={() => { if (fallbackSrcFor(coverImage)) setFailedCover(coverImage) }}
           fetchPriority={priorityImage ? 'high' : 'auto'}
           sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}
           className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />

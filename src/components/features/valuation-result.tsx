@@ -1,38 +1,30 @@
 'use client'
 
+import Link from 'next/link'
 import {
   Euro,
-  TrendingUp,
-  TrendingDown,
-  Minus,
   MapPin,
-  Lightbulb,
-  BookmarkPlus,
+  Printer,
   Search,
   ArrowRight,
+  Info,
+  TriangleAlert,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/store/use-app-store'
-import { toast } from 'sonner'
 import type { ValuationFormData } from './valuation-form'
-import { LS_KEYS } from '@/lib/constants'
+import type { ValuationResult as ValuationResultModel } from '@/lib/valuation'
 
-export interface ValuationResultData {
-  estimatedValue: number
-  pricePerSqm: number
-  confidenceRange: [number, number]
-  marketTrend: string
-  zoneAnalysis: string
-  recommendations: string[]
-  comparableProperties: Array<{
-    title: string
-    zone: string
-    price: number
-    areaSqm: number
-    pricePerSqm: number
-  }>
-  _fallback?: boolean
+/**
+ * Comparable-based valuation result (Phase 7 slice 3). Every figure is
+ * computed server-side from real listings; this component only renders
+ * the sample, range and comparables it was given — including the
+ * explicit insufficient-data state, which shows counts, not a number.
+ */
+export type ValuationResultData = ValuationResultModel & {
+  catalogueSize?: number
+  catalogueIsDemo?: boolean
 }
 
 interface ValuationResultProps {
@@ -40,181 +32,233 @@ interface ValuationResultProps {
   formData: ValuationFormData
 }
 
-function formatPrice(value: number, transaction: string) {
-  const isRent = transaction.toLowerCase().includes('inchiriere')
-  const formatted = value.toLocaleString('ro-RO')
-  return `${formatted} ${isRent ? 'EUR/lună' : 'EUR'}`
+function formatEur(value: number, rent: boolean) {
+  return `${value.toLocaleString('ro-RO')} EUR${rent ? '/lună' : ''}`
 }
 
-function TrendIcon({ trend }: { trend: string }) {
-  if (trend.toLowerCase().includes('crestere') || trend.toLowerCase().includes('increase')) {
-    return <TrendingUp className="h-4 w-4 text-emerald-700" />
-  }
-  if (trend.toLowerCase().includes('scadere') || trend.toLowerCase().includes('decrease')) {
-    return <TrendingDown className="h-4 w-4 text-red-500" />
-  }
-  return <Minus className="h-4 w-4 text-amber-500" />
-}
-
-function trendBadgeClass(trend: string) {
-  if (trend.toLowerCase().includes('crestere') || trend.toLowerCase().includes('increase')) {
-    return 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-700'
-  }
-  if (trend.toLowerCase().includes('scadere') || trend.toLowerCase().includes('decrease')) {
-    return 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-400 dark:border-red-700'
-  }
-  return 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-700'
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('ro-RO', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
 }
 
 export function ValuationResult({ result, formData }: ValuationResultProps) {
   const navigateTo = useAppStore((s) => s.navigateTo)
+  const rent = result.transactionKind === 'rent'
 
-  const [minVal, maxVal] = result.confidenceRange
-  const rangeSpan = maxVal - minVal
-  const positionPercent = rangeSpan > 0
-    ? Math.min(100, Math.max(0, ((result.estimatedValue - minVal) / rangeSpan) * 100))
-    : 50
+  if (result.status === 'insufficient_data') {
+    return (
+      <div className="animate-rise-in space-y-6">
+        <div className="glass-card rounded-2xl p-6 lg:p-8">
+          <div className="flex items-start gap-3">
+            <TriangleAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+            <div>
+              <h3 className="font-display text-lg font-medium">
+                Date insuficiente pentru o estimare credibilă
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                Am găsit doar {result.sample}{' '}
+                {result.sample === 1 ? 'anunț comparabil real' : 'anunțuri comparabile reale'}{' '}
+                pentru {formData.type.toLowerCase()} în {formData.zone} (minim 3 pentru o
+                mediană). Nu afișăm o cifră inventată: când vor exista mai multe anunțuri
+                reale în zonă, estimarea va apărea aici, calculată din ele.
+              </p>
+              {result.demoExcluded > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {result.demoExcluded}{' '}
+                  {result.demoExcluded === 1
+                    ? 'anunț demonstrativ a fost exclus'
+                    : 'anunțuri demonstrative au fost excluse'}{' '}
+                  din calcul.
+                </p>
+              )}
+            </div>
+          </div>
 
-  function handleSaveToHistory() {
-    try {
-      const stored = localStorage.getItem(LS_KEYS.VALUATION_HISTORY)
-      const history: Array<{
-        id: string
-        date: string
-        formData: ValuationFormData
-        result: ValuationResultData
-      }> = stored ? JSON.parse(stored) : []
+          <div className="mt-6 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/60">
+                  <th className="py-2 text-left font-medium text-muted-foreground">Eșantion căutat</th>
+                  <th className="py-2 text-right font-medium text-muted-foreground">Anunțuri reale</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.tierCounts.map((tier) => (
+                  <tr key={tier.tier} className="border-b border-border/30 last:border-0">
+                    <td className="py-2.5">{tier.label}</td>
+                    <td className="py-2.5 text-right tabular-nums">{tier.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-      history.unshift({
-        id: `val-${Date.now()}`,
-        date: new Date().toISOString(),
-        formData,
-        result,
-      })
-
-      // Keep max 20 entries
-      if (history.length > 20) history.length = 20
-
-      localStorage.setItem(LS_KEYS.VALUATION_HISTORY, JSON.stringify(history))
-      toast.success('Evaluare salvată în istoric')
-    } catch {
-      toast.error('Eroare la salvarea evaluării')
-    }
+          <p className="mt-4 text-sm text-muted-foreground">
+            Următorul pas util: cere o evaluare de la un agent care cunoaște zona sau
+            urmărește anunțurile similare până când eșantionul crește.
+          </p>
+          <Button onClick={() => navigateTo('proprietati')} className="mt-4 h-11 print:hidden">
+            <Search className="mr-2 h-4 w-4" />
+            Vezi anunțurile din catalog
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+    )
   }
 
-  function handleViewSimilar() {
-    navigateTo('proprietati')
-  }
+  const rangeSpan = result.rangeHigh - result.rangeLow
+  const positionPercent =
+    rangeSpan > 0
+      ? Math.min(100, Math.max(0, ((result.estimatedValue - result.rangeLow) / rangeSpan) * 100))
+      : 50
 
   return (
     <div className="animate-rise-in space-y-6">
-      {/* Main Value Card */}
-      <div className="glass-card rounded-2xl p-6 lg:p-8">
-        {result._fallback && (
-          <Badge variant="outline" className="mb-4 text-xs text-amber-700 border-amber-300">
-            Estimare de rezervă (AI indisponibil)
-          </Badge>
-        )}
+      {/* Print-only report header */}
+      <div className="hidden print:block">
+        <h2 className="font-display text-xl font-medium">Raport de estimare — HQS Imobiliare</h2>
+        <p className="mt-1 text-sm">
+          {formData.type}, {formData.zone}
+          {formData.sector ? `, ${formData.sector}` : ''} · {formData.areaSqm} m² ·{' '}
+          {formData.rooms} camere · {formData.transaction} · calculat la{' '}
+          {formatDate(result.computedAt)} din anunțuri publicate pe platformă.
+        </p>
+      </div>
 
-        <div className="text-center mb-6">
-          <p className="text-sm text-muted-foreground mb-2">Valoare estimată</p>
-          <div className="flex items-center justify-center gap-2">
-            <Euro className="h-8 w-8 text-primary" />
-            <span className="text-4xl lg:text-5xl font-bold tracking-tight text-primary">
-              {formatPrice(result.estimatedValue, formData.transaction)}
-            </span>
-          </div>
-          <div className="mt-3 flex items-center justify-center gap-3 text-sm">
-            <span className="text-muted-foreground">
-              {result.pricePerSqm.toLocaleString('ro-RO')} EUR/m²
-            </span>
-            <span className="text-border">|</span>
-            <Badge variant="outline" className={trendBadgeClass(result.marketTrend)}>
-              <TrendIcon trend={result.marketTrend} />
-              <span className="ml-1">{result.marketTrend}</span>
+      <div className="glass-card rounded-2xl p-6 lg:p-8">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="text-xs">
+            Calculat din {result.sample} anunțuri reale ({result.tierLabel})
+          </Badge>
+          {result.demoExcluded > 0 && (
+            <Badge variant="outline" className="text-xs text-muted-foreground">
+              {result.demoExcluded} demo excluse
             </Badge>
-          </div>
+          )}
         </div>
 
-        {/* Confidence Range Bar */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Aprovizionare estimativă</span>
+        <div className="mb-6 text-center">
+          <p className="mb-2 text-sm text-muted-foreground">
+            Valoare estimată din comparabile
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <Euro className="h-8 w-8 text-primary" />
+            <span className="text-4xl font-bold tracking-tight text-primary lg:text-5xl">
+              {formatEur(result.estimatedValue, rent)}
+            </span>
           </div>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Mediană {result.medianPricePerSqm.toLocaleString('ro-RO')} EUR/m²
+            {rent ? '/lună' : ''} × {formData.areaSqm} m² · n={result.sample}
+            {result.newestComparableAt
+              ? ` · cel mai recent anunț comparabil: ${formatDate(result.newestComparableAt)}`
+              : ''}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            Interval{' '}
+            {result.rangeBasis === 'interquartile'
+              ? 'intercuartilic (mijlocul anunțurilor comparabile)'
+              : 'minim–maxim al anunțurilor comparabile'}
+          </p>
           <div className="relative">
-            <div className="h-3 rounded-full bg-muted overflow-hidden">
-              <div className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400/60 via-primary/40 to-primary/60 rounded-full" style={{ width: '100%' }} />
+            <div className="h-3 overflow-hidden rounded-full bg-muted">
+              <div className="h-full w-full rounded-full bg-primary/30" />
             </div>
-            {/* Marker */}
             <div
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-primary border-2 border-background shadow-md"
+              className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-primary shadow-md"
               style={{ left: `${positionPercent}%` }}
             />
           </div>
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>{minVal.toLocaleString('ro-RO')} EUR</span>
-            <span className="text-foreground font-medium">{result.estimatedValue.toLocaleString('ro-RO')} EUR</span>
-            <span>{maxVal.toLocaleString('ro-RO')} EUR</span>
+            <span>{formatEur(result.rangeLow, rent)}</span>
+            <span className="font-medium text-foreground">
+              {formatEur(result.estimatedValue, rent)}
+            </span>
+            <span>{formatEur(result.rangeHigh, rent)}</span>
           </div>
         </div>
       </div>
 
-      {/* Zone Analysis + Recommendations */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Zone Analysis */}
+      {(result.sensitivity.length > 0 || result.unquantifiedFactors.length > 0) && (
         <div className="glass-card rounded-2xl p-6">
-          <div className="flex items-center gap-2 mb-3">
-            <MapPin className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold text-base">Analiza Zonei</h3>
+          <div className="mb-3 flex items-center gap-2">
+            <Info className="h-5 w-5 text-primary" />
+            <h3 className="text-base font-semibold">Cum se citește estimarea</h3>
           </div>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            {result.zoneAnalysis}
+          {result.sensitivity.length > 0 && (
+            <ul className="space-y-2 text-sm text-muted-foreground">
+              {result.sensitivity.map((line) => (
+                <li key={line.label} className="flex flex-wrap justify-between gap-2">
+                  <span>
+                    {line.label} (n={line.sample}, mediană{' '}
+                    {line.medianPricePerSqm.toLocaleString('ro-RO')} EUR/m²)
+                  </span>
+                  <span className="font-medium text-foreground">
+                    {formatEur(line.impliedValue, rent)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {result.unquantifiedFactors.length > 0 && (
+            <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
+              {result.unquantifiedFactors.map((factor) => (
+                <li key={factor}>• {factor}</li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-sm text-muted-foreground">
+            Prețurile comparabilelor sunt prețuri de listare, nu prețuri de tranzacție.
+            Estimarea nu înlocuiește o evaluare autorizată ANEVAR.
           </p>
         </div>
+      )}
 
-        {/* Recommendations */}
-        <div className="glass-card rounded-2xl p-6">
-          <div className="flex items-center gap-2 mb-3">
-            <Lightbulb className="h-5 w-5 text-amber-500" />
-            <h3 className="font-semibold text-base">Recomandări</h3>
-          </div>
-          <ul className="space-y-2">
-            {result.recommendations.map((rec, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm text-muted-foreground">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                <span>{rec}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      {/* Comparable Properties */}
       <div className="glass-card rounded-2xl p-6">
-        <h3 className="font-semibold text-base mb-4">Proprietăți Comparabile</h3>
-        <div className="overflow-x-auto -mx-6 px-6">
+        <h3 className="mb-1 flex items-center gap-2 text-base font-semibold">
+          <MapPin className="h-5 w-5 text-primary" />
+          Anunțuri comparabile reale
+        </h3>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Cele mai apropiate ca suprafață și camere, din eșantionul de {result.sample}.
+        </p>
+        <div className="-mx-6 overflow-x-auto px-6">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border/60">
-                <th className="text-left py-2 font-medium text-muted-foreground">Titlu</th>
-                <th className="text-left py-2 font-medium text-muted-foreground">Zonă</th>
-                <th className="text-right py-2 font-medium text-muted-foreground">Preț</th>
-                <th className="text-right py-2 font-medium text-muted-foreground">Suprafață</th>
-                <th className="text-right py-2 font-medium text-muted-foreground">€/m²</th>
+                <th className="py-2 text-left font-medium text-muted-foreground">Anunț</th>
+                <th className="py-2 text-left font-medium text-muted-foreground">Zonă</th>
+                <th className="py-2 text-right font-medium text-muted-foreground">Preț</th>
+                <th className="py-2 text-right font-medium text-muted-foreground">Suprafață</th>
+                <th className="py-2 text-right font-medium text-muted-foreground">€/m²</th>
               </tr>
             </thead>
             <tbody>
-              {result.comparableProperties.map((prop, i) => (
-                <tr key={i} className="border-b border-border/30 last:border-0">
-                  <td className="py-3 font-medium">{prop.title}</td>
-                  <td className="py-3 text-muted-foreground">{prop.zone}</td>
-                  <td className="py-3 text-right font-medium">
-                    {prop.price.toLocaleString('ro-RO')} EUR
+              {result.comparables.map((prop) => (
+                <tr key={prop.id} className="border-b border-border/30 last:border-0">
+                  <td className="py-3 font-medium">
+                    <Link
+                      href={`/proprietati/${encodeURIComponent(prop.slug)}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {prop.title}
+                    </Link>
                   </td>
-                  <td className="py-3 text-right text-muted-foreground">
+                  <td className="py-3 text-muted-foreground">{prop.zone}</td>
+                  <td className="py-3 text-right font-medium tabular-nums">
+                    {formatEur(prop.price, rent)}
+                  </td>
+                  <td className="py-3 text-right text-muted-foreground tabular-nums">
                     {prop.areaSqm} m²
                   </td>
-                  <td className="py-3 text-right font-medium text-primary">
+                  <td className="py-3 text-right font-medium tabular-nums text-primary">
                     {prop.pricePerSqm.toLocaleString('ro-RO')}
                   </td>
                 </tr>
@@ -224,22 +268,14 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
         </div>
       </div>
 
-      {/* Action Buttons */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <Button
-          variant="outline"
-          onClick={handleSaveToHistory}
-          className="flex-1 h-11"
-        >
-          <BookmarkPlus className="mr-2 h-4 w-4" />
-          Salvează în Istoric
+      <div className="flex flex-col gap-3 print:hidden sm:flex-row">
+        <Button variant="outline" onClick={() => window.print()} className="h-11 flex-1">
+          <Printer className="mr-2 h-4 w-4" />
+          Printează raportul
         </Button>
-        <Button
-          onClick={handleViewSimilar}
-          className="flex-1 h-11"
-        >
+        <Button onClick={() => navigateTo('proprietati')} className="h-11 flex-1">
           <Search className="mr-2 h-4 w-4" />
-          Vezi Proprietăți Similare
+          Vezi proprietăți similare
           <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>

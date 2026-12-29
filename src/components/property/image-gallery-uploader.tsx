@@ -18,10 +18,18 @@ import { Badge } from '@/components/ui/badge'
 import {
   PHOTO_GUIDANCE,
   PHOTO_MAX_COUNT,
-  PHOTO_MAX_DIMENSION,
   PHOTO_MAX_FILE_BYTES,
-  photoDimensionVerdict,
 } from '@/lib/photo-standards'
+import {
+  IMAGE_ENCODE_QUALITY,
+  aspectVerdict,
+  chooseEncodeFormat,
+  decideProcessing,
+  hasExifMetadata,
+  isSmallPhoto,
+  planBlurDimensions,
+  planResize,
+} from '@/lib/image-processing'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
@@ -32,11 +40,9 @@ interface ImageGalleryUploaderProps {
 
 const MAX_FILE_SIZE = PHOTO_MAX_FILE_BYTES
 const MAX_IMAGES = PHOTO_MAX_COUNT
-const MAX_DIMENSION = PHOTO_MAX_DIMENSION
-const JPEG_QUALITY = 0.75
 const REMOTE_IMAGE_TIMEOUT = 10_000
 
-function verifyRemoteImage(url: string): Promise<void> {
+function verifyRemoteImage(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const image = new Image()
     const timeout = window.setTimeout(() => {
@@ -55,7 +61,7 @@ function verifyRemoteImage(url: string): Promise<void> {
       const isValidImage = image.naturalWidth > 0 && image.naturalHeight > 0
       cleanup()
       if (isValidImage) {
-        resolve()
+        resolve({ width: image.naturalWidth, height: image.naturalHeight })
       } else {
         reject(new Error('Linkul nu conține o imagine validă.'))
       }
@@ -68,6 +74,76 @@ function verifyRemoteImage(url: string): Promise<void> {
   })
 }
 
+
+function warnAboutDimensions(name: string, width: number, height: number) {
+  if (isSmallPhoto(width)) {
+    toast.warning(
+      `„${name}” este mică (${width}×${height} px) și poate părea neclară. O acceptăm, dar recomandăm cel puțin 1280 px lățime.`,
+    )
+  }
+  const aspect = aspectVerdict(width, height)
+  if (aspect === 'portrait') {
+    toast.warning(
+      `„${name}” este în format portret (${width}×${height} px); în anunț va fi decupată peisaj și poate pierde din cadru.`,
+    )
+  } else if (aspect === 'extreme') {
+    toast.warning(
+      `„${name}” are un format extrem (${width}×${height} px); decuparea din anunț va păstra doar o parte din imagine.`,
+    )
+  }
+}
+
+let webpSupport: boolean | null = null
+function canvasEncodeFormat(): 'image/webp' | 'image/jpeg' {
+  if (webpSupport === null) {
+    const probe = document.createElement('canvas')
+    probe.width = 1
+    probe.height = 1
+    webpSupport = chooseEncodeFormat(probe.toDataURL('image/webp')) === 'image/webp'
+  }
+  return webpSupport ? 'image/webp' : 'image/jpeg'
+}
+
+async function decodeImage(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close: () => void }> {
+  // imageOrientation: 'from-image' applies EXIF rotation before we
+  // strip the metadata, so phone photos are not stored sideways.
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() }
+    } catch {
+      // Fall through to the Image element path.
+    }
+  }
+  const objectUrl = URL.createObjectURL(file)
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => reject(new Error('Imaginea nu a putut fi încărcată'))
+      img.src = objectUrl
+    })
+    return {
+      source: image,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      close: () => URL.revokeObjectURL(objectUrl),
+    }
+  } catch (error) {
+    URL.revokeObjectURL(objectUrl)
+    throw error
+  }
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(new Error('Fișierul nu a putut fi citit'))
+    reader.readAsDataURL(file)
+  })
+}
+
 export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isReading, setIsReading] = useState(false)
@@ -75,6 +151,10 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
   const [showUrlInput, setShowUrlInput] = useState(false)
   const [urlInput, setUrlInput] = useState('')
   const [urlError, setUrlError] = useState('')
+  // Blur placeholders generated from the actual uploads, keyed by the
+  // resulting gallery URL. Session-scoped preview only: gallery_urls
+  // has no column for them yet (see docs/listing-photo-standards.md).
+  const [blurByUrl, setBlurByUrl] = useState<Record<string, string>>({})
   const fileInputRef = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
   const urlsRef = useRef(urls)
@@ -88,47 +168,61 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
     onChange(nextUrls)
   }, [onChange])
 
-  const compressImage = useCallback((file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = (event) => {
-        const image = new Image()
-        image.onload = () => {
-          if (photoDimensionVerdict(image.width, image.height) === 'small') {
-            toast.warning(
-              `„${file.name}” este mică (${image.width}×${image.height} px) și poate părea neclară. O acceptăm, dar recomandăm cel puțin 1280 px lățime.`,
-            )
-          }
-          const canvas = document.createElement('canvas')
-          let { width, height } = image
+  const processImage = useCallback(async (file: File): Promise<string> => {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const decoded = await decodeImage(file)
+    try {
+      warnAboutDimensions(file.name, decoded.width, decoded.height)
 
-          if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-            if (width > height) {
-              height = Math.round((height * MAX_DIMENSION) / width)
-              width = MAX_DIMENSION
-            } else {
-              width = Math.round((width * MAX_DIMENSION) / height)
-              height = MAX_DIMENSION
-            }
-          }
-
-          canvas.width = width
-          canvas.height = height
-          const context = canvas.getContext('2d')
-          if (!context) {
-            reject(new Error('Canvas indisponibil'))
-            return
-          }
-
-          context.drawImage(image, 0, 0, width, height)
-          resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY))
-        }
-        image.onerror = () => reject(new Error('Imaginea nu a putut fi încărcată'))
-        image.src = event.target?.result as string
+      // Blur placeholder from the actual image (preview use; storage
+      // design documented in docs/listing-photo-standards.md).
+      const blurPlan = planBlurDimensions(decoded.width, decoded.height)
+      const blurCanvas = document.createElement('canvas')
+      blurCanvas.width = blurPlan.width
+      blurCanvas.height = blurPlan.height
+      const blurContext = blurCanvas.getContext('2d')
+      let blurDataUrl: string | null = null
+      if (blurContext) {
+        blurContext.drawImage(decoded.source, 0, 0, blurPlan.width, blurPlan.height)
+        blurDataUrl = blurCanvas.toDataURL('image/jpeg', 0.6)
       }
-      reader.onerror = () => reject(new Error('Fișierul nu a putut fi citit'))
-      reader.readAsDataURL(file)
-    })
+
+      const decision = decideProcessing({
+        mimeType: file.type,
+        byteSize: file.size,
+        width: decoded.width,
+        height: decoded.height,
+        hasExif: hasExifMetadata(bytes),
+      })
+
+      let resultUrl: string
+      if (decision.action === 'keep-original') {
+        // In-budget and EXIF-free: keep original bytes, no quality loss.
+        resultUrl = await readAsDataUrl(file)
+      } else {
+        // Canvas re-encode strips EXIF/GPS, applies orientation,
+        // downscales to the standard and compresses (WebP if real).
+        const plan = planResize(decoded.width, decoded.height)
+        const canvas = document.createElement('canvas')
+        canvas.width = plan.width
+        canvas.height = plan.height
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('Canvas indisponibil')
+        // Transparent PNG/WebP would turn black in JPEG; flatten on white.
+        context.fillStyle = '#ffffff'
+        context.fillRect(0, 0, plan.width, plan.height)
+        context.drawImage(decoded.source, 0, 0, plan.width, plan.height)
+        resultUrl = canvas.toDataURL(canvasEncodeFormat(), IMAGE_ENCODE_QUALITY)
+      }
+
+      if (blurDataUrl) {
+        const blur = blurDataUrl
+        setBlurByUrl((current) => ({ ...current, [resultUrl]: blur }))
+      }
+      return resultUrl
+    } finally {
+      decoded.close()
+    }
   }, [])
 
   const readFilesAsDataUrls = useCallback(async (files: FileList | File[]) => {
@@ -160,7 +254,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
       const results = await Promise.all(
         fileArray.map(async (file) => {
           try {
-            return await compressImage(file)
+            return await processImage(file)
           } catch {
             toast.error(`Fotografia „${file.name}” nu a putut fi procesată`)
             return null
@@ -175,7 +269,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
       busyRef.current = false
       setIsReading(false)
     }
-  }, [commitUrls, compressImage])
+  }, [commitUrls, processImage])
 
   const handleDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault()
@@ -247,7 +341,8 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
     setIsCheckingUrl(true)
     setUrlError('')
     try {
-      await verifyRemoteImage(normalizedUrl)
+      const remote = await verifyRemoteImage(normalizedUrl)
+      warnAboutDimensions('Fotografia din link', remote.width, remote.height)
       if (urlsRef.current.length >= MAX_IMAGES) {
         throw new Error(`Poți încărca maximum ${MAX_IMAGES} fotografii.`)
       }
@@ -411,7 +506,8 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <figure
                 key={`cover-${urls[0]?.slice(0, 60) ?? ''}`}
-                className="animate-scale-in group relative min-h-64 overflow-hidden rounded-2xl border bg-muted shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
+                className="animate-scale-in group relative min-h-64 overflow-hidden rounded-2xl border bg-muted bg-cover bg-center shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
+                style={urls[0] && blurByUrl[urls[0]] ? { backgroundImage: `url(${blurByUrl[urls[0]]})` } : undefined}
               >
                 <img loading="lazy" decoding="async"
                   src={urls[0]}
@@ -450,7 +546,10 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                     key={`${url.slice(0, 60)}-${index}`}
                     className="animate-scale-in overflow-hidden rounded-xl border bg-card shadow-sm"
                   >
-                    <div className="aspect-[4/3] overflow-hidden bg-muted">
+                    <div
+                      className="aspect-[4/3] overflow-hidden bg-muted bg-cover bg-center"
+                      style={blurByUrl[url] ? { backgroundImage: `url(${blurByUrl[url]})` } : undefined}
+                    >
                       <img loading="lazy" decoding="async"
                         src={url}
                         alt={`Fotografia ${index + 1} a proprietății`}
