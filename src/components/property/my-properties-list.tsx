@@ -129,7 +129,7 @@ export function MyPropertiesList({
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
                     Calitate {quality.score}% · {quality.label}
                   </span>
-                  <span className={cn('text-[11px] font-semibold', quality.score >= 80 ? 'text-emerald-600' : 'text-amber-600')}>
+                  <span className={cn('text-[11px] font-semibold', quality.score >= 80 ? 'text-emerald-700' : 'text-amber-700')}>
                     {quality.nextAction ? 'De optimizat' : 'Complet'}
                   </span>
                 </div>

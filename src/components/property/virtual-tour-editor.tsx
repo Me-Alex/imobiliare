@@ -334,7 +334,7 @@ export function VirtualTourEditor({ value, onChange }: VirtualTourEditorProps) {
             </div>
             {value.externalUrl ? (
               parsedExternal ? (
-                <p className="flex items-center gap-1.5 text-xs text-emerald-600">
+                <p className="flex items-center gap-1.5 text-xs text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" /> Link {virtualTourProviderLabel(parsedExternal.provider)} valid.
                 </p>
               ) : (

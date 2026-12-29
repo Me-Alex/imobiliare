@@ -112,7 +112,8 @@ const sections = [
 
 export default function PrivacyNoticePage() {
   return (
-    <main className="min-h-screen bg-background text-foreground">
+    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background text-foreground">
+      <a href="#main-content" className="skip-link">Treci la conținutul principal</a>
       <div className="border-b bg-muted/30">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">

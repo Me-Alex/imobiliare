@@ -134,9 +134,9 @@ export function StatCard({
   tone: 'emerald' | 'rose' | 'amber' | 'violet'
 }) {
   const tones = {
-    emerald: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400',
+    emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400',
     rose: 'bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400',
-    amber: 'bg-amber-100 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
+    amber: 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
     violet: 'bg-violet-100 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400',
   }
   return (
@@ -155,7 +155,7 @@ export function RedemptionRow({ redemption }: { redemption: CoinRedemption }) {
   return (
     <div className="flex items-center gap-4 rounded-xl border bg-card p-4">
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/40">
-        <Gift className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+        <Gift className="h-5 w-5 text-amber-700 dark:text-amber-400" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{redemption.title}</p>

@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import {
   Camera,
   CheckCircle2,
@@ -336,32 +335,28 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
           >
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/5 to-transparent" />
             {isReading ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="relative flex flex-col items-center gap-2"
+              <div
+                className="animate-fade-in relative flex flex-col items-center gap-2"
                 role="status"
                 aria-live="polite"
               >
                 <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
                 <span className="text-sm font-medium">Se procesează fotografiile…</span>
                 <span className="text-xs text-muted-foreground">Optimizăm imaginile pentru încărcare rapidă.</span>
-              </motion.div>
+              </div>
             ) : isCheckingUrl ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="relative flex flex-col items-center gap-2"
+              <div
+                className="animate-fade-in relative flex flex-col items-center gap-2"
                 role="status"
                 aria-live="polite"
               >
                 <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
                 <span className="text-sm font-medium">Verificăm fotografia din link…</span>
                 <span className="text-xs text-muted-foreground">Confirmăm că linkul este sigur și imaginea poate fi afișată.</span>
-              </motion.div>
+              </div>
             ) : atLimit ? (
               <div className="relative flex flex-col items-center gap-2">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700">
                   <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                 </span>
                 <p className="text-sm font-semibold">Galeria este completă</p>
@@ -399,12 +394,9 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
         disabled={atLimit || isBusy}
       />
 
-      <AnimatePresence>
         {urls.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+          <div
+            className="animate-fade-in"
           >
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -417,13 +409,9 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <motion.figure
+              <figure
                 key={`cover-${urls[0]?.slice(0, 60) ?? ''}`}
-                layout
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                className="group relative min-h-64 overflow-hidden rounded-2xl border bg-muted shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
+                className="animate-scale-in group relative min-h-64 overflow-hidden rounded-2xl border bg-muted shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
               >
                 <img loading="lazy" decoding="async"
                   src={urls[0]}
@@ -453,18 +441,14 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                   <p className="text-sm font-semibold">Imagine principală</p>
                   <p className="mt-0.5 text-xs text-white/75">Aceasta va apărea prima în anunț.</p>
                 </figcaption>
-              </motion.figure>
+              </figure>
 
               {urls.slice(1).map((url, offset) => {
                 const index = offset + 1
                 return (
-                  <motion.figure
-                    layout
+                  <figure
                     key={`${url.slice(0, 60)}-${index}`}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    className="overflow-hidden rounded-xl border bg-card shadow-sm"
+                    className="animate-scale-in overflow-hidden rounded-xl border bg-card shadow-sm"
                   >
                     <div className="aspect-[4/3] overflow-hidden bg-muted">
                       <img loading="lazy" decoding="async"
@@ -482,7 +466,7 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                           size="icon"
                           onClick={() => setCover(index)}
                           disabled={isBusy}
-                          className="h-8 w-8 text-muted-foreground hover:text-amber-600"
+                          className="h-8 w-8 text-muted-foreground hover:text-amber-700"
                           aria-label={`Setează fotografia ${index + 1} drept copertă`}
                           title="Setează drept copertă"
                         >
@@ -502,13 +486,12 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                         </Button>
                       </span>
                     </figcaption>
-                  </motion.figure>
+                  </figure>
                 )
               })}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       <div className="text-center">
         <button
@@ -522,13 +505,9 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
         </button>
       </div>
 
-      <AnimatePresence>
         {showUrlInput && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
+          <div
+            className="animate-fade-in overflow-hidden"
           >
             <div
               className="rounded-xl border bg-muted/20 p-3"
@@ -597,9 +576,8 @@ export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderPro
                 </p>
               )}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   )
 }

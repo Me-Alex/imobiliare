@@ -154,14 +154,14 @@ export function SignStep({
                   <div>
                     <p className="font-medium">{doc.label}</p>
                     {isSigned && (
-                      <p className="text-sm text-emerald-600">
+                      <p className="text-sm text-emerald-700">
                         Semnat de {signatures.find(s => s.document_type === doc.type)?.signer_name}
                       </p>
                     )}
                   </div>
                 </div>
                 {isSigned ? (
-                  <span className="text-sm font-medium text-emerald-600">Semnat</span>
+                  <span className="text-sm font-medium text-emerald-700">Semnat</span>
                 ) : isActive ? (
                   <span className="text-sm text-muted-foreground">Închis</span>
                 ) : (

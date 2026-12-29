@@ -233,7 +233,7 @@ function PropertyPreviewDialog({
                 {form?.type || 'Tip nespecificat'}
               </Badge>
               {form?.featured ? (
-                <Badge className="border-0 bg-amber-500 text-white hover:bg-amber-500">Evidențiat</Badge>
+                <Badge className="border-0 bg-amber-700 text-white hover:bg-amber-700">Evidențiat</Badge>
               ) : null}
             </div>
           </div>
@@ -639,7 +639,7 @@ export function AdaugaProprietatePage() {
             )}
             {submittedCount > 0 && (
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                <Check className="h-3.5 w-3.5 text-emerald-700" />
                 {submittedCount} publicate în sesiune
               </span>
             )}

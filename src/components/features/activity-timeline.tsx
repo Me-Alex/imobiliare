@@ -40,12 +40,12 @@ const TYPE_STYLES: Record<ActivityItem['type'], { dot: string; icon: string; bad
   },
   property: {
     dot: 'bg-emerald-500',
-    icon: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400',
+    icon: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400',
     badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
   },
   search_saved: {
     dot: 'bg-amber-500',
-    icon: 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400',
+    icon: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400',
     badge: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
   },
   valuation: {

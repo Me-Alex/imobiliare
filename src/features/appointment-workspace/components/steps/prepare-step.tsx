@@ -96,7 +96,7 @@ export function PrepareStep({
             />
           </div>
           {allRequiredUploaded && (
-            <p className="text-sm text-emerald-600 mt-2 flex items-center gap-1">
+            <p className="text-sm text-emerald-700 mt-2 flex items-center gap-1">
               <Check className="h-4 w-4" />
               Toate documentele necesare au fost încărcate
             </p>
@@ -145,7 +145,7 @@ export function PrepareStep({
                       <Button
                         size="sm"
                         variant="outline"
-                        className="text-emerald-600 hover:text-emerald-700"
+                        className="text-emerald-700 hover:text-emerald-700"
                         onClick={() => onVerifyDocument(doc.id)}
                       >
                         <Check className="h-4 w-4 mr-1" />
@@ -163,7 +163,7 @@ export function PrepareStep({
                     </>
                   )}
                   {doc.status === 'VERIFIED' && (
-                    <span className="text-sm text-emerald-600 font-medium">Verificat</span>
+                    <span className="text-sm text-emerald-700 font-medium">Verificat</span>
                   )}
                 </div>
               </CardContent>

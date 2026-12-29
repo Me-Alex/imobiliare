@@ -18,6 +18,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
   const [swipeStart, setSwipeStart] = useState<{ x: number; y: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const thumbnailStripRef = useRef<HTMLDivElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
 
   const goToNext = useCallback(() => {
     setZoomed(false)
@@ -61,6 +62,35 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, currentIndex, images.length, zoomed, onClose, goToNext, goToPrev])
+
+  // Modal semantics: move focus in on open, trap Tab inside, restore
+  // focus to the opener on close (Escape/arrows handled above).
+  useEffect(() => {
+    if (!open) return
+    const previouslyFocused = document.activeElement as HTMLElement | null
+    closeButtonRef.current?.focus()
+    const handleTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !containerRef.current) return
+      const focusables = containerRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]!
+      const last = focusables[focusables.length - 1]!
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', handleTab)
+    return () => {
+      window.removeEventListener('keydown', handleTab)
+      previouslyFocused?.focus?.()
+    }
+  }, [open])
 
   // Lock body scroll when open
   useEffect(() => {
@@ -153,6 +183,9 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
       {open && (
         <div
           ref={containerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Galerie foto, imaginea ${currentIndex + 1} din ${images.length}`}
           className="animate-fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/90 backdrop-blur-md"
           onClick={handleBackdropClick}
           onMouseDown={handlePointerDown}
@@ -164,6 +197,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
         >
           {/* Close button */}
           <button
+            ref={closeButtonRef}
             onClick={(e) => {
               e.stopPropagation()
               if (zoomed) {
@@ -179,7 +213,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
           </button>
 
           {/* Image counter */}
-          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-white/15 text-white text-sm font-medium px-3 py-1 rounded-full backdrop-blur-sm">
+          <div aria-live="polite" className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-white/15 text-white text-sm font-medium px-3 py-1 rounded-full backdrop-blur-sm">
             {currentIndex + 1} / {images.length}
           </div>
 

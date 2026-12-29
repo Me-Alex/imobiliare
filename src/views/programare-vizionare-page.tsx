@@ -2,7 +2,6 @@
 
 
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   CalendarCheck,
   ChevronRight,
@@ -253,14 +252,10 @@ export function ProgramareVizionarePage() {
 
         {/* Step Content */}
         <PageSurface tone="elevated" className="min-h-[400px] p-5 sm:p-8">
-          <AnimatePresence mode="wait">
-            <motion.div
+            <div
               key={step}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.25, ease: 'easeInOut' }}
-            >
+            className="animate-rise-in"
+          >
               {step === 1 && (
                 <PropertyPickerStep
                   selectedId={selectedProperty?.id ?? null}
@@ -298,8 +293,7 @@ export function ProgramareVizionarePage() {
                   onSubmit={handleSubmit}
                 />
               )}
-            </motion.div>
-          </AnimatePresence>
+            </div>
         </PageSurface>
 
         {/* Navigation Buttons */}

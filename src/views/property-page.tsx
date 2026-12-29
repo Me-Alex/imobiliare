@@ -181,7 +181,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   </Badge>
                 )}
                 {property.isDemo ? (
-                  <Badge className="gap-1 border-0 bg-amber-500 text-white">Demo · anunț demonstrativ</Badge>
+                  <Badge className="gap-1 border-0 bg-amber-700 text-white">Demo · anunț demonstrativ</Badge>
                 ) : (
                   <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
                     <CheckCircle2 className="h-3 w-3" /> Anunț activ
@@ -517,6 +517,9 @@ function PropertyGallery({
     <section className="relative bg-muted" aria-label="Galerie foto proprietate">
       <div className="relative aspect-[4/3] overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]">
         <img
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
           key={currentImage}
           src={images[currentImage]}
           alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}

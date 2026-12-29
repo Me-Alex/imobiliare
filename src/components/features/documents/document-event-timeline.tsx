@@ -26,15 +26,15 @@ const EVENT_CONFIG: Record<
   { label: string; icon: React.ElementType; color: string }
 > = {
   CREATED: { label: 'Creat', icon: FilePlus, color: 'text-blue-600' },
-  UPLOADED: { label: 'Încărcat', icon: Upload, color: 'text-emerald-600' },
+  UPLOADED: { label: 'Încărcat', icon: Upload, color: 'text-emerald-700' },
   GENERATED: { label: 'Generat', icon: FileCheck, color: 'text-violet-600' },
   VALIDATED: { label: 'Validat', icon: ShieldCheck, color: 'text-teal-600' },
-  CONSENT_RECORDED: { label: 'Consimțământ înregistrat', icon: CheckCircle2, color: 'text-emerald-600' },
-  APPROVED: { label: 'Aprobat', icon: CheckCircle2, color: 'text-emerald-600' },
-  SENT_FOR_SIGNATURE: { label: 'Trimis pentru semnare', icon: Send, color: 'text-amber-600' },
-  SIGNED: { label: 'Semnat', icon: PenTool, color: 'text-emerald-600' },
+  CONSENT_RECORDED: { label: 'Consimțământ înregistrat', icon: CheckCircle2, color: 'text-emerald-700' },
+  APPROVED: { label: 'Aprobat', icon: CheckCircle2, color: 'text-emerald-700' },
+  SENT_FOR_SIGNATURE: { label: 'Trimis pentru semnare', icon: Send, color: 'text-amber-700' },
+  SIGNED: { label: 'Semnat', icon: PenTool, color: 'text-emerald-700' },
   DECLINED: { label: 'Refuzat', icon: Ban, color: 'text-red-600' },
-  COMPLETED: { label: 'Finalizat', icon: CheckCircle2, color: 'text-emerald-600' },
+  COMPLETED: { label: 'Finalizat', icon: CheckCircle2, color: 'text-emerald-700' },
   SUPERSEDED: { label: 'Înlocuit', icon: Clock, color: 'text-slate-600' },
   EXPIRED: { label: 'Expirat', icon: AlertCircle, color: 'text-orange-600' },
   EXTERNAL_SIGNATURE_ATTACHED: { label: 'Semnătură externă atașată', icon: PenTool, color: 'text-blue-600' },
@@ -88,7 +88,7 @@ export function DocumentEventTimeline({ document }: DocumentEventTimelineProps) 
 
   signers.forEach((signer) => {
     const label = signer.status === 'SIGNED' ? 'Semnătură înregistrată' : signer.status === 'DECLINED' ? 'Semnătură refuzată' : 'Așteaptă semnătura'
-    const color = signer.status === 'SIGNED' ? 'text-emerald-600' : signer.status === 'DECLINED' ? 'text-red-600' : 'text-amber-600'
+    const color = signer.status === 'SIGNED' ? 'text-emerald-700' : signer.status === 'DECLINED' ? 'text-red-600' : 'text-amber-700'
     const Icon = signer.status === 'SIGNED' ? PenTool : signer.status === 'DECLINED' ? XCircle : Clock
     timelineItems.push({
       id: `sg-${signer.id}`,

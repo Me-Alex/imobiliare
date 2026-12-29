@@ -266,7 +266,7 @@ function MonedeAuthenticatedPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-medium">Recompensa de astăzi</p>
-                      <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">+5 monede</p>
+                      <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">+5 monede</p>
                     </div>
                     <Button
                       onClick={() => void handleClaimDaily()}
@@ -322,7 +322,7 @@ function MonedeAuthenticatedPage() {
                     return (
                       <div key={key} className="flex items-start gap-3 rounded-xl border bg-card p-4">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/40">
-                          <Icon className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                          <Icon className="h-5 w-5 text-amber-700 dark:text-amber-400" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
@@ -341,10 +341,10 @@ function MonedeAuthenticatedPage() {
           <TabsContent value="recompense" className="space-y-7">
             <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-5 dark:border-amber-900/60 dark:bg-amber-950/20 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-amber-600" />Recompense verificate de echipă</h2>
+                <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-amber-700" />Recompense verificate de echipă</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Solicitarea rezervă monedele imediat; activarea se face după verificarea eligibilității.</p>
               </div>
-              <Badge className="w-fit bg-amber-500 text-white">Sold: {balance} monede</Badge>
+              <Badge className="w-fit bg-amber-700 text-white">Sold: {balance} monede</Badge>
             </div>
 
             {rewards.length > 0 ? (
@@ -433,7 +433,7 @@ function RoleCoinsOverview({
               </div>
               <div className="rounded-2xl border bg-muted/35 p-3 text-xs text-muted-foreground sm:max-w-56">
                 <div className="mb-2 flex items-center gap-2 font-semibold text-foreground">
-                  <LockKeyhole className="h-4 w-4 text-amber-600" />
+                  <LockKeyhole className="h-4 w-4 text-amber-700" />
                   Reguli clare
                 </div>
                 Monedele nu se editează manual din browser; fiecare modificare vine din acțiuni sau cereri verificate.

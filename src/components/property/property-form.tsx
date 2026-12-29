@@ -216,7 +216,7 @@ export function PropertyForm({
 
       {transientAssetCount > 0 ? (
         <div className="mb-6 flex gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
           <div>
             <p className="font-semibold text-amber-900 dark:text-amber-100">
               {transientAssetCount} {transientAssetCount === 1 ? 'fișier rămâne' : 'fișiere rămân'} doar în această sesiune
@@ -302,7 +302,7 @@ export function PropertyForm({
                 )}
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-medium">
-                  {step.complete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : index + 1}
+                  {step.complete ? <CheckCircle2 className="h-4 w-4 text-emerald-700" /> : index + 1}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-medium">{step.label}</span>
@@ -342,7 +342,7 @@ export function PropertyForm({
                   <Label htmlFor="title">Titlul anunțului *</Label>
                   <span className={cn(
                     'text-[11px] tabular-nums text-muted-foreground',
-                    form.title.length >= 20 && 'text-emerald-600',
+                    form.title.length >= 20 && 'text-emerald-700',
                   )}>
                     {form.title.length}/80
                   </span>
@@ -388,7 +388,7 @@ export function PropertyForm({
                 />
                 <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                   <span>Recomandat: minimum 160 de caractere.</span>
-                  <span className={cn('tabular-nums', form.description.length >= 160 && 'text-emerald-600')}>
+                  <span className={cn('tabular-nums', form.description.length >= 160 && 'text-emerald-700')}>
                     {form.description.length} caractere
                   </span>
                 </div>

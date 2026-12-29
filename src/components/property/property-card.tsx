@@ -20,6 +20,7 @@ interface PropertyCardProps {
   property: Property
   viewMode?: 'grid' | 'list'
   eagerImage?: boolean
+  priorityImage?: boolean
 }
 
 const typeLabels: Record<string, string> = {
@@ -52,7 +53,7 @@ function freshnessLabel(createdAt: string): string | null {
   return months === 1 ? 'Publicat acum o lună' : `Publicat acum ${months} luni`
 }
 
-export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }: PropertyCardProps) {
+export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, priorityImage = false }: PropertyCardProps) {
   const { favorites, compareList, toggleFavorite, toggleCompare, setVizionareProperty, navigateTo } = useAppStore()
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
@@ -103,13 +104,13 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
       </a>
       <div className={`relative shrink-0 overflow-hidden bg-muted ${isList ? 'h-56 md:h-auto md:min-h-72 md:w-64' : 'aspect-[4/3]'}`}>
         <Image src={coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
-          fetchPriority={eagerImage ? 'high' : 'auto'}
+          fetchPriority={priorityImage ? 'high' : 'auto'}
           sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}
           className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
           <Badge className="border-border bg-card text-foreground">{transactionLabels[property.transaction] || property.transaction}</Badge>
           {Boolean(property.featured) && <Badge className="border-0 bg-primary text-primary-foreground">Evidențiat</Badge>}
-          {property.isDemo && <Badge className="border-0 bg-amber-500 text-white">Demo</Badge>}
+          {property.isDemo && <Badge className="border-0 bg-amber-700 text-white">Demo</Badge>}
         </div>
         <Button variant="secondary" size="icon" className="absolute right-3 top-3 z-20 h-10 w-10 rounded-md border bg-card text-foreground hover:bg-accent"
           onClick={handleToggleFavorite} aria-pressed={isFav}

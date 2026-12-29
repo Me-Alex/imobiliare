@@ -90,7 +90,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{typeLabels[property.type] || property.type}</Badge>
               <Badge variant="secondary">{property.transaction === 'SALE' ? 'Vânzare' : 'Închiriere'}</Badge>
-              {property.featured && <Badge className="bg-amber-500 text-white border-0">Popular</Badge>}
+              {property.featured && <Badge className="bg-amber-700 text-white border-0">Popular</Badge>}
             </div>
             <DialogTitle className="text-2xl">{property.title}</DialogTitle>
             <DialogDescription className="flex items-center gap-1.5 text-base">
@@ -226,7 +226,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
         aria-label="Expandeaza galeria"
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(currentImage) } }}
       >
-        <img loading="lazy" decoding="async"
+        <img loading="eager" decoding="async"
           src={images[currentImage] || coverImage}
           alt={`${title} - Imaginea ${currentImage + 1}`}
           className="w-full h-full object-cover transition-opacity duration-300"

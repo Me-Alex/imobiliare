@@ -18,7 +18,7 @@ const typeLabels: Record<string, string> = {
 
 const typeColors: Record<string, string> = {
   APARTMENT: 'bg-primary/15 text-primary border-primary/20',
-  HOUSE: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/20',
+  HOUSE: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/20',
   VILLA: 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/20',
   LAND: 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border-teal-500/20',
   COMMERCIAL: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/20',
