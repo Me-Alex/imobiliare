@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { Clock, X } from 'lucide-react'
-import { motion } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { formatBucharestLocation, formatPrice } from '@/lib/utils'
@@ -109,13 +108,11 @@ export function RecentlyViewed() {
               '/property-placeholder.svg'
 
             return (
-              <motion.a
+              <a
                 key={property.slug}
                 href={`/proprietati/${encodeURIComponent(property.slug)}`}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, delay: index * 0.08 }}
-                className="shrink-0 w-[200px] rounded-lg border border-border overflow-hidden cursor-pointer group hover:scale-105 hover:shadow-lg transition-all duration-200"
+                style={{ animationDelay: `${index * 80}ms` }}
+                className="animate-rise-in shrink-0 w-[200px] rounded-lg border border-border overflow-hidden cursor-pointer group hover:scale-105 hover:shadow-lg transition-all duration-200"
                 aria-label={`Vezi din nou proprietatea ${property.title}`}
               >
                 {/* Cover image */}
@@ -148,7 +145,7 @@ export function RecentlyViewed() {
                     {formatPrice(property.price, property.currency)}
                   </p>
                 </div>
-              </motion.a>
+              </a>
             )
           })}
         </div>

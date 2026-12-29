@@ -25,6 +25,7 @@ function stateFromStore(): CatalogFilterState {
     splitViewMode: s.splitViewMode,
     mapBounds: s.mapBounds,
     mapRadius: s.mapRadius,
+    mapPolygon: s.mapPolygon,
   }
 }
 

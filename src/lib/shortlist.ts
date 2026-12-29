@@ -3,6 +3,7 @@ import { daysOnMarket, deriveTrustChecklist, priceContext } from '@/lib/listing-
 import { restorePriceRange } from '@/lib/property-price-range'
 import type { Property, SavedSearch } from '@/lib/types'
 import { computeZoneEvidence, normalizeZoneName } from '@/lib/zone-evidence'
+import { isValidPolygon, isWithinPolygon } from '@/lib/map-area'
 
 /**
  * Shortlist intelligence (Phase 3 slice 4).
@@ -634,6 +635,13 @@ export function matchReasons(property: Property, filters: SavedSearch['filters']
       filters.virtualTourFilter === 'with' ? hasTour : !hasTour,
       filters.virtualTourFilter === 'with' ? 'Are tur virtual' : 'Fără tur virtual',
       filters.virtualTourFilter === 'with' ? 'Nu are tur virtual' : 'Are tur virtual',
+    )
+  }
+  if (isValidPolygon(filters.mapPolygon)) {
+    check(
+      isWithinPolygon(property, filters.mapPolygon),
+      'În zona desenată pe hartă',
+      'În afara zonei desenate pe hartă',
     )
   }
   const query = filters.searchQuery?.trim()

@@ -437,7 +437,7 @@ async function runSavedSearchMatching(
     const { data: listingRows, error: listingError } = await service
       .from('properties')
       .select(
-        'id,slug,title,description,address,zone,type,transaction_type,price,currency,area_sqm,rooms,featured,status,virtual_tours(id)',
+        'id,slug,title,description,address,zone,type,transaction_type,price,currency,area_sqm,rooms,featured,status,lat,lng,virtual_tours(id)',
       )
       .in('id', propertyIds)
       .eq('status', 'PUBLISHED')
@@ -461,6 +461,8 @@ async function runSavedSearchMatching(
       rooms: number | null
       featured: boolean | null
       status: string
+      lat: number | string | null
+      lng: number | string | null
       virtual_tours: unknown
     }
     const listingsById = new Map<string, SavedSearchListing>()
@@ -483,6 +485,8 @@ async function runSavedSearchMatching(
           ? row.virtual_tours.length > 0
           : Boolean(row.virtual_tours),
         status: String(row.status),
+        lat: row.lat === null ? null : Number(row.lat),
+        lng: row.lng === null ? null : Number(row.lng),
         isDemo: false,
       })
     }

@@ -25,6 +25,7 @@ export function describeSavedSearch(filters: Filters): string[] {
   else if (filters.maxArea) labels.push(`Suprafață: până la ${number(Number(filters.maxArea))} m²`)
   if (filters.featuredOnly) labels.push('Doar populare')
   if (filters.virtualTourFilter && filters.virtualTourFilter !== 'all') labels.push(filters.virtualTourFilter === 'with' ? 'Cu tur virtual' : 'Fără tur virtual')
+  if (filters.mapPolygon && filters.mapPolygon.length >= 3) labels.push('Zonă desenată pe hartă')
   labels.push(`Ordine: ${sorts[filters.sort || ''] || 'Cele mai noi'}`)
   return labels
 }

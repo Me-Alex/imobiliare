@@ -1,7 +1,6 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   History,
   ChevronDown,
@@ -127,15 +126,9 @@ export function DocumentEventTimeline({ document }: DocumentEventTimelineProps) 
         <ChevronDown className={cn('h-3 w-3 transition-transform', expanded && 'rotate-180')} />
       </button>
 
-      <div id={panelId}><AnimatePresence>
+      <div id={panelId}>
         {expanded && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
+          <div className="animate-fade-in overflow-hidden">
             <div className="mt-3 space-y-0 relative pl-4">
               <div className="absolute left-[7px] top-1 bottom-1 w-px bg-border" />
               {visibleItems.map((item) => {
@@ -169,9 +162,9 @@ export function DocumentEventTimeline({ document }: DocumentEventTimelineProps) 
                 )
               })}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence></div>
+      </div>
     </div>
   )
 }

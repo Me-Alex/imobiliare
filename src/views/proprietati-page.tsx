@@ -49,6 +49,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     setMapBounds,
     mapRadius,
     setMapRadius,
+    mapPolygon,
+    setMapPolygon,
     selectedType,
     selectedZone,
     searchQuery,
@@ -64,7 +66,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
 
-  const areaFilterActive = mapBounds !== null || mapRadius !== null
+  const areaFilterActive = mapBounds !== null || mapRadius !== null || mapPolygon !== null
   const showMap = mapViewMode || splitViewMode
   // Map, split and area-filtered lists need every match at once so the
   // pins, the cards and the bounds/radius filter all agree.
@@ -92,8 +94,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   } = useProperties(mapFilters, { enabled: needsAllProperties, allPages: true })
 
   const areaProperties = useMemo(
-    () => filterByMapArea(allProperties ?? [], mapBounds, mapRadius),
-    [allProperties, mapBounds, mapRadius],
+    () => filterByMapArea(allProperties ?? [], mapBounds, mapRadius, mapPolygon),
+    [allProperties, mapBounds, mapRadius, mapPolygon],
   )
 
   const handlePinSelect = useCallback((id: string) => {
@@ -143,6 +145,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         radius={mapRadius}
         onSearchVisibleArea={setMapBounds}
         onRadiusChange={setMapRadius}
+        polygon={mapPolygon}
+        onPolygonChange={setMapPolygon}
         className={className}
       />
     )

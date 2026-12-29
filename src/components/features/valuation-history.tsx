@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { History, Trash2, XCircle, Clock, Building2, MapPin, Euro } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LS_KEYS } from '@/lib/constants'
@@ -77,17 +76,13 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
 
   if (history.length === 0) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="glass-card rounded-2xl p-8 text-center"
-      >
+      <div className="animate-rise-in glass-card rounded-2xl p-8 text-center">
         <History className="h-10 w-10 mx-auto mb-3 text-muted-foreground/50" />
         <h3 className="font-semibold text-base mb-1">Nicio evaluare salvata</h3>
         <p className="text-sm text-muted-foreground">
           Evaluările tale salvate vor apărea aici
         </p>
-      </motion.div>
+      </div>
     )
   }
 
@@ -113,14 +108,11 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
       </div>
 
       <div className="max-h-96 overflow-y-auto space-y-2 pr-1">
-        <AnimatePresence>
+        <>
           {history.map((entry) => (
-            <motion.div
+            <div
               key={entry.id}
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10, height: 0 }}
-              className="glass-card glass-card-interactive rounded-xl p-4 flex items-center gap-4 group cursor-pointer"
+              className="animate-rise-in glass-card glass-card-interactive rounded-xl p-4 flex items-center gap-4 group cursor-pointer"
               onClick={() => onSelect(entry)}
             >
               <div className="flex-1 min-w-0">
@@ -160,9 +152,9 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
-            </motion.div>
+            </div>
           ))}
-        </AnimatePresence>
+        </>
       </div>
     </div>
   )

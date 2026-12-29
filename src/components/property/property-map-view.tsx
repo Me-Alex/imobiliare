@@ -3,15 +3,20 @@ import 'leaflet/dist/leaflet.css'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'
-import { CircleDashed, Loader2, MapPinOff, Search, X } from 'lucide-react'
+import { CircleDashed, Loader2, MapPinOff, Pentagon, Search, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   boundsEqual,
   countWithoutCoordinates,
   hasCoordinates,
+  isSimplePolygon,
+  isValidPolygon,
   normalizeBounds,
+  normalizePolygon,
   normalizeRadius,
+  MAX_POLYGON_VERTICES,
   type MapBounds,
+  type MapPolygon,
   type MapRadius,
 } from '@/lib/map-area'
 import { clusterPoints } from '@/lib/map-clustering'
@@ -30,6 +35,8 @@ interface PropertyMapViewProps {
   radius?: MapRadius | null
   onSearchVisibleArea?: (bounds: MapBounds) => void
   onRadiusChange?: (radius: MapRadius | null) => void
+  polygon?: MapPolygon | null
+  onPolygonChange?: (polygon: MapPolygon | null) => void
   /** Tailwind height classes for the map frame. */
   className?: string
 }
@@ -89,6 +96,8 @@ export function PropertyMapView({
   radius = null,
   onSearchVisibleArea,
   onRadiusChange,
+  polygon = null,
+  onPolygonChange,
   className = 'h-[520px]',
 }: PropertyMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -98,6 +107,11 @@ export function PropertyMapView({
   const clusterMarkersRef = useRef<Map<string, Leaflet.Marker>>(new Map())
   const [zoom, setZoom] = useState(12)
   const circleRef = useRef<Leaflet.Circle | null>(null)
+  const polygonLayerRef = useRef<Leaflet.Polygon | null>(null)
+  const draftLayerRef = useRef<Leaflet.LayerGroup | null>(null)
+  const [drawMode, setDrawMode] = useState(false)
+  const [draft, setDraft] = useState<MapPolygon>([])
+  const [drawError, setDrawError] = useState('')
   const fittedRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
   const [mapError, setMapError] = useState('')
@@ -108,14 +122,18 @@ export function PropertyMapView({
   const located = useMemo(() => properties.filter(hasCoordinates), [properties])
   const withoutCoordinates = useMemo(() => countWithoutCoordinates(properties), [properties])
 
-  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange })
+  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange })
   useEffect(() => {
-    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange }
-  }, [onPinHover, onPinSelect, onRadiusChange])
+    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange, onPolygonChange }
+  }, [onPinHover, onPinSelect, onRadiusChange, onPolygonChange])
   const radiusModeRef = useRef(radiusMode)
   useEffect(() => {
     radiusModeRef.current = radiusMode
   }, [radiusMode])
+  const drawModeRef = useRef(drawMode)
+  useEffect(() => {
+    drawModeRef.current = drawMode
+  }, [drawMode])
   const radiusRef = useRef(radius)
   useEffect(() => {
     radiusRef.current = radius
@@ -168,6 +186,17 @@ export function PropertyMapView({
         })
 
         map.on('click', (event: Leaflet.LeafletMouseEvent) => {
+          if (drawModeRef.current) {
+            setDrawError('')
+            setDraft((current) => {
+              if (current.length >= MAX_POLYGON_VERTICES) {
+                setDrawError(`Maximum ${MAX_POLYGON_VERTICES} de puncte. Închide forma sau șterge un punct.`)
+                return current
+              }
+              return [...current, { lat: event.latlng.lat, lng: event.latlng.lng }]
+            })
+            return
+          }
           if (!radiusModeRef.current) return
           const current = radiusRef.current
           callbacksRef.current.onRadiusChange?.(
@@ -195,6 +224,8 @@ export function PropertyMapView({
       markers.clear()
       clusterMarkers.clear()
       circleRef.current = null
+      polygonLayerRef.current = null
+      draftLayerRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
       leafletRef.current = null
@@ -332,6 +363,72 @@ export function PropertyMapView({
     }
   }, [mapReady, radius])
 
+  // ── Applied polygon + draft shape ──
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !L || !map) return
+    polygonLayerRef.current?.remove()
+    polygonLayerRef.current = null
+    if (isValidPolygon(polygon)) {
+      polygonLayerRef.current = L.polygon(
+        polygon.map((point) => [point.lat, point.lng] as [number, number]),
+        { color: '#145c3f', weight: 2, fillColor: '#145c3f', fillOpacity: 0.08 },
+      ).addTo(map)
+    }
+  }, [mapReady, polygon])
+
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !L || !map) return
+    draftLayerRef.current?.remove()
+    draftLayerRef.current = null
+    if (!drawMode || draft.length === 0) return
+    const group = L.layerGroup()
+    if (draft.length >= 2) {
+      L.polyline(
+        draft.map((point) => [point.lat, point.lng] as [number, number]),
+        { color: '#b45309', weight: 2, dashArray: '6 4' },
+      ).addTo(group)
+    }
+    draft.forEach((point, index) => {
+      L.circleMarker([point.lat, point.lng], {
+        radius: index === 0 ? 7 : 5,
+        color: '#b45309',
+        weight: 2,
+        fillColor: '#fffdf8',
+        fillOpacity: 1,
+      })
+        .bindTooltip(index === 0 ? 'Primul punct' : `Punctul ${index + 1}`, { direction: 'top' })
+        .addTo(group)
+    })
+    group.addTo(map)
+    draftLayerRef.current = group
+  }, [mapReady, drawMode, draft])
+
+  const closeShape = () => {
+    const candidate = normalizePolygon(draft)
+    if (candidate.length < 3) {
+      setDrawError('Adaugă cel puțin 3 puncte pe hartă, apoi închide forma.')
+      return
+    }
+    if (!isSimplePolygon(candidate) || !isValidPolygon(candidate)) {
+      setDrawError('Forma se intersectează singură sau e degenerată. Șterge puncte și redesenează fără linii încrucișate.')
+      return
+    }
+    onPolygonChange?.(candidate)
+    setDraft([])
+    setDrawMode(false)
+    setDrawError('')
+  }
+
+  const cancelDraw = () => {
+    setDraft([])
+    setDrawMode(false)
+    setDrawError('')
+  }
+
   const applyVisibleArea = () => {
     if (!pendingBounds) return
     onSearchVisibleArea?.(pendingBounds)
@@ -344,7 +441,7 @@ export function PropertyMapView({
         <div
           ref={containerRef}
           role="application"
-          aria-label="Hartă cu proprietățile din catalog. Folosește lista pentru navigare completă de la tastatură."
+          aria-label="Hartă cu proprietățile din catalog. Desenarea unei zone se face cu mouse-ul sau atingerea; de la tastatură folosește căutarea în zona vizibilă sau raza, iar lista rămâne navigabilă complet."
           className={`w-full ${className}`}
         />
 
@@ -387,11 +484,73 @@ export function PropertyMapView({
                 variant={radiusMode ? 'default' : 'outline'}
                 className="bg-card shadow-sm"
                 aria-pressed={radiusMode}
-                onClick={() => setRadiusMode((value) => !value)}
+                onClick={() => { cancelDraw(); setRadiusMode((value) => !value) }}
               >
                 <CircleDashed className="h-3.5 w-3.5" aria-hidden="true" />
                 Rază
               </Button>
+
+              <Button
+                size="sm"
+                variant={drawMode ? 'default' : 'outline'}
+                className="bg-card shadow-sm"
+                aria-pressed={drawMode}
+                onClick={() => {
+                  if (drawMode) cancelDraw()
+                  else {
+                    setRadiusMode(false)
+                    setDrawMode(true)
+                    setDraft([])
+                    setDrawError('')
+                  }
+                }}
+              >
+                <Pentagon className="h-3.5 w-3.5" aria-hidden="true" />
+                Desenează zonă
+              </Button>
+              {drawMode && (
+                <>
+                  <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
+                    {draft.length === 0
+                      ? 'Apasă pe hartă pentru primul punct al zonei.'
+                      : `${draft.length} ${draft.length === 1 ? 'punct' : 'puncte'} — apasă pentru a adăuga, apoi închide forma.`}
+                  </span>
+                  <Button size="sm" className="shadow-sm" disabled={draft.length < 3} onClick={closeShape}>
+                    Închide forma
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="bg-card shadow-sm"
+                    disabled={draft.length === 0}
+                    aria-label="Șterge ultimul punct"
+                    onClick={() => setDraft((current) => current.slice(0, -1))}
+                  >
+                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Înapoi
+                  </Button>
+                  <Button size="sm" variant="outline" className="bg-card shadow-sm" onClick={cancelDraw}>
+                    Anulează
+                  </Button>
+                </>
+              )}
+              {drawError && (
+                <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-destructive shadow-sm" role="alert">
+                  {drawError}
+                </span>
+              )}
+              {polygon && !drawMode && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="bg-card shadow-sm"
+                  aria-label="Șterge zona desenată"
+                  onClick={() => onPolygonChange?.(null)}
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Șterge zona desenată
+                </Button>
+              )}
               {radiusMode && !radius && (
                 <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm">
                   Apasă pe hartă pentru a alege centrul razei.
@@ -453,7 +612,7 @@ export function PropertyMapView({
           {withoutCoordinates === 1
             ? 'O proprietate fără coordonate nu apare pe hartă, dar rămâne în listă.'
             : `${withoutCoordinates} proprietăți fără coordonate nu apar pe hartă, dar rămân în listă.`}
-          {(bounds || radius) && ' Cu filtrul de zonă activ, proprietățile fără coordonate sunt excluse din rezultate.'}
+          {(bounds || radius || polygon) && ' Cu filtrul de zonă activ, proprietățile fără coordonate sunt excluse din rezultate.'}
         </p>
       )}
     </div>

@@ -65,6 +65,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     splitViewMode, setSplitViewMode,
     mapBounds, setMapBounds,
     mapRadius, setMapRadius,
+    mapPolygon, setMapPolygon,
     searchQuery, setSearchQuery,
     rooms, setRooms,
     transaction, setTransaction,
@@ -97,6 +98,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
 
   if (mapBounds) activeFilters.push({ key: 'mapBounds', label: 'Zona vizibilă de pe hartă', onRemove: () => setMapBounds(null) })
   if (mapRadius) activeFilters.push({ key: 'mapRadius', label: `Rază ${mapRadius.km.toLocaleString('ro-RO')} km`, onRemove: () => setMapRadius(null) })
+  if (mapPolygon) activeFilters.push({ key: 'mapPolygon', label: 'Zonă desenată pe hartă', onRemove: () => setMapPolygon(null) })
 
   const advancedFilterCount = activeFilters.filter((filter) => !['type', 'tx', 'search', 'zone', 'minP', 'maxP'].includes(filter.key)).length
   const clearAll = resetFilters

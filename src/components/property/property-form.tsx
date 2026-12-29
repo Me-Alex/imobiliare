@@ -1,13 +1,8 @@
 'use client'
 
 import {
-  useCallback,
-  useEffect,
-  useRef,
   useState,
-  type ElementType,
   type FormEvent,
-  type ReactNode,
 } from 'react'
 import {
   AlertTriangle,
@@ -16,7 +11,6 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
-  Circle,
   Clock3,
   Euro,
   Eye,
@@ -39,6 +33,8 @@ import { AiDescriptionGenerator } from '@/components/property/ai-description-gen
 import { ImageGalleryUploader } from '@/components/property/image-gallery-uploader'
 import { PropertyLocationPicker } from '@/components/property/property-location-picker'
 import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
+import { ListingSection, formatFormPrice } from '@/components/property/property-form-section'
+import { usePropertyFormDraft } from '@/components/property/use-property-form-draft'
 import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
 import { VirtualTourEditor } from '@/components/property/virtual-tour-editor'
 import { Badge } from '@/components/ui/badge'
@@ -71,10 +67,6 @@ import {
 } from '@/lib/property-form-data'
 import {
   clearPropertyPublicationDraft,
-  countTransientPropertyAssets,
-  loadPropertyPublicationDraft,
-  savePropertyPublicationDraft,
-  type PropertyPublicationDraft,
 } from '@/lib/property-publication-draft'
 import {
   getPropertyPublicationReadiness,
@@ -91,60 +83,6 @@ interface PropertyFormProps {
   draftStorageKey?: string
 }
 
-interface ListingSectionProps {
-  id: string
-  step: number
-  icon: ElementType
-  title: string
-  description: string
-  complete: boolean
-  optional?: boolean
-  children: ReactNode
-}
-
-function ListingSection({
-  id,
-  step,
-  icon,
-  title,
-  description,
-  complete,
-  optional = false,
-  children,
-}: ListingSectionProps) {
-  const Icon = icon
-
-  return (
-    <div id={id} tabIndex={-1} className="scroll-mt-32 focus:outline-none">
-      <PageSurface as="section" className="overflow-hidden rounded-xl" tone="default">
-        <div className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
-          <div className="flex min-w-0 gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-              <Icon className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold sm:text-base">{step}. {title}</h2>
-              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{description}</p>
-            </div>
-          </div>
-          <span className={cn(
-            'inline-flex shrink-0 items-center gap-1.5 pt-1 text-xs',
-            complete ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground',
-          )}>
-            {complete ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
-            {complete ? 'Complet' : optional ? 'Opțional' : 'De completat'}
-          </span>
-        </div>
-        <div className="p-5 sm:p-6">{children}</div>
-      </PageSurface>
-    </div>
-  )
-}
-
-function formatPrice(value: string, currency: string) {
-  const price = Number(value)
-  return price > 0 ? `${price.toLocaleString('ro-RO')} ${currency}` : 'Preț nesetat'
-}
 
 export function PropertyForm({
   onSubmit,
@@ -152,61 +90,21 @@ export function PropertyForm({
   onPreview,
   draftStorageKey,
 }: PropertyFormProps) {
-  const [restoredDraft, setRestoredDraft] = useState<PropertyPublicationDraft | null>(() => (
-    draftStorageKey ? loadPropertyPublicationDraft(draftStorageKey) : null
-  ))
-  const [form, setForm] = useState<PropertyFormData>(() => (
-    restoredDraft?.data || createEmptyPropertyFormData()
-  ))
+  const {
+    restoredDraft,
+    setRestoredDraft,
+    form,
+    setForm,
+    lastSavedAt,
+    setLastSavedAt,
+    draftSaveError,
+    setDraftSaveError,
+    transientAssetCount,
+    updateField,
+    updateFields,
+  } = usePropertyFormDraft(draftStorageKey)
   const [showValidation, setShowValidation] = useState(false)
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(restoredDraft?.savedAt || null)
-  const [draftSaveError, setDraftSaveError] = useState(false)
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false)
-  const skipInitialDraftSave = useRef(true)
-  const transientAssetCount = countTransientPropertyAssets(form)
-
-  useEffect(() => {
-    if (!draftStorageKey) return
-    if (skipInitialDraftSave.current) {
-      skipInitialDraftSave.current = false
-      return
-    }
-
-    const timer = window.setTimeout(() => {
-      try {
-        const savedDraft = savePropertyPublicationDraft(draftStorageKey, form)
-        setLastSavedAt(savedDraft?.savedAt || null)
-        setDraftSaveError(false)
-      } catch {
-        setDraftSaveError(true)
-      }
-    }, 650)
-
-    return () => window.clearTimeout(timer)
-  }, [draftStorageKey, form])
-
-  useEffect(() => {
-    if (transientAssetCount === 0) return
-
-    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-
-    window.addEventListener('beforeunload', warnBeforeLeaving)
-    return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
-  }, [transientAssetCount])
-
-  const updateField = useCallback(<K extends keyof PropertyFormData>(
-    key: K,
-    value: PropertyFormData[K],
-  ) => {
-    setForm((previous) => ({ ...previous, [key]: value }))
-  }, [])
-
-  const updateFields = useCallback((fields: Partial<PropertyFormData>) => {
-    setForm((previous) => ({ ...previous, ...fields }))
-  }, [])
 
   const validVirtualTour = isVirtualTourDraftValid(form.virtualTour)
   const currentYear = new Date().getFullYear()
@@ -885,7 +783,7 @@ export function PropertyForm({
                   <span className="truncate">{form.zone || 'Zona'}{form.sector ? `, ${form.sector}` : ''}</span>
                 </p>
                 <p className="mt-3 text-lg font-semibold">
-                  {formatPrice(form.price, form.currency)}
+                  {formatFormPrice(form.price, form.currency)}
                   {form.transaction === 'INCHIRIERE' && Number(form.price) > 0 ? (
                     <span className="text-xs font-medium text-muted-foreground"> / lună</span>
                   ) : null}
