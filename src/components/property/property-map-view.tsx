@@ -14,6 +14,7 @@ import {
   type MapBounds,
   type MapRadius,
 } from '@/lib/map-area'
+import { clusterPoints } from '@/lib/map-clustering'
 import { formatPrice } from '@/lib/utils'
 import type { Property } from '@/lib/types'
 
@@ -60,6 +61,10 @@ function pinHtml(property: Property, highlighted: boolean): string {
   return `<span style="display:inline-flex;align-items:center;white-space:nowrap;padding:3px 8px;border:1px solid;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(29,26,21,.25);${styles}">${demoDot}${escapeHtml(shortPrice(property))}</span>`
 }
 
+function clusterHtml(count: number): string {
+  return `<span style="display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border:1px solid #145c3f;border-radius:9999px;background:#145c3f;color:#faf6ef;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 4px rgba(29,26,21,.35)">${count}</span>`
+}
+
 function popupHtml(property: Property): string {
   const demo = property.isDemo
     ? '<span style="display:inline-block;padding:1px 6px;border-radius:4px;background:#b45309;color:#fff;font-size:10px;font-weight:700;margin-left:6px;vertical-align:1px">Demo</span>'
@@ -90,6 +95,8 @@ export function PropertyMapView({
   const mapRef = useRef<Leaflet.Map | null>(null)
   const leafletRef = useRef<typeof Leaflet | null>(null)
   const markersRef = useRef<Map<string, Leaflet.Marker>>(new Map())
+  const clusterMarkersRef = useRef<Map<string, Leaflet.Marker>>(new Map())
+  const [zoom, setZoom] = useState(12)
   const circleRef = useRef<Leaflet.Circle | null>(null)
   const fittedRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
@@ -148,6 +155,7 @@ export function PropertyMapView({
         tiles.on('load', () => setTileError(false))
         tiles.addTo(map)
 
+        map.on('zoomend', () => setZoom(map.getZoom()))
         map.on('moveend', () => {
           const visible = map.getBounds()
           const next = normalizeBounds({
@@ -180,9 +188,12 @@ export function PropertyMapView({
         setMapError('Harta nu a putut fi încărcată. Lista de proprietăți rămâne disponibilă.')
       })
 
+    const markers = markersRef.current
+    const clusterMarkers = clusterMarkersRef.current
     return () => {
       cancelled = true
-      markersRef.current.clear()
+      markers.clear()
+      clusterMarkers.clear()
       circleRef.current = null
       mapRef.current?.remove()
       mapRef.current = null
@@ -191,14 +202,54 @@ export function PropertyMapView({
     }
   }, [])
 
-  // ── Markers ──
+  // ── Markers (clustered below zoom 15; highlighted pin never clusters) ──
   useEffect(() => {
     const L = leafletRef.current
     const map = mapRef.current
     if (!mapReady || !L || !map) return
 
+    const { clusters, singles } = clusterPoints(located, zoom, {
+      highlightedId,
+    })
+
+    const seenClusters = new Set<string>()
+    for (const cluster of clusters) {
+      seenClusters.add(cluster.id)
+      const existing = clusterMarkersRef.current.get(cluster.id)
+      if (existing) {
+        existing.setLatLng([cluster.lat, cluster.lng])
+        continue
+      }
+      const marker = L.marker([cluster.lat, cluster.lng], {
+        icon: L.divIcon({
+          html: clusterHtml(cluster.members.length),
+          className: 'hqs-property-map-cluster',
+          iconSize: undefined,
+          iconAnchor: [17, 17],
+        }),
+        keyboard: true,
+        title: `${cluster.members.length} proprietăți grupate — apasă pentru apropiere`,
+      })
+      marker.on('click', () => {
+        map.fitBounds(
+          L.latLngBounds(
+            cluster.members.map((m) => [m.lat, m.lng] as [number, number]),
+          ),
+          { padding: [48, 48], maxZoom: 16 },
+        )
+      })
+      marker.addTo(map)
+      clusterMarkersRef.current.set(cluster.id, marker)
+    }
+    for (const [id, marker] of clusterMarkersRef.current) {
+      if (!seenClusters.has(id)) {
+        marker.remove()
+        clusterMarkersRef.current.delete(id)
+      }
+    }
+
     const seen = new Set<string>()
-    for (const property of located) {
+    for (const property of singles) {
       seen.add(property.id)
       const highlighted = highlightedId === property.id
       const icon = L.divIcon({
@@ -254,7 +305,7 @@ export function PropertyMapView({
     }
     // bounds/radius only steer the first fit; later changes are user-driven.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, located, highlightedId])
+  }, [mapReady, located, highlightedId, zoom])
 
   // ── Radius circle ──
   useEffect(() => {

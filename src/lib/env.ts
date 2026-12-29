@@ -57,6 +57,12 @@ const CHECKS: Array<{
   { name: 'ZAI_API_URL', required: false, validate: isHttpUrl },
   { name: 'ZAI_MODEL', required: false },
   { name: 'OVERPASS_API_URL', required: false, validate: isHttpUrl },
+  // Signing provider: unset/internal = click-to-sign (SIMPLE only).
+  // external needs all three below or signing reports unavailable.
+  { name: 'SIGNING_PROVIDER', required: false },
+  { name: 'SIGNING_PROVIDER_NAME', required: false },
+  { name: 'SIGNING_API_KEY', required: false },
+  { name: 'SIGNING_WEBHOOK_SECRET', required: false },
   { name: 'NOMINATIM_BASE_URL', required: false, validate: isHttpUrl },
   { name: 'NEXT_PUBLIC_MAP_TILE_URL', required: false },
   // Must stay unset in production: enables /dev/* preview routes.

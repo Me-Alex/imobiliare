@@ -50,6 +50,7 @@ import {
   type LegalDocumentKind,
 } from '@/lib/legal-documents'
 import { LS_KEYS } from '@/lib/constants'
+import { INTERNAL_SIGNING_LABEL } from '@/lib/documents/e-signature'
 import { saveToLS } from '@/lib/storage'
 import { getDocumentFlowSummary } from '@/lib/document-flow'
 import { getDocumentActionPlan } from '@/lib/document-action-plan'
@@ -756,7 +757,7 @@ export function DocumentePage() {
                   <ShieldCheck className="h-4 w-4" />
                   <AlertTitle>Nivelul semnăturii este impus de șablon</AlertTitle>
                   <AlertDescription>
-                    Fișa de vizionare poate utiliza semnătura simplă auditată. Contractele și documentele cu obligații financiare rămân blocate pentru semnătură avansată sau calificată.
+                    {INTERNAL_SIGNING_LABEL} Contractele și documentele cu obligații financiare rămân blocate până la activarea unui furnizor de semnătură avansată sau calificată.
                   </AlertDescription>
                 </Alert>
               </div>

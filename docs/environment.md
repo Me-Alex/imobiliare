@@ -41,6 +41,8 @@ path, or Workers Builds build variables for that path.
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | SMS; all three required. |
 | `OVERPASS_API_URL` | OSM nearby-data endpoint override (default: public Overpass). |
 | `NOMINATIM_BASE_URL` | Geocoder endpoint override (default: public Nominatim). |
+| `SIGNING_PROVIDER` | `internal` (default, click-to-sign SIMPLE) or `external` (eIDAS vendor). Unknown value = signing unavailable (fail-closed). |
+| `SIGNING_PROVIDER_NAME`, `SIGNING_API_KEY`, `SIGNING_WEBHOOK_SECRET` | All required when `SIGNING_PROVIDER=external`; see docs/signing-provider.md. Worker secrets only. |
 
 ## Deploy credentials (not read by the app)
 
