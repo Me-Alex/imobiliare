@@ -291,6 +291,174 @@ function EmptyState() {
   )
 }
 
+// ─── Weekly digest (Phase 12) ─────────────────────────────────────────────────
+//
+// Computed on visit from the account's recorded notifications (last 7
+// days). No scheduler is configured and the copy says so; the email is
+// sent only on request, at most once per week, through the existing
+// sender — unconfigured email is reported, never claimed as sent.
+
+interface DigestResponse {
+  status?: string
+  summary: string
+  digest: {
+    total: number
+    unread: number
+    counts: { priceAlerts: number; savedSearches: number; account: number; other: number }
+    windowStart: string
+    windowEnd: string
+  }
+  basis: {
+    rowsConsidered: number
+    rowBound: number
+    truncated: boolean
+    activePriceAlerts: number | null
+    savedSearchesInAccount: number | null
+    savedSearchesState: 'ok' | 'migration_pending' | 'error'
+  }
+  preference: 'on' | 'off' | 'unknown'
+  emailConfigured: boolean
+  recordedThisWeek: { emailStatus: string; createdAt: string } | null
+}
+
+const DIGEST_STATUS_MESSAGES: Record<string, string> = {
+  sent: 'Rezumatul a fost trimis pe email.',
+  skipped_not_configured:
+    'Emailul nu este configurat pe server, deci rezumatul nu a fost trimis; încercarea a fost înregistrată.',
+  failed: 'Trimiterea a eșuat și a fost înregistrată ca atare; nu retrimitem automat în aceeași săptămână.',
+  empty: 'Nu ai notificări înregistrate în ultimele 7 zile, deci nu am trimis nimic.',
+  opted_out: 'Rezumatul este oprit din Profil → Notificări.',
+  already_recorded_this_week:
+    'Rezumatul acestei săptămâni a fost deja înregistrat; nu îl trimitem de două ori.',
+}
+
+function WeeklyDigestSection() {
+  const { session } = useAuth()
+  const [data, setData] = useState<DigestResponse | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [statusMessage, setStatusMessage] = useState('')
+
+  useEffect(() => {
+    const token = session?.access_token
+    if (!token) return
+    let cancelled = false
+    fetch('/api/notifications/digest', { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('digest'))))
+      .then((json: DigestResponse) => {
+        if (!cancelled) setData(json)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [session?.access_token])
+
+  if (!session?.access_token) return null
+
+  const sendDigest = async () => {
+    const token = session.access_token
+    if (!token || sending) return
+    setSending(true)
+    setStatusMessage('')
+    try {
+      const res = await fetch('/api/notifications/digest', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      const json = (await res.json().catch(() => null)) as DigestResponse | null
+      if (!res.ok || !json) {
+        setStatusMessage('Nu am putut trimite rezumatul. Încearcă din nou.')
+        return
+      }
+      setData(json)
+      setStatusMessage(
+        DIGEST_STATUS_MESSAGES[json.status ?? ''] ?? 'Cererea a fost înregistrată.',
+      )
+    } catch {
+      setStatusMessage('Nu am putut trimite rezumatul. Încearcă din nou.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="border-b px-1 py-3">
+      <h4 className="text-xs font-semibold">Rezumatul ultimelor 7 zile</h4>
+      {loadError ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Rezumatul nu a putut fi generat acum.
+        </p>
+      ) : !data ? (
+        <p className="mt-1 text-xs text-muted-foreground">Generăm rezumatul…</p>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {data.digest.total === 0
+              ? 'Nicio notificare înregistrată în ultimele 7 zile. Rezumatul se bazează pe alertele de preț și căutările salvate deja verificate; dacă verificarea nu a rulat, nu apar schimbări noi aici.'
+              : data.summary}
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground/70">
+            Bază: n={data.basis.rowsConsidered} notificări înregistrate
+            {data.basis.truncated ? ` (cele mai recente ${data.basis.rowBound})` : ''}
+            {data.basis.activePriceAlerts != null
+              ? ` · ${data.basis.activePriceAlerts} alerte de preț active`
+              : ''}
+            {data.basis.savedSearchesInAccount != null
+              ? ` · ${data.basis.savedSearchesInAccount} căutări salvate în cont`
+              : data.basis.savedSearchesState === 'migration_pending'
+                ? ' · căutările salvate în cont așteaptă activarea în baza de date'
+                : ''}
+            . Generat la vizită; trimiterea automată săptămânală nu este încă programată.
+          </p>
+          {data.preference === 'off' ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Rezumatul pe email este oprit din Profil → Notificări.
+            </p>
+          ) : data.recordedThisWeek ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Rezumatul acestei săptămâni a fost deja înregistrat
+              {data.recordedThisWeek.emailStatus === 'SENT'
+                ? ' și trimis pe email'
+                : data.recordedThisWeek.emailStatus === 'SKIPPED_NOT_CONFIGURED'
+                  ? '; emailul nu era configurat, deci nu a fost trimis'
+                  : data.recordedThisWeek.emailStatus === 'FAILED'
+                    ? '; trimiterea a eșuat'
+                    : ''}
+              .
+            </p>
+          ) : data.digest.total > 0 ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2 h-auto px-2 py-1 text-xs"
+              disabled={sending}
+              onClick={(e) => {
+                e.stopPropagation()
+                void sendDigest()
+              }}
+            >
+              {sending ? 'Trimitem…' : 'Trimite-mi rezumatul pe email'}
+            </Button>
+          ) : null}
+          {!data.emailConfigured && data.digest.total > 0 && !data.recordedThisWeek && (
+            <p className="mt-1 text-[11px] text-muted-foreground/70">
+              Emailul nu este configurat pe server; cererea va fi înregistrată ca netrimisă.
+            </p>
+          )}
+        </>
+      )}
+      {statusMessage && (
+        <p className="mt-2 text-xs text-muted-foreground" role="status">
+          {statusMessage}
+        </p>
+      )}
+    </div>
+  )
+}
+
 // ─── Shared list content ─────────────────────────────────────────────────────
 
 function NotificationsList({
@@ -333,6 +501,8 @@ function NotificationsList({
           </Button>
         )}
       </div>
+
+      <WeeklyDigestSection />
 
       {/* Notifications list */}
       {notifications.length === 0 ? (

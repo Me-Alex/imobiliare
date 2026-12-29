@@ -31,7 +31,7 @@ The development server runs at `http://localhost:3000`. The included SQLite data
 
 Full inventory (every variable the code reads, build-time vs runtime,
 deploy credentials, test-only names): [`docs/environment.md`](docs/environment.md).
-Launch runbooks: [`docs/legal-launch.md`](docs/legal-launch.md),
+Full index: [`docs/README.md`](docs/README.md). Launch runbooks: [`docs/legal-launch.md`](docs/legal-launch.md),
 [`docs/demo-cleanup.md`](docs/demo-cleanup.md),
 [`docs/listing-photo-standards.md`](docs/listing-photo-standards.md).
 

@@ -234,6 +234,26 @@ export async function fetchManagedProperties(params: {
   return properties
 }
 
+/**
+ * One property in edit-dialog shape (admin data-quality queue). Same
+ * select + pre-migration retry as fetchManagedProperties, so gallery
+ * blur placeholders stay aligned with the gallery on save.
+ */
+export async function fetchManagedPropertyById(propertyId: string): Promise<UserProperty | null> {
+  requireSupabaseConfiguration()
+  const runQuery = (select: string) => supabase
+    .from('properties')
+    .select(select)
+    .eq('id', propertyId)
+    .maybeSingle()
+  let { data, error } = await runQuery(MANAGED_PROPERTY_SELECT)
+  if (error && isExtendedSelectMissingError(error)) {
+    ;({ data, error } = await runQuery(MANAGED_PROPERTY_BASE_SELECT))
+  }
+  if (error) throw new Error(error.message)
+  return data ? toManagedUserProperty(data) : null
+}
+
 export async function updateManagedProperty(params: {
   propertyId: string
   userId: string

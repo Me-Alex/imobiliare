@@ -1,6 +1,6 @@
 export type AdminOperationsStageId = 'compliance' | 'portfolio' | 'transactions' | 'closing'
 export type AdminOperationsStageState = 'blocked' | 'urgent' | 'active' | 'healthy'
-export type AdminOperationsDestination = 'compliance' | 'property_quality' | 'property_unassigned' | 'properties' | 'crm' | 'transactions' | 'documents'
+export type AdminOperationsDestination = 'compliance' | 'property_quality' | 'property_unassigned' | 'properties' | 'crm' | 'transactions' | 'documents' | 'data_quality'
 
 export interface AdminOperationsStage {
   id: AdminOperationsStageId

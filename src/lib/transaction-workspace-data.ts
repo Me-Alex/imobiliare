@@ -6,8 +6,16 @@
 import {
   isPriceHistoryMissingError,
   lastChangeSummariesByProperty,
+  normalizePriceHistory,
   PRICE_HISTORY_CATALOG_LIMIT,
+  PRICE_HISTORY_DETAIL_LIMIT,
+  type PriceHistoryEntry,
 } from '@/lib/price-history'
+import {
+  INSIGHT_COMPARABLE_LIMIT,
+  INSIGHT_METRICS_DAYS,
+  type InsightComparable,
+} from '@/lib/owner-insights'
 import {
   isLeadSlaSchemaMissingError,
   leadSlaMinutesFromSetting,
@@ -17,6 +25,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
 import type { AccountRole } from '@/lib/account-roles'
+import type { DealRequirementInsertRow } from '@/lib/document-templates'
 import {
   relationOne,
   type CrmFollowUp,
@@ -35,7 +44,7 @@ export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> 
     .select(`
       id, property_id, primary_client_id, owner_id, agent_id, lead_id, title,
       stage, status, next_step, next_step_owner_id, next_step_due_at, created_at, updated_at,
-      properties!deal_rooms_property_id_fkey(id,title,slug,address,city,zone,type,status,price,currency,area_sqm,cover_image_url,agent_id,owner_id),
+      properties!deal_rooms_property_id_fkey(id,title,slug,address,city,zone,type,transaction_type,status,price,currency,area_sqm,cover_image_url,agent_id,owner_id),
       deal_participants(profile_id,participant_role,attendance_status,confirmed_at,profiles!deal_participants_profile_id_fkey(id,full_name,name,email,avatar_url)),
       deal_appointments(appointment_id,appointments!deal_appointments_appointment_id_fkey(id,requested_at,start_at,end_at,status,checked_in_at,completed_at,rating,feedback,would_proceed,client_name,staff_name)),
       deal_document_requirements(id,document_id,document_type,label,responsible_role,assigned_to,status,due_at,notes,client_documents!deal_document_requirements_document_id_fkey(id,title,type,status,version,signed_at,signature_requirement,document_signers(id,user_id,signer_role,status,signed_at))),
@@ -138,6 +147,23 @@ export async function submitDealOffer(input: {
     }
   }
   return { parentTransitionPending: false }
+}
+
+/**
+ * Add template-suggested requirements to a deal (Phase 14). Rows are
+ * planned by lib/document-templates (REQUIRED, no document, existing
+ * types skipped); insert RLS still decides — admin or the room's agent.
+ * One insert, so a failure (e.g. a type added meanwhile, unique per
+ * deal) adds nothing and surfaces as an error instead of a half-list.
+ */
+export async function addDealDocumentRequirements(rows: readonly DealRequirementInsertRow[]): Promise<number> {
+  if (!rows.length) return 0
+  const { data, error } = await supabase
+    .from('deal_document_requirements')
+    .insert(rows.map(row => ({ ...row })))
+    .select('id')
+  if (error) throw error
+  return (data ?? []).length
 }
 
 export async function fetchCrmSnapshot() {
@@ -357,6 +383,103 @@ export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountR
     requirements: (requirementsResult.data ?? []) as Array<Record<string, unknown>>,
     events: (eventResult.data ?? []) as Array<Record<string, unknown>>,
     comparables: (comparableResult.data ?? []) as unknown as WorkspaceProperty[],
+  }
+}
+
+export interface OwnerInsightsData {
+  /** Daily metrics for the selected property, last INSIGHT_METRICS_DAYS days. */
+  metrics: PropertyMetric[]
+  /** Earliest metric row ever recorded for this property (recording bound). */
+  earliestMetricDate: string | null
+  firstInquiryDate: string | null
+  firstViewingDate: string | null
+  /** Recorded price entries incl. baseline; null = history unavailable. */
+  priceHistory: PriceHistoryEntry[] | null
+  priceHistoryLimit: number
+  /** Published comparables (bounded read) for today's zone median. */
+  comparables: InsightComparable[]
+  /** Total matching published comparables; > read length means truncated. */
+  comparableTotal: number | null
+}
+
+/**
+ * Owner insights reads (Phase 16), scoped to one property the caller
+ * already holds from the owner/agent/admin snapshot. Metrics and price
+ * history are additionally RLS-bound (owner/agent/admin; history also
+ * public for published listings). Comparables are public PUBLISHED
+ * listings matching zone/city/type/transaction/currency, read with an
+ * exact count so truncation past INSIGHT_COMPARABLE_LIMIT is reported.
+ * Only aggregates are derived from comparables (lib/owner-insights).
+ */
+export async function fetchOwnerInsights(property: WorkspaceProperty): Promise<OwnerInsightsData> {
+  const since = new Date()
+  since.setUTCDate(since.getUTCDate() - (INSIGHT_METRICS_DAYS - 1))
+  const firstMetric = (column?: 'inquiries' | 'viewings') => {
+    const query = supabase
+      .from('property_daily_metrics')
+      .select('metric_date')
+      .eq('property_id', property.id)
+    return (column ? query.gt(column, 0) : query)
+      .order('metric_date', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+  }
+  const comparableQuery =
+    property.zone && property.city && property.type && property.transaction_type && property.currency
+      ? supabase
+          .from('properties')
+          .select('id,slug,title,cover_image_url,created_at,status,zone,city,type,transaction_type,price,currency,area_sqm', { count: 'exact' })
+          .eq('status', 'PUBLISHED')
+          .eq('zone', property.zone)
+          .eq('city', property.city)
+          .eq('type', property.type)
+          .eq('transaction_type', property.transaction_type)
+          .eq('currency', property.currency)
+          .neq('id', property.id)
+          .limit(INSIGHT_COMPARABLE_LIMIT)
+      : null
+
+  const [metricsResult, earliestResult, inquiryResult, viewingResult, historyResult, comparableResult] =
+    await Promise.all([
+      supabase
+        .from('property_daily_metrics')
+        .select('property_id,metric_date,views,favorites,inquiries,viewings')
+        .eq('property_id', property.id)
+        .gte('metric_date', since.toISOString().slice(0, 10))
+        .order('metric_date', { ascending: true }),
+      firstMetric(),
+      firstMetric('inquiries'),
+      firstMetric('viewings'),
+      supabase
+        .from('property_price_history')
+        .select('id,property_id,old_price,new_price,currency,old_currency,changed_at,source')
+        .eq('property_id', property.id)
+        .order('changed_at', { ascending: false })
+        .limit(PRICE_HISTORY_DETAIL_LIMIT),
+      comparableQuery ?? Promise.resolve({ data: [], error: null, count: 0 }),
+    ])
+
+  if (metricsResult.error) throw metricsResult.error
+  if (earliestResult.error) throw earliestResult.error
+  if (inquiryResult.error) throw inquiryResult.error
+  if (viewingResult.error) throw viewingResult.error
+  if (comparableResult.error) throw comparableResult.error
+  if (historyResult.error && !isPriceHistoryMissingError(historyResult.error)) {
+    console.warn('Price history unavailable:', historyResult.error.message)
+  }
+  const firstDate = (row: { metric_date?: unknown } | null) =>
+    row && typeof row.metric_date === 'string' ? row.metric_date.slice(0, 10) : null
+  return {
+    metrics: (metricsResult.data ?? []) as unknown as PropertyMetric[],
+    earliestMetricDate: firstDate(earliestResult.data),
+    firstInquiryDate: firstDate(inquiryResult.data),
+    firstViewingDate: firstDate(viewingResult.data),
+    priceHistory: historyResult.error
+      ? null
+      : normalizePriceHistory(historyResult.data, PRICE_HISTORY_DETAIL_LIMIT),
+    priceHistoryLimit: PRICE_HISTORY_DETAIL_LIMIT,
+    comparables: (comparableResult.data ?? []) as unknown as InsightComparable[],
+    comparableTotal: comparableResult.count ?? null,
   }
 }
 

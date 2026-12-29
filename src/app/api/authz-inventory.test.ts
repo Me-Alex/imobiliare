@@ -27,8 +27,10 @@ type Classification =
   | 'closed'
 
 const CLASSIFICATION: Record<string, Classification> = {
+  'admin/agent-reviews/route.ts': 'admin',
   'admin/dashboard/route.ts': 'admin',
   'admin/virtual-tours/route.ts': 'admin',
+  'agent-reviews/route.ts': 'authenticated',
   'ai-chat/route.ts': 'public-rate-limited',
   'ai-listing-description/route.ts': 'role:OWNER,AGENT,ADMIN',
   'alerts/run/route.ts': 'secret-or-admin',
@@ -49,6 +51,7 @@ const CLASSIFICATION: Record<string, Classification> = {
   'leads/route.ts': 'staff',
   'market-data/route.ts': 'public-read',
   'newsletter/route.ts': 'public-rate-limited',
+  'notifications/digest/route.ts': 'authenticated',
   'notifications/route.ts': 'authenticated',
   'offers/[id]/route.ts': 'staff',
   'offers/route.ts': 'staff',

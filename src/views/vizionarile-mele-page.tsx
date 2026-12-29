@@ -15,6 +15,7 @@ import { formatDateRO } from '@/lib/utils'
 import type { AccountRole } from '@/lib/account-roles'
 import type { Vizionare } from '@/lib/types'
 import { VizionareFeedbackDialog } from '@/components/dialogs/vizionare-feedback-dialog'
+import { AgentReviewForm } from '@/components/agent-review-form'
 import { toast } from 'sonner'
 import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
@@ -230,6 +231,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
       onComplete={id => void runAction(id, () => completeViewing(id), 'completed', 'Vizionarea a fost finalizată.')}
       onNoShow={id => void runAction(id, () => markViewingNoShow(id), 'no_show', 'Neprezentarea a fost consemnată.')}
       onCancelByAgent={id => requestCancellation(id, 'agency')} />
+    {!canManage && viewing.status === 'completed' && viewing.clientId === userId && <AgentReviewForm appointmentId={viewing.id} />}
     {actionErrors[viewing.id] && <p role="alert" className="mt-2 break-words text-sm text-destructive">Actualizarea nu a reușit. {actionErrors[viewing.id]}</p>}
   </div>
   const cancelling = Boolean(cancelRequest && busyIds.has(cancelRequest.id))

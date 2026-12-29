@@ -199,7 +199,7 @@ export function ProprietatileMelePage() {
                 </div>
               ))}
               <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
-                Coada de anunțuri învechite (vechime plus lipsa cererilor și vizionărilor), feedbackul și poziționarea de preț sunt în{' '}
+                Coada de anunțuri învechite (vechime plus lipsa cererilor și vizionărilor), feedbackul, poziționarea de preț și evoluția în timp (7/30/90 de zile, preț/m² față de mediana zonei) sunt în{' '}
                 <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('owner-dashboard')}>Performanță</button>.
               </p>
             </section>

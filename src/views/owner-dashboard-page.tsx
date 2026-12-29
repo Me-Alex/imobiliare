@@ -1,6 +1,7 @@
 'use client'
 
 import { AccountHelp } from '@/components/account/account-help'
+import { OwnerInsightsPanel } from '@/components/account/owner-insights-panel'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -271,6 +272,8 @@ export function OwnerDashboardPage() {
             </CardContent>
           </Card>
         </div>
+
+        <OwnerInsightsPanel property={property} />
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
           <Card id="owner-listing-quality" className="scroll-mt-36">

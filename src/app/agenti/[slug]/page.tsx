@@ -5,6 +5,8 @@ import { AgentContactButton } from '@/components/agent-contact-button'
 import { PublicFooter, PublicHeader } from '@/components/public-chrome'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { getPublicAgentBySlugServer } from '@/lib/public-agents-server'
+import { getPublicAgentReviewsServer } from '@/lib/agent-reviews-server'
+import { reviewSummaryLabel } from '@/lib/agent-reviews'
 import {
   agentListings,
   agentRoleLabel,
@@ -56,6 +58,7 @@ export default async function AgentDetailPage({ params }: AgentRouteProps) {
   // Opted-out, inactive, non-staff or pre-migration: no public page.
   if (!agent) notFound()
 
+  const agentReviews = await getPublicAgentReviewsServer(agent.id)
   const listings = agentListings(catalogue.properties, agent.id)
   const stats = computeAgentStats(catalogue.properties, agent.id)
   const response = responseTimeLabel(agent)
@@ -161,6 +164,59 @@ export default async function AgentDetailPage({ params }: AgentRouteProps) {
             {response ??
               'Timpul de răspuns nu este afișat: nu există încă suficiente solicitări cu răspuns înregistrat pentru o mediană credibilă.'}
           </p>
+        </section>
+
+        <section aria-labelledby="agent-reviews" className="mt-12 border-t border-border pt-8">
+          <h2 id="agent-reviews" className="font-display text-2xl font-medium tracking-tight">
+            Recenzii verificate
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Numai clienți cu o vizionare finalizată alături de acest agent pot scrie o recenzie,
+            iar fiecare recenzie este moderată înainte de publicare.
+          </p>
+          {agentReviews.unavailable ? (
+            <p className="mt-4 text-sm text-muted-foreground">
+              Recenziile verificate nu sunt încă activate.
+            </p>
+          ) : (
+            <>
+              <p className="mt-4 text-sm font-medium tabular-nums">
+                {reviewSummaryLabel(agentReviews.summary)}
+              </p>
+              {agentReviews.reviews.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Nicio recenzie aprobată de afișat încă.
+                </p>
+              ) : (
+                <ul className="mt-5 space-y-4">
+                  {agentReviews.reviews.map((review) => (
+                    <li key={review.id} className="border-b border-border/60 pb-4">
+                      <p className="text-sm">
+                        <span className="font-semibold tabular-nums">{review.rating} din 5</span>
+                        {' · '}
+                        {review.reviewerDisplayName}
+                        {' · '}
+                        <time dateTime={review.createdAt}>
+                          {new Date(review.createdAt).toLocaleDateString('ro-RO')}
+                        </time>
+                      </p>
+                      {review.body ? (
+                        <p className="mt-1 max-w-2xl whitespace-pre-wrap leading-relaxed">
+                          {review.body}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {agentReviews.summary.count > agentReviews.reviews.length ? (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Sunt afișate cele mai recente {agentReviews.reviews.length} din{' '}
+                  {agentReviews.summary.count} recenzii aprobate.
+                </p>
+              ) : null}
+            </>
+          )}
         </section>
 
         <section aria-labelledby="agent-listings" className="mt-12 border-t border-border pt-8">
