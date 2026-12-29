@@ -3,15 +3,12 @@ import { PlatformApp } from '@/components/platform-app'
 import { ServerListingIndex, ServerZoneIndex } from '@/components/seo/server-index'
 import { getPublishedPropertiesServer } from '@/lib/property-server'
 import { getZonesServer } from '@/lib/zone-server'
+import { homeShareMetadata } from '@/lib/share-cards'
+import { languageAlternates } from '@/lib/i18n'
 
 export const metadata: Metadata = {
-  alternates: { canonical: '/' },
-  openGraph: {
-    title: 'HQS Imobiliare | Proprietăți în București',
-    description: 'Proprietăți de vânzare și închiriere în București, cu zone, prețuri orientative și instrumente pentru cumpărare, vânzare și închiriere.',
-    url: '/',
-    type: 'website',
-  },
+  ...homeShareMetadata(),
+  alternates: { canonical: '/', ...languageAlternates('/', '/en') },
 }
 
 export default async function Home() {

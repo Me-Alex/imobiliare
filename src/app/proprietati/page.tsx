@@ -3,11 +3,12 @@ import { PlatformApp } from '@/components/platform-app'
 import { ServerListingIndex } from '@/components/seo/server-index'
 import { getPublishedPropertiesServer } from '@/lib/property-server'
 import { itemListJsonLd, jsonLdScript } from '@/lib/seo'
+import { languageAlternates } from '@/lib/i18n'
 
 export const metadata: Metadata = {
   title: 'Proprietăți de vânzare și închiriat în București | HQS Imobiliare',
   description: 'Descoperă apartamente, case și spații atent prezentate în București. Compară prețuri, explorează tururi virtuale și programează o vizionare online.',
-  alternates: { canonical: '/proprietati' },
+  alternates: { canonical: '/proprietati', ...languageAlternates('/proprietati', '/en/properties') },
   openGraph: { title: 'Proprietăți în București | HQS Imobiliare', description: 'Anunțuri imobiliare cu date de piață, tururi virtuale și programări online.', url: '/proprietati', type: 'website' },
 }
 

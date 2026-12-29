@@ -29,6 +29,7 @@ import { LS_KEYS } from '@/lib/constants'
 import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
 import { getAccountMenuItems, isAccountWorkspacePage, PUBLIC_NAVIGATION, type NavigationItem } from '@/lib/navigation-config'
 import { getPageDestination } from '@/lib/route-config'
+import { LanguageSwitcher } from '@/components/language-switcher'
 
 function NotificationsBadge() {
   const { session } = useAuth()
@@ -211,6 +212,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
 
         {/* Right side */}
         <div className="flex items-center gap-2">
+          <LanguageSwitcher locale="ro" path={getPageDestination(currentPage)} className="hidden md:flex" />
           <Button variant="ghost" size="icon" className="relative h-10 w-10" aria-label={`Favorite (${favorites.length})`} onClick={() => navigateTo('favorite')}>
             <Heart className="h-5 w-5" />
             {favorites.length > 0 && <Badge className="absolute -right-1 -top-1 h-5 min-w-5 justify-center px-1 text-xs">{favorites.length}</Badge>}
@@ -344,6 +346,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
                 })}
               </nav>
               <Separator className="my-4" />
+              <LanguageSwitcher locale="ro" path={getPageDestination(currentPage)} className="mb-3 px-3" />
               <Button variant="outline" className="mb-3 w-full gap-2" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
                 <Sun className="h-4 w-4 dark:hidden" /><Moon className="hidden h-4 w-4 dark:block" /> Schimbă tema
               </Button>

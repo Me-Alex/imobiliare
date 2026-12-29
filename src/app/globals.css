@@ -576,3 +576,22 @@ html {
     scroll-behavior: auto !important;
   }
 }
+
+/* Printable summaries (Phase 9 slice 1): the offer/costs summary prints
+   without site chrome or form controls. Interactive blocks opt out with
+   Tailwind's print:hidden; this covers the shell around them. */
+@media print {
+  header,
+  footer,
+  nav {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  a {
+    text-decoration: none !important;
+    color: inherit !important;
+  }
+}

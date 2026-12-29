@@ -19,6 +19,7 @@ import {
   parsePopularFor,
 } from '@/lib/zone-evidence'
 import { useAppStore } from '@/store/use-app-store'
+import { ShareButtons } from '@/components/share-buttons'
 
 function formatNumber(value: number): string {
   return Math.round(value).toLocaleString('ro-RO')
@@ -166,6 +167,13 @@ export function ZonaPage() {
             <span className="tabular-nums">{evidence.totalListings}</span>&nbsp;anunțuri în platformă
             {evidence.demoListings > 0 && <>&nbsp;({evidence.demoListings} demo)</>}
           </Badge>
+        </div>
+        <div className="mt-4">
+          <ShareButtons
+            path={`/zone/${zone.slug}`}
+            title={`${zone.name} — proprietăți și prețuri | HQS Imobiliare`}
+            text={`${zone.name}, București${zone.isDemo ? ' (date demonstrative)' : ''}`}
+          />
         </div>
 
         <section aria-labelledby="dovezi" className="mt-10">

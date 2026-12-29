@@ -4,6 +4,7 @@ import { ServerListingIndex } from '@/components/seo/server-index'
 import { getZoneBySlugServer } from '@/lib/zone-server'
 import { getPublishedPropertiesServer } from '@/lib/property-server'
 import { jsonLdScript, zoneJsonLd } from '@/lib/seo'
+import { zoneShareMetadata } from '@/lib/share-cards'
 
 interface ZoneRouteProps {
   params: Promise<{ slug: string }>
@@ -19,16 +20,7 @@ export async function generateMetadata({ params }: ZoneRouteProps): Promise<Meta
       alternates: { canonical: `/zone/${slug}` },
     }
   }
-  const title = `${zone.name} — proprietăți și prețuri | HQS Imobiliare`
-  const description = zone.description
-    || `Proprietăți de vânzare și închiriere în ${zone.name}, București${zone.sector ? ` (${zone.sector})` : ''}.`
-  return {
-    title,
-    description,
-    alternates: { canonical: `/zone/${zone.slug}` },
-    ...(isDemo ? { robots: { index: false, follow: true } } : {}),
-    openGraph: { title, description, url: `/zone/${zone.slug}`, type: 'website' },
-  }
+  return zoneShareMetadata(zone, isDemo)
 }
 
 export default async function ZoneDetailRoute({ params }: ZoneRouteProps) {

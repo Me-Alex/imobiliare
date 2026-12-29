@@ -2,6 +2,7 @@
 
 import { Calculator, Euro, Percent, Calendar, Info } from 'lucide-react'
 import { MortgageCalculator } from '@/components/features/mortgage-calculator'
+import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function CalculatorPage() {
@@ -39,6 +40,23 @@ export function CalculatorPage() {
 
       {/* Calculator */}
       <MortgageCalculator />
+
+      {/* Offer & total acquisition cost (Phase 9 slice 1). Reads the
+          shareable Romanian params (pret/oferta/notar/…) from the URL;
+          fee inputs start empty — unknown, never defaulted. */}
+      <section className="py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Ofertă și achiziție</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Costul total de achiziție, cu necunoscutele la vedere</h2>
+            <p className="text-muted-foreground mt-2">
+              Preț, comision, notar, carte funciară, evaluare ANEVAR și costuri lunare —
+              completezi ce știi din oferte reale, restul rămâne marcat necunoscut.
+            </p>
+          </div>
+          <OfferCostsCalculator />
+        </div>
+      </section>
 
       {/* Extra info section below calculator */}
       <section className="py-16 bg-muted/30">
