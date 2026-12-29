@@ -267,6 +267,8 @@ export interface Property extends PropertyTrustFields {
   priceChangePercent?: number | null
   /** True for mock/demo catalogue entries that must be labelled as such. */
   isDemo?: boolean
+  /** Assigned staff profile id (Supabase rows); absent for demo/D1 rows. */
+  agentId?: string | null
   createdAt: string
   updatedAt: string
 }

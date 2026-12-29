@@ -46,6 +46,21 @@ export const OSM_CATEGORIES: { key: OsmCategoryKey; label: string }[] = [
   { key: 'park', label: 'Parcuri' },
 ]
 
+/** English category labels (Phase 10 slice 2); place names stay as mapped. */
+export const OSM_CATEGORY_LABELS_EN: Record<OsmCategoryKey, string> = {
+  metro: 'Metro',
+  tram: 'Tram',
+  bus: 'Bus',
+  school: 'Schools',
+  kindergarten: 'Kindergartens',
+  park: 'Parks',
+}
+
+export function osmCategoryLabel(key: OsmCategoryKey, locale: 'ro' | 'en'): string {
+  if (locale === 'en') return OSM_CATEGORY_LABELS_EN[key]
+  return OSM_CATEGORIES.find((category) => category.key === key)?.label ?? key
+}
+
 export interface OsmPlace {
   name: string
   /** Straight-line distance from the reference point, metres. */

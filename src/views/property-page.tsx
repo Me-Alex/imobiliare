@@ -55,6 +55,7 @@ import { OsmNearby } from '@/components/osm-nearby'
 import { CommuteDetail } from '@/components/property/commute-panel'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
+import { AgentProfileLink } from '@/components/agent-profile-link'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
 import {
@@ -392,6 +393,9 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                     </p>
                   </div>
                 </div>
+                {!property.isDemo && property.agentId ? (
+                  <AgentProfileLink agentId={property.agentId} />
+                ) : null}
                 <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                   <Clock3 className="h-4 w-4 shrink-0 text-primary" />
                   Răspuns în timpul programului agenției

@@ -2,13 +2,15 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { formatDistanceM, type OsmNearbyResult } from '@/lib/osm-nearby'
+import { formatDistanceM, osmCategoryLabel, type OsmNearbyResult } from '@/lib/osm-nearby'
+import type { Locale } from '@/lib/i18n'
 
 /**
  * OpenStreetMap surroundings (Phase 5 slice 7) — shared by the zone
  * page (reference: median position of the zone's real listings) and
  * the listing page (reference: the listing's published position).
  * Every non-ok state is explicit; nothing is simulated.
+ * English labels added Phase 10 slice 2; place names stay as mapped.
  */
 
 interface OsmResponse {
@@ -19,14 +21,80 @@ interface OsmResponse {
   result?: OsmNearbyResult
 }
 
+const STRINGS: Record<Locale, {
+  loading: string
+  unavailable: string
+  retry: string
+  insufficient: (n: number, min: number) => string
+  demo: string
+  noCoordinates: string
+  notAvailable: string
+  namedPoint: string
+  namedPoints: string
+  noneMapped: string
+  moreInRadius: (count: number) => string
+  source: (radiusKm: string, basisLabel: string) => string
+  reference: (n: number) => string
+  fetched: (date: string) => string
+  dateLocale: string
+}> = {
+  ro: {
+    loading: 'Se încarcă împrejurimile din OpenStreetMap…',
+    unavailable: 'Datele OpenStreetMap nu au putut fi încărcate acum. Restul paginii nu este afectat.',
+    retry: 'Reîncearcă',
+    insufficient: (n, min) =>
+      `Prea puține anunțuri reale cu poziție publicată în zonă (n=${n}, minim ${min}) pentru un punct de referință credibil. Nu inventăm un centru al zonei, așa că împrejurimile apar când oferta reală crește.`,
+    demo: 'Anunț demonstrativ — nu afișăm împrejurimi pentru o poziție demonstrativă.',
+    noCoordinates:
+      'Poziția exactă nu este publicată, așa că nu putem calcula împrejurimile. Agentul o confirmă înainte de vizionare.',
+    notAvailable: 'Împrejurimile nu sunt disponibile pentru această pagină.',
+    namedPoint: 'punct cu nume',
+    namedPoints: 'puncte cu nume',
+    noneMapped:
+      'Niciun punct cu nume cartografiat în rază. OpenStreetMap poate fi incomplet — absența de aici nu înseamnă absență în realitate.',
+    moreInRadius: (count) => `+ încă ${count} în rază`,
+    source: (radiusKm, basisLabel) =>
+      `Sursă: OpenStreetMap (Overpass), puncte cu nume în rază de ${radiusKm} km. Distanțele sunt în linie dreaptă ${basisLabel} — nu sunt timpi de mers, iar traseul real poate fi mai lung.`,
+    reference: (n) =>
+      `Punctul de referință este poziția mediană a anunțurilor reale cu coordonate din zonă (n=${n}).`,
+    fetched: (date) => `Date preluate la ${date}.`,
+    dateLocale: 'ro-RO',
+  },
+  en: {
+    loading: 'Loading surroundings from OpenStreetMap…',
+    unavailable: 'OpenStreetMap data could not be loaded right now. The rest of the page is unaffected.',
+    retry: 'Try again',
+    insufficient: (n, min) =>
+      `Too few real listings with a published position in this zone (n=${n}, minimum ${min}) for a credible reference point. We do not invent a zone centre, so surroundings appear once real supply grows.`,
+    demo: 'Demonstration listing — we do not show surroundings for a demonstration position.',
+    noCoordinates:
+      'The exact position is not published, so surroundings cannot be computed. The agent confirms it before a viewing.',
+    notAvailable: 'Surroundings are not available for this page.',
+    namedPoint: 'named point',
+    namedPoints: 'named points',
+    noneMapped:
+      'No named point mapped within the radius. OpenStreetMap can be incomplete — absence here does not mean absence in reality.',
+    moreInRadius: (count) => `+ ${count} more within the radius`,
+    source: (radiusKm, basisLabel) =>
+      `Source: OpenStreetMap (Overpass), named points within ${radiusKm} km. Distances are straight-line ${basisLabel} — not walking times, and the real route can be longer.`,
+    reference: (n) =>
+      `The reference point is the median position of the zone's real listings with coordinates (n=${n}).`,
+    fetched: (date) => `Data fetched on ${date}.`,
+    dateLocale: 'en-GB',
+  },
+}
+
 export function OsmNearby({
   endpoint,
   basisLabel,
+  locale = 'ro',
 }: {
   endpoint: string
   /** e.g. "față de centrul anunțurilor din zonă" — completes "distanțe în linie dreaptă …". */
   basisLabel: string
+  locale?: Locale
 }) {
+  const s = STRINGS[locale]
   const query = useQuery({
     queryKey: ['osm-nearby', endpoint],
     queryFn: async (): Promise<OsmResponse> => {
@@ -43,7 +111,7 @@ export function OsmNearby({
   if (query.isLoading) {
     return (
       <p className="text-sm text-muted-foreground" role="status">
-        Se încarcă împrejurimile din OpenStreetMap…
+        {s.loading}
       </p>
     )
   }
@@ -52,11 +120,9 @@ export function OsmNearby({
   if (!data || data.status === 'unavailable' || query.isError) {
     return (
       <div className="rounded-lg border border-dashed border-border bg-card p-5">
-        <p className="text-sm leading-6">
-          Datele OpenStreetMap nu au putut fi încărcate acum. Restul paginii nu este afectat.
-        </p>
+        <p className="text-sm leading-6">{s.unavailable}</p>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void query.refetch()}>
-          Reîncearcă
+          {s.retry}
         </Button>
       </div>
     )
@@ -66,10 +132,7 @@ export function OsmNearby({
     return (
       <div className="rounded-lg border border-dashed border-border bg-card p-5">
         <p className="text-sm leading-6">
-          Prea puține anunțuri reale cu poziție publicată în zonă
-          {' '}(<span className="tabular-nums">n={data.coordinatedListings ?? 0}</span>, minim{' '}
-          {data.minimumListings ?? 3}) pentru un punct de referință credibil. Nu inventăm un
-          centru al zonei, așa că împrejurimile apar când oferta reală crește.
+          {s.insufficient(data.coordinatedListings ?? 0, data.minimumListings ?? 3)}
         </p>
       </div>
     )
@@ -78,24 +141,18 @@ export function OsmNearby({
   if (data.status === 'demo' || data.status === 'no_coordinates') {
     return (
       <p className="text-sm leading-6 text-muted-foreground">
-        {data.status === 'demo'
-          ? 'Anunț demonstrativ — nu afișăm împrejurimi pentru o poziție demonstrativă.'
-          : 'Poziția exactă nu este publicată, așa că nu putem calcula împrejurimile. Agentul o confirmă înainte de vizionare.'}
+        {data.status === 'demo' ? s.demo : s.noCoordinates}
       </p>
     )
   }
 
   if (data.status !== 'ok' || !data.result) {
-    return (
-      <p className="text-sm leading-6 text-muted-foreground">
-        Împrejurimile nu sunt disponibile pentru această pagină.
-      </p>
-    )
+    return <p className="text-sm leading-6 text-muted-foreground">{s.notAvailable}</p>
   }
 
   const { result } = data
   const fetchedDate = data.fetchedAt
-    ? new Date(data.fetchedAt).toLocaleDateString('ro-RO', {
+    ? new Date(data.fetchedAt).toLocaleDateString(s.dateLocale, {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -108,16 +165,13 @@ export function OsmNearby({
         {result.categories.map((category) => (
           <div key={category.key} className="border-t border-border pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {category.label}
+              {osmCategoryLabel(category.key, locale)}
               {' · '}
-              <span className="tabular-nums">{category.count}</span>
-              {category.count === 1 ? ' punct cu nume' : ' puncte cu nume'}
+              <span className="tabular-nums">{category.count}</span>{' '}
+              {category.count === 1 ? s.namedPoint : s.namedPoints}
             </h3>
             {category.count === 0 ? (
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                Niciun punct cu nume cartografiat în rază. OpenStreetMap poate fi incomplet —
-                absența de aici nu înseamnă absență în realitate.
-              </p>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">{s.noneMapped}</p>
             ) : (
               <ul className="mt-3 space-y-1.5 text-sm">
                 {category.nearest.map((place) => (
@@ -130,7 +184,7 @@ export function OsmNearby({
                 ))}
                 {category.count > category.nearest.length && (
                   <li className="text-xs text-muted-foreground">
-                    + încă {category.count - category.nearest.length} în rază
+                    {s.moreInRadius(category.count - category.nearest.length)}
                   </li>
                 )}
               </ul>
@@ -139,15 +193,12 @@ export function OsmNearby({
         ))}
       </div>
       <p className="mt-6 text-xs leading-5 text-muted-foreground">
-        Sursă: OpenStreetMap (Overpass), puncte cu nume în rază de{' '}
-        {(result.radiusM / 1000).toLocaleString('ro-RO', { maximumFractionDigits: 1 })} km.
-        Distanțele sunt în linie dreaptă {basisLabel} — nu sunt timpi de mers, iar traseul real
-        poate fi mai lung.
-        {data.coordinatedListings !== undefined && (
-          <> Punctul de referință este poziția mediană a anunțurilor reale cu coordonate din zonă (n={data.coordinatedListings}).</>
-        )}
-        {fetchedDate && <> Date preluate la {fetchedDate}.</>}{' '}
-        ©{' '}
+        {s.source(
+          (result.radiusM / 1000).toLocaleString(s.dateLocale, { maximumFractionDigits: 1 }),
+          basisLabel,
+        )}{' '}
+        {data.coordinatedListings !== undefined && <>{s.reference(data.coordinatedListings)} </>}
+        {fetchedDate && <>{s.fetched(fetchedDate)} </>}©{' '}
         <a
           className="font-medium text-primary underline-offset-4 hover:underline"
           href="https://www.openstreetmap.org/copyright"

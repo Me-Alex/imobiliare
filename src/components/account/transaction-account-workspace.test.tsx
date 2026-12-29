@@ -30,7 +30,8 @@ let mounts: number
 function profile(id = 'one', role: AccountProfile['role'] = 'AGENT'): AccountProfile {
   return {
     id, role, isActive: true, fullName: `Person ${id}`, email: '', phone: '', bio: '',
-    avatarUrl: '', companyName: '', licenseNumber: '', notificationPreferences: {}, displayPreferences: {},
+    avatarUrl: '', companyName: '', licenseNumber: '', publicProfile: false, publicSlug: '',
+    notificationPreferences: {}, displayPreferences: {},
   }
 }
 

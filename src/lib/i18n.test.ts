@@ -54,10 +54,25 @@ describe('counterpartPath', () => {
     )
   })
 
+  it('maps zone and calculator pairs both ways (Phase 10 slice 2)', () => {
+    expect(counterpartPath('/zone', 'en')).toBe('/en/zones')
+    expect(counterpartPath('/en/zones', 'ro')).toBe('/zone')
+    expect(counterpartPath('/zone/floreasca', 'en')).toBe('/en/zones/floreasca')
+    expect(counterpartPath('/en/zones/floreasca', 'ro')).toBe('/zone/floreasca')
+    expect(counterpartPath('/calculator-ipotecar', 'en')).toBe('/en/calculator')
+    expect(counterpartPath('/en/calculator', 'ro')).toBe('/calculator-ipotecar')
+  })
+
   it('uncovered routes fall back to the other locale home, never a 404 guess', () => {
     expect(counterpartPath('/cont/documente', 'en')).toBe('/en')
-    expect(counterpartPath('/zone', 'en')).toBe('/en')
-    expect(counterpartPath('/calculator-ipotecar', 'en')).toBe('/en')
+    expect(counterpartPath('/agenti', 'en')).toBe('/en')
+  })
+
+  it('zone and calculator chrome exists in both locales', () => {
+    expect(t('en', 'zones.insufficient')).toContain('Insufficient')
+    expect(t('ro', 'zones.insufficient')).toContain('insuficiente')
+    expect(t('en', 'calculator.partial')).toContain('partial')
+    expect(t('en', 'calculator.lead')).toContain('invent no fees')
   })
 })
 
