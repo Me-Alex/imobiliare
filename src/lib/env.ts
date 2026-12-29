@@ -64,6 +64,7 @@ const CHECKS: Array<{
   { name: 'SIGNING_API_KEY', required: false },
   { name: 'SIGNING_WEBHOOK_SECRET', required: false },
   { name: 'NOMINATIM_BASE_URL', required: false, validate: isHttpUrl },
+  { name: 'OSRM_API_URL', required: false, validate: isHttpUrl },
   { name: 'NEXT_PUBLIC_MAP_TILE_URL', required: false },
   // Must stay unset in production: enables /dev/* preview routes.
   { name: 'NEXT_PUBLIC_ENABLE_DEV_PREVIEWS', required: false },

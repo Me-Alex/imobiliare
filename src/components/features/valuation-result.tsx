@@ -1,6 +1,5 @@
 'use client'
 
-import { motion } from 'framer-motion'
 import {
   Euro,
   TrendingUp,
@@ -108,12 +107,7 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 30 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.1 }}
-      className="space-y-6"
-    >
+    <div className="animate-rise-in space-y-6">
       {/* Main Value Card */}
       <div className="glass-card rounded-2xl p-6 lg:p-8">
         {result._fallback && (
@@ -249,6 +243,6 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
           <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
-    </motion.div>
+    </div>
   )
 }

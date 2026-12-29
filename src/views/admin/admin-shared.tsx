@@ -6,7 +6,6 @@
  * No behavior or copy change.
  */
 import type { ElementType, ReactNode } from 'react'
-import { motion } from 'framer-motion'
 import {
   Activity,
   AlertTriangle,
@@ -197,11 +196,7 @@ export function MetricCard({ icon: Icon, label, value, note, tone }: {
   tone: string
 }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="rounded-2xl border bg-card p-5 shadow-sm"
-    >
+    <div className="animate-rise-in rounded-2xl border bg-card p-5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -212,7 +207,7 @@ export function MetricCard({ icon: Icon, label, value, note, tone }: {
           <Icon className="h-5 w-5" />
         </div>
       </div>
-    </motion.div>
+    </div>
   )
 }
 

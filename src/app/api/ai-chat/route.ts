@@ -5,6 +5,8 @@ import {
   AIServiceUnavailableError,
   aiChat,
 } from '@/lib/ai-edge'
+import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
+import { rateLimitResponse } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -17,43 +19,15 @@ const requestSchema = z.object({
   })).max(12).default([]),
 })
 
-const RATE_LIMIT_WINDOW = 60_000
-const RATE_LIMIT_MAX = 10
-const MAX_TRACKED_IPS = 5_000
-const ipTimestamps = new Map<string, number[]>()
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now()
-  const windowStart = now - RATE_LIMIT_WINDOW
-  const timestamps = (ipTimestamps.get(ip) || []).filter((timestamp) => timestamp >= windowStart)
-
-  if (timestamps.length >= RATE_LIMIT_MAX) {
-    ipTimestamps.set(ip, timestamps)
-    return true
-  }
-
-  timestamps.push(now)
-  ipTimestamps.set(ip, timestamps)
-
-  if (ipTimestamps.size > MAX_TRACKED_IPS) {
-    for (const [key, entries] of ipTimestamps) {
-      if (entries.length === 0 || entries[entries.length - 1]! < windowStart) ipTimestamps.delete(key)
-    }
-  }
-
-  return false
-}
-
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('cf-connecting-ip')
-    || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || 'unknown'
-
-  if (isRateLimited(ip)) {
-    return NextResponse.json(
-      { error: 'Prea multe solicitari. Incearca din nou peste un minut.' },
-      { status: 429 },
-    )
+  // Cost-bearing (AI generation): global D1 count, fail closed if the
+  // store is down rather than opening an unbounded window.
+  const limit = await checkGlobalRateLimit(request, {
+    route: 'ai-chat', windowMs: 60_000, max: 10, onStoreFailure: 'closed',
+  })
+  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
+  if (limit.limited) {
+    return rateLimitResponse(limit, 'Prea multe solicitări. Încearcă din nou peste un minut.')
   }
 
   let body: unknown

@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'
-import { CircleDashed, Loader2, MapPinOff, Pentagon, Search, Undo2, X } from 'lucide-react'
+import { Car, CircleDashed, Loader2, MapPinOff, Pentagon, Search, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   boundsEqual,
@@ -20,6 +20,7 @@ import {
   type MapRadius,
 } from '@/lib/map-area'
 import { clusterPoints } from '@/lib/map-clustering'
+import { normalizeCommutePoint, type CommutePoint } from '@/lib/commute'
 import { formatPrice } from '@/lib/utils'
 import type { Property } from '@/lib/types'
 
@@ -37,6 +38,8 @@ interface PropertyMapViewProps {
   onRadiusChange?: (radius: MapRadius | null) => void
   polygon?: MapPolygon | null
   onPolygonChange?: (polygon: MapPolygon | null) => void
+  commuteDestination?: CommutePoint | null
+  onCommuteDestinationChange?: (d: CommutePoint | null) => void
   /** Tailwind height classes for the map frame. */
   className?: string
 }
@@ -98,6 +101,8 @@ export function PropertyMapView({
   onRadiusChange,
   polygon = null,
   onPolygonChange,
+  commuteDestination = null,
+  onCommuteDestinationChange,
   className = 'h-[520px]',
 }: PropertyMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -118,14 +123,16 @@ export function PropertyMapView({
   const [tileError, setTileError] = useState(false)
   const [pendingBounds, setPendingBounds] = useState<MapBounds | null>(null)
   const [radiusMode, setRadiusMode] = useState(false)
+  const [destinationMode, setDestinationMode] = useState(false)
+  const destinationMarkerRef = useRef<Leaflet.CircleMarker | null>(null)
 
   const located = useMemo(() => properties.filter(hasCoordinates), [properties])
   const withoutCoordinates = useMemo(() => countWithoutCoordinates(properties), [properties])
 
-  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange })
+  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange })
   useEffect(() => {
-    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange, onPolygonChange }
-  }, [onPinHover, onPinSelect, onRadiusChange, onPolygonChange])
+    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange }
+  }, [onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange])
   const radiusModeRef = useRef(radiusMode)
   useEffect(() => {
     radiusModeRef.current = radiusMode
@@ -134,6 +141,10 @@ export function PropertyMapView({
   useEffect(() => {
     drawModeRef.current = drawMode
   }, [drawMode])
+  const destinationModeRef = useRef(destinationMode)
+  useEffect(() => {
+    destinationModeRef.current = destinationMode
+  }, [destinationMode])
   const radiusRef = useRef(radius)
   useEffect(() => {
     radiusRef.current = radius
@@ -195,6 +206,13 @@ export function PropertyMapView({
               }
               return [...current, { lat: event.latlng.lat, lng: event.latlng.lng }]
             })
+            return
+          }
+          if (destinationModeRef.current) {
+            callbacksRef.current.onCommuteDestinationChange?.(
+              normalizeCommutePoint({ lat: event.latlng.lat, lng: event.latlng.lng }),
+            )
+            setDestinationMode(false)
             return
           }
           if (!radiusModeRef.current) return
@@ -407,6 +425,20 @@ export function PropertyMapView({
     draftLayerRef.current = group
   }, [mapReady, drawMode, draft])
 
+  // ── Commute destination marker ──
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !L || !map) return
+    destinationMarkerRef.current?.remove()
+    destinationMarkerRef.current = null
+    if (!commuteDestination) return
+    destinationMarkerRef.current = L.circleMarker(
+      [commuteDestination.lat, commuteDestination.lng],
+      { radius: 9, color: '#7c2d12', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 },
+    ).bindTooltip('Destinație (timp de drum cu mașina)', { direction: 'top' }).addTo(map)
+  }, [mapReady, commuteDestination])
+
   const closeShape = () => {
     const candidate = normalizePolygon(draft)
     if (candidate.length < 3) {
@@ -484,7 +516,7 @@ export function PropertyMapView({
                 variant={radiusMode ? 'default' : 'outline'}
                 className="bg-card shadow-sm"
                 aria-pressed={radiusMode}
-                onClick={() => { cancelDraw(); setRadiusMode((value) => !value) }}
+                onClick={() => { cancelDraw(); setDestinationMode(false); setRadiusMode((value) => !value) }}
               >
                 <CircleDashed className="h-3.5 w-3.5" aria-hidden="true" />
                 Rază
@@ -508,6 +540,24 @@ export function PropertyMapView({
                 <Pentagon className="h-3.5 w-3.5" aria-hidden="true" />
                 Desenează zonă
               </Button>
+              {onCommuteDestinationChange && (
+                <Button
+                  size="sm"
+                  variant={destinationMode ? 'default' : 'outline'}
+                  className="bg-card shadow-sm"
+                  aria-pressed={destinationMode}
+                  aria-label="Alege destinația pentru timpul de drum cu mașina. Alternativ, introdu coordonatele în panoul de sub filtre."
+                  onClick={() => { cancelDraw(); setRadiusMode(false); setDestinationMode((v) => !v) }}
+                >
+                  <Car className="h-3.5 w-3.5" aria-hidden="true" />
+                  Destinație
+                </Button>
+              )}
+              {destinationMode && (
+                <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
+                  Apasă pe hartă pentru a alege destinația.
+                </span>
+              )}
               {drawMode && (
                 <>
                   <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { X, SlidersHorizontal, LayoutGrid, List, ChevronDown, Bookmark, Map, Columns2, Rotate3D, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -215,14 +214,9 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
       )}
 
       {/* Active filter tags */}
-      <AnimatePresence>
+      <>
         {activeFilters.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mt-4 flex flex-wrap items-center gap-2"
-          >
+          <div className="animate-fade-in mt-4 flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Filtre active:</span>
             {activeFilters.map((f) => (
               <button
@@ -239,9 +233,9 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
             <Button variant="ghost" size="sm" onClick={clearAll} className="h-9 text-sm text-muted-foreground">
               Șterge toate filtrele
             </Button>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
+      </>
       <div className="mt-5 flex flex-col gap-3 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
         <div role="group" aria-label="Afișarea proprietăților" className="inline-flex w-fit max-w-full rounded-lg bg-muted p-1">
           {([

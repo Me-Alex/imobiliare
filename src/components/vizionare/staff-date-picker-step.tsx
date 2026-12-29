@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   CalendarDays,
   Check,
@@ -125,12 +124,11 @@ export function StaffDatePickerStep({
             {recommendedSlots.map(({ staff, slot }) => {
               const isSelected = selectedSlotId === slot.id
               return (
-                <motion.button
+                <button
                   key={slot.id}
                   type="button"
-                  whileTap={{ scale: 0.98 }}
                   onClick={() => selectRecommendedSlot(staff, slot)}
-                  className={`min-w-[82%] snap-start rounded-xl border-2 p-3 text-left transition-colors sm:min-w-0 ${
+                  className={`min-w-[82%] snap-start rounded-xl border-2 p-3 text-left transition active:scale-[0.98] sm:min-w-0 ${
                     isSelected
                       ? 'border-primary bg-primary/5 shadow-sm'
                       : 'border-border hover:border-primary/35 hover:bg-muted/40'
@@ -149,7 +147,7 @@ export function StaffDatePickerStep({
                     ) : null}
                   </div>
                   <p className="mt-2 truncate text-[11px] text-muted-foreground">cu {staff.name}</p>
-                </motion.button>
+                </button>
               )
             })}
           </div>
@@ -197,11 +195,9 @@ export function StaffDatePickerStep({
       </section>
 
       {manualVisible ? (
-        <motion.section
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
+        <section
           aria-label="Alegere manuală a agentului și datei"
-          className="space-y-6"
+          className="animate-rise-in space-y-6"
         >
           <Separator />
 
@@ -326,7 +322,7 @@ export function StaffDatePickerStep({
               )}
             </div>
           ) : null}
-        </motion.section>
+        </section>
       ) : null}
     </div>
   )

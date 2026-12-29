@@ -1,5 +1,9 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
 import {
+  isValidCommutePoint, normalizeCommutePoint, parseDestinationParam,
+  parseMaxMinutesParam, serializeDestinationParam, type CommutePoint,
+} from '@/lib/commute'
+import {
   isValidBounds,
   isValidRadius,
   normalizeBounds,
@@ -44,6 +48,10 @@ export interface CatalogFilterState {
   mapRadius: MapRadius | null
   /** Drawn polygon area search (poligon=lat,lng;...). */
   mapPolygon: MapPolygon | null
+  /** Commute destination (destinatie=lat,lng), driving only. */
+  commuteDestination: CommutePoint | null
+  /** Max driving minutes (timp-max=5..180); needs destination. */
+  commuteMaxMinutes: number | null
 }
 
 export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
@@ -64,6 +72,8 @@ export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
   mapBounds: null,
   mapRadius: null,
   mapPolygon: null,
+  commuteDestination: null,
+  commuteMaxMinutes: null,
 }
 
 const TYPE_TO_PARAM: Record<string, string> = {
@@ -95,6 +105,7 @@ const SORT_TO_PARAM: Record<string, string> = {
   priceDesc: 'pret-descrescator',
   areaDesc: 'suprafata',
   newest: 'cele-mai-noi',
+  commuteAsc: 'timp-drum',
 }
 const PARAM_TO_SORT: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SORT_TO_PARAM).map(([value, param]) => [param, value])),
@@ -172,6 +183,9 @@ export function parseCatalogParams(params: URLSearchParams): CatalogFilterState 
   state.mapBounds = parseMapBounds(params.get('zona-vizibila'))
   state.mapRadius = parseMapRadius(params.get('raza'))
   state.mapPolygon = parsePolygonParam(params.get('poligon'))
+  state.commuteDestination = parseDestinationParam(params.get('destinatie'))
+  state.commuteMaxMinutes = state.commuteDestination ? parseMaxMinutesParam(params.get('timp-max')) : null
+  if (state.sort === 'commuteAsc' && !state.commuteDestination) state.sort = ''
 
   return state
 }
@@ -191,7 +205,7 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (state.maxArea) params.set('suprafata-max', state.maxArea)
   if (state.featuredOnly) params.set('populare', '1')
   if (state.virtualTourFilter !== 'all') params.set('tur-virtual', state.virtualTourFilter === 'with' ? 'cu' : 'fara')
-  const sortParam = state.sort ? SORT_TO_PARAM[state.sort] : undefined
+  const sortParam = state.sort && (state.sort !== 'commuteAsc' || isValidCommutePoint(state.commuteDestination)) ? SORT_TO_PARAM[state.sort] : undefined
   if (sortParam) params.set('sortare', sortParam)
   if (state.splitViewMode) params.set('vizualizare', 'impartit')
   else if (state.mapViewMode) params.set('vizualizare', 'harta')
@@ -206,6 +220,10 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   }
   if (isValidPolygon(state.mapPolygon)) {
     params.set('poligon', serializePolygonParam(state.mapPolygon))
+  }
+  if (isValidCommutePoint(state.commuteDestination)) {
+    params.set('destinatie', serializeDestinationParam(normalizeCommutePoint(state.commuteDestination)))
+    if (state.commuteMaxMinutes !== null) params.set('timp-max', String(state.commuteMaxMinutes))
   }
   return params
 }

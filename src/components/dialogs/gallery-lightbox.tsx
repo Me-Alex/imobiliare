@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 
 interface GalleryLightboxProps {
@@ -150,15 +149,11 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
   const currentImage = images[currentIndex]
 
   return (
-    <AnimatePresence>
+    <>
       {open && (
-        <motion.div
+        <div
           ref={containerRef}
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/90 backdrop-blur-md"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25, ease: 'easeInOut' }}
+          className="animate-fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/90 backdrop-blur-md"
           onClick={handleBackdropClick}
           onMouseDown={handlePointerDown}
           onMouseMove={handlePointerMove}
@@ -202,12 +197,8 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
             )}
 
             {/* Image container */}
-            <motion.div
-              className="relative max-w-full max-h-full flex items-center justify-center"
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.92 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
+            <div
+              className="animate-scale-in relative max-w-full max-h-full flex items-center justify-center"
               style={{ cursor: zoomed ? 'zoom-out' : 'zoom-in' }}
             >
               {/* Loading spinner */}
@@ -231,7 +222,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                 }}
                 draggable={false}
               />
-            </motion.div>
+            </div>
 
             {/* Next button */}
             {images.length > 1 && (
@@ -277,8 +268,8 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
               </div>
             </div>
           )}
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }

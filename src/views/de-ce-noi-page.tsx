@@ -1,6 +1,5 @@
 'use client'
 
-import { motion } from 'framer-motion'
 import { Shield, Users, Award, CheckCircle2 } from 'lucide-react'
 import { TrustSection } from '@/components/marketing/trust-section'
 import { HowItWorks } from '@/components/marketing/how-it-works'
@@ -25,12 +24,10 @@ export function DeCeNoiPage() {
             { icon: Award, label: 'Proces', value: 'Pași explicați' },
             { icon: Shield, label: 'Documente', value: 'Versiuni și semnături' },
           ].map((stat, i) => (
-            <motion.div
+            <div
               key={stat.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 * i, duration: 0.4 }}
-              className="flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
+              style={{ animationDelay: `${0.1 * i}s` }}
+              className="animate-rise-in flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <stat.icon className="h-5 w-5" />
@@ -39,7 +36,7 @@ export function DeCeNoiPage() {
                 <div className="text-sm font-medium">{stat.value}</div>
                 <div className="text-xs text-muted-foreground">{stat.label}</div>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       </PageHero>

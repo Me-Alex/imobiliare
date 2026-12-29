@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   Bell,
   Building2,
@@ -242,15 +241,11 @@ function NotificationRow({
   }
 
   return (
-    <motion.button
-      layout
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, x: -40, transition: { duration: 0.2 } }}
-      transition={{ duration: 0.25, ease: 'easeOut' }}
+    <button
+      type="button"
       onClick={handleClick}
       className={cn(
-        'relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-accent/60 cursor-pointer',
+        'animate-rise-in relative flex w-full items-start gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-accent/60 cursor-pointer',
         !item.read && 'bg-primary/5 border-l-2 border-l-primary',
       )}
     >
@@ -281,7 +276,7 @@ function NotificationRow({
           {formatRelativeTime(item.createdAt)}
         </p>
       </div>
-    </motion.button>
+    </button>
   )
 }
 
@@ -344,7 +339,7 @@ function NotificationsList({
         <EmptyState />
       ) : (
         <div className="max-h-96 overflow-y-auto notifications-scroll">
-          <AnimatePresence initial={false}>
+          <>
             {notifications.map((item) => (
               <NotificationRow
                 key={item.id}
@@ -352,7 +347,7 @@ function NotificationsList({
                 onRead={onMarkOneRead}
               />
             ))}
-          </AnimatePresence>
+          </>
         </div>
       )}
 
@@ -421,23 +416,16 @@ function DesktopDropdown({
   if (typeof document === 'undefined') return null
 
   return createPortal(
-    <AnimatePresence>
+    <>
       {open && (
         <div
           ref={ref}
           className="fixed right-4 top-14 z-50 w-80 origin-top-right rounded-lg border bg-popover text-popover-foreground p-4 shadow-lg"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -4 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-          >
-            {children}
-          </motion.div>
+          <div className="animate-scale-in">{children}</div>
         </div>
       )}
-    </AnimatePresence>,
+    </>,
     document.body,
   )
 }

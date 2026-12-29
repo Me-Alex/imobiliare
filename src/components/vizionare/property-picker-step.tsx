@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo } from 'react'
-import { motion } from 'framer-motion'
 import { AlertCircle, MapPin, User, Check, Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -98,14 +97,12 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
         {allProperties.map((prop) => {
           const isSelected = selectedId === prop.id
           return (
-            <motion.button
+            <button
               key={prop.id}
               type="button"
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
               onClick={() => onSelect(prop)}
               className={`
-                min-w-0 w-full text-left rounded-xl border-2 p-3 sm:p-4 transition-all duration-200
+                min-w-0 w-full text-left rounded-xl border-2 p-3 sm:p-4 transition-all duration-200 hover:scale-[1.01] active:scale-[0.99]
                 ${isSelected
                   ? 'border-primary bg-primary/5 shadow-md shadow-primary/10'
                   : 'border-border hover:border-primary/40 hover:bg-muted/50'
@@ -161,7 +158,7 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
                   )}
                 </div>
               </div>
-            </motion.button>
+            </button>
           )
         })}
       </div>

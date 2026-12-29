@@ -3,7 +3,6 @@
 import { AccountHelp } from '@/components/account/account-help'
 
 import { useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   AlertCircle,
   ArrowRight,
@@ -64,11 +63,7 @@ function MonedeGuestState({ onLogin }: { onLogin: () => void }) {
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden px-4">
       <div className="absolute inset-0 dots-pattern opacity-40" />
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative max-w-lg rounded-3xl border bg-card/90 p-8 text-center shadow-xl backdrop-blur sm:p-12"
-      >
+      <div className="animate-rise-in relative max-w-lg rounded-3xl border bg-card/90 p-8 text-center shadow-xl backdrop-blur sm:p-12">
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 shadow-lg shadow-amber-400/20">
           <ShieldCheck className="h-10 w-10 text-white" />
         </div>
@@ -83,7 +78,7 @@ function MonedeGuestState({ onLogin }: { onLogin: () => void }) {
           <LogIn className="h-4 w-4" />
           Autentifică-te
         </Button>
-      </motion.div>
+      </div>
     </div>
   )
 }
@@ -180,7 +175,7 @@ function MonedeAuthenticatedPage() {
 
         <div className="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           <div className="grid items-end gap-8 lg:grid-cols-[1fr_auto]">
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+            <div className="animate-rise-in">
               <div className="mb-4 flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 shadow-lg shadow-amber-400/20">
                   <span className="font-extrabold text-white">HQS</span>
@@ -195,12 +190,9 @@ function MonedeAuthenticatedPage() {
               <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
                 Vezi soldul, alege o recompensă sau verifică istoricul monedelor.
               </p>
-            </motion.div>
+            </div>
 
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="min-w-64 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-yellow-50 p-5 shadow-sm dark:border-amber-900/60 dark:from-amber-950/30 dark:to-yellow-950/20"
+            <div className="animate-scale-in min-w-64 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-yellow-50 p-5 shadow-sm dark:border-amber-900/60 dark:from-amber-950/30 dark:to-yellow-950/20"
             >
               <p className="text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-300">Sold disponibil</p>
               <div className="mt-1 flex items-center gap-2">
@@ -208,7 +200,7 @@ function MonedeAuthenticatedPage() {
                 <span className="text-4xl font-extrabold tabular-nums">{balance.toLocaleString('ro-RO')}</span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">monede HQS</p>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>

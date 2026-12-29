@@ -15,6 +15,8 @@ import { useProperties, type PropertyFilters as QueryPropertyFilters } from '@/h
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
+import { CommutePanel, useCommuteResults } from '@/components/property/commute-panel'
+import { applyCommute } from '@/lib/commute'
 
 // Leaflet + map UI load only when a map/split view is actually shown;
 // the list-only catalog never downloads the map bundle.
@@ -62,6 +64,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     minArea,
     maxArea,
     virtualTourFilter,
+    commuteDestination, setCommuteDestination,
+    commuteMaxMinutes, setCommuteMaxMinutes, setSort,
   } = useAppStore()
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
@@ -70,7 +74,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   const showMap = mapViewMode || splitViewMode
   // Map, split and area-filtered lists need every match at once so the
   // pins, the cards and the bounds/radius filter all agree.
-  const needsAllProperties = showMap || areaFilterActive
+  const needsAllProperties = showMap || areaFilterActive || commuteDestination !== null
 
   // Build filters for the all-properties query (non-paginated)
   const mapFilters: QueryPropertyFilters = {}
@@ -81,7 +85,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   if (rooms > 0) mapFilters.rooms = rooms
   if (transaction) mapFilters.transaction = transaction
   if (featuredOnly) mapFilters.featured = true
-  if (sort) mapFilters.sort = sort
+  if (sort && sort !== 'commuteAsc') mapFilters.sort = sort
   if (minArea) mapFilters.minArea = Number(minArea)
   if (maxArea) mapFilters.maxArea = Number(maxArea)
   if (virtualTourFilter !== 'all') mapFilters.virtualTour = virtualTourFilter
@@ -96,6 +100,14 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   const areaProperties = useMemo(
     () => filterByMapArea(allProperties ?? [], mapBounds, mapRadius, mapPolygon),
     [allProperties, mapBounds, mapRadius, mapPolygon],
+  )
+  const commute = useCommuteResults(areaProperties, commuteDestination)
+  const commuteReady = commute.status === 'ready'
+  const displayProperties = useMemo(
+    () => commuteDestination && commuteReady
+      ? applyCommute(areaProperties, commute.results, commuteMaxMinutes, sort === 'commuteAsc')
+      : areaProperties,
+    [areaProperties, commuteDestination, commuteReady, commute.results, commuteMaxMinutes, sort],
   )
 
   const handlePinSelect = useCallback((id: string) => {
@@ -147,6 +159,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         onRadiusChange={setMapRadius}
         polygon={mapPolygon}
         onPolygonChange={setMapPolygon}
+        commuteDestination={commuteDestination}
+        onCommuteDestinationChange={setCommuteDestination}
         className={className}
       />
     )
@@ -163,7 +177,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
       />
     ) : (
       <PropertyGrid
-        overrideProperties={areaProperties}
+        overrideProperties={displayProperties}
+        commuteResults={commuteDestination && commuteReady ? commute.results : undefined}
         overrideTotal={allProperties?.length ?? areaProperties.length}
         layout={layout}
         highlightedId={highlightedId}
@@ -183,6 +198,20 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
 
       <PageContainer as="section" className="py-6 sm:py-8">
         <PropertyFilters onSaveSearch={onSaveSearch} />
+        <div className="mt-4">
+          <CommutePanel
+            destination={commuteDestination}
+            onDestinationChange={setCommuteDestination}
+            maxMinutes={commuteMaxMinutes}
+            onMaxMinutesChange={setCommuteMaxMinutes}
+            sortByCommute={sort === 'commuteAsc'}
+            onSortByCommuteChange={(v) => setSort(v ? 'commuteAsc' : '')}
+            status={commute.status}
+            evaluated={commute.evaluated}
+            eligible={commute.eligible}
+            total={areaProperties.length}
+          />
+        </div>
         <div className="mt-6">
           {splitViewMode ? (
             <div key="split" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(400px,44%)]">
@@ -198,7 +227,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
               {mapPanel('h-[420px] sm:h-[560px]')}
               {areaList('full')}
             </div>
-          ) : areaFilterActive ? (
+          ) : areaFilterActive || commuteDestination ? (
             <div key="area-list">{areaList('full')}</div>
           ) : (
             <div key="grid">

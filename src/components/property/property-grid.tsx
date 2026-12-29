@@ -2,7 +2,6 @@
 
 import { priceRangeQuery } from '@/lib/property-price-range'
 
-import { motion } from 'framer-motion'
 import { SearchX, Loader2, ChevronDown } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
@@ -10,6 +9,8 @@ import { useAppStore } from '@/store/use-app-store'
 import { usePropertiesPaginated, type PropertyFilters } from '@/hooks/use-properties'
 import { PropertyCard } from '@/components/property/property-card'
 import type { Property } from '@/lib/types'
+import { formatCommute, type CommuteResult } from '@/lib/commute'
+import { Car } from 'lucide-react'
 
 interface PropertyGridProps {
   /** Pre-filtered properties (map/split/area search). Skips the paginated query. */
@@ -20,9 +21,10 @@ interface PropertyGridProps {
   layout?: 'full' | 'split'
   highlightedId?: string | null
   onCardHover?: (id: string | null) => void
+  commuteResults?: Map<string, CommuteResult>
 }
 
-export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover }: PropertyGridProps = {}) {
+export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover, commuteResults }: PropertyGridProps = {}) {
   const {
     selectedType, selectedZone, searchQuery, priceRange, viewMode,
     rooms, transaction, featuredOnly, sort, minArea, maxArea, virtualTourFilter, resetFilters,
@@ -36,7 +38,7 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
   if (rooms > 0) filters.rooms = rooms
   if (transaction) filters.transaction = transaction
   if (featuredOnly) filters.featured = true
-  if (sort) filters.sort = sort
+  if (sort && sort !== 'commuteAsc') filters.sort = sort
   if (minArea) filters.minArea = Number(minArea)
   if (maxArea) filters.maxArea = Number(maxArea)
   if (virtualTourFilter !== 'all') filters.virtualTour = virtualTourFilter
@@ -114,15 +116,12 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
         </div>
       </div>
 
-      <motion.div
+      <div
         key={`${selectedType}-${selectedZone}-${searchQuery}-${sort}-${rooms}-${transaction}-${virtualTourFilter}`}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className={viewMode === 'grid'
+        className={`animate-rise-in ${viewMode === 'grid'
           ? layout === 'split' ? 'grid grid-cols-1 xl:grid-cols-2 gap-6' : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'
           : 'flex flex-col gap-4'
-        }
+        }`}
       >
         {properties.map((property, index) => (
           <div
@@ -142,14 +141,28 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
               viewMode={viewMode}
               eagerImage={index === 0}
             />
+            {commuteResults && (() => {
+              const r = commuteResults.get(property.id)
+              const label = r ? formatCommute(r) : null
+              return (
+                <p className="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground">
+                  <Car className="h-3.5 w-3.5" aria-hidden />
+                  {property.isDemo
+                    ? 'Anunț Demo — fără timp de drum'
+                    : label
+                      ? `${label} cu mașina (fără trafic)`
+                      : 'Timp de drum indisponibil pentru acest anunț'}
+                </p>
+              )
+            })()}
           </div>
         ))}
-      </motion.div>
+      </div>
 
       {/* Load More Button */}
       {overrideProperties === undefined && hasNextPage && (
         <div className="mt-8 flex justify-center">
-          <motion.div whileTap={{ scale: 0.98 }}>
+          <div className="transition-transform active:scale-[0.98]">
             <Button
               variant="outline"
               size="lg"
@@ -169,7 +182,7 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
                 </>
               )}
             </Button>
-          </motion.div>
+          </div>
         </div>
       )}
 

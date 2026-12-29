@@ -51,6 +51,8 @@ function catalogStateFromSaved(search: SavedSearch): Partial<CatalogFilterState>
     virtualTourFilter: f.virtualTourFilter ?? 'all',
     sort: f.sort ?? '',
     mapPolygon: f.mapPolygon ?? null,
+      commuteDestination: null,
+      commuteMaxMinutes: null,
   }
 }
 

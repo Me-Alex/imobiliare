@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, createElement } from 'react'
-import { motion } from 'framer-motion'
 import {
   CircleDollarSign,
   Check,
@@ -67,15 +66,8 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
   }
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{
-        opacity: 1,
-        scale: 1,
-        ...(justRedeemed ? { scale: [1, 1.05, 1], transition: { duration: 0.5 } } : {}),
-      }}
-      className={`relative flex flex-col rounded-xl border bg-card overflow-hidden transition-shadow hover:shadow-md ${
+    <div
+      className={`animate-scale-in relative flex flex-col rounded-xl border bg-card overflow-hidden transition-shadow hover:shadow-md ${
         justRedeemed ? 'ring-2 ring-amber-400' : ''
       }`}
     >
@@ -113,7 +105,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
           )}
         </div>
         {canAfford ? (
-          <motion.div whileTap={{ scale: 0.97 }}>
+          <div className="transition-transform active:scale-[0.97]">
             <Button
               size="sm"
               className="w-full h-9 gap-1.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white border-0 text-xs font-semibold"
@@ -121,9 +113,9 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
               disabled={disabled || redeeming || justRedeemed}
             >
               {redeeming ? (
-                <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
+                <div className="animate-spin">
                   <Coins className="h-3.5 w-3.5" />
-                </motion.div>
+                </div>
               ) : justRedeemed ? (
                 <Check className="h-3.5 w-3.5" />
               ) : (
@@ -131,7 +123,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
               )}
               {redeeming ? 'Se procesează...' : justRedeemed ? 'Solicitată!' : `Solicită — ${reward.cost} monede`}
             </Button>
-          </motion.div>
+          </div>
         ) : (
           <Button
             size="sm"
@@ -144,6 +136,6 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
           </Button>
         )}
       </div>
-    </motion.div>
+    </div>
   )
 }
