@@ -34,11 +34,24 @@ export function StatsSection() {
 
   const properties = propertyPages?.pages.flatMap((page) => page.properties) ?? []
   const totalProperties = propertyPages?.pages[0]?.total ?? 0
-  const avgPriceSqm = properties.length
-    ? Math.round(
-        properties.reduce((sum, p) => sum + (p.pricePerSqm || p.price / p.areaSqm), 0) / properties.length
-      )
-    : 0
+  // Slice 8: the €/m² figure used to average demo listings and rents
+  // into a "market average". Only real EUR sale listings with an area
+  // count, the sample size is shown, and below n=3 no figure is shown.
+  const saleSample = properties.filter(
+    (p) =>
+      !p.isDemo &&
+      p.currency === 'EUR' &&
+      /vanzare|vânzare/i.test(p.transaction) &&
+      p.areaSqm > 0 &&
+      p.price > 0,
+  )
+  const avgPriceSqm =
+    saleSample.length >= 3
+      ? Math.round(
+          saleSample.reduce((sum, p) => sum + p.price / p.areaSqm, 0) /
+            saleSample.length,
+        )
+      : null
   const activeZones = zones?.length || 0
   const featuredProperties = properties.filter((p) => p.featured).length
 
@@ -65,12 +78,22 @@ export function StatsSection() {
             label="Proprietăți afișate"
             description="Anunțuri publicate în catalog"
           />
-          <StatCell
-            value={avgPriceSqm}
-            prefix="€"
-            label="Preț mediu/m²"
-            description="Medie orientativă a anunțurilor încărcate"
-          />
+          {avgPriceSqm !== null ? (
+            <StatCell
+              value={avgPriceSqm}
+              prefix="€"
+              label="Preț mediu/m² la vânzare"
+              description={`Medie din anunțurile reale de vânzare încărcate (n=${saleSample.length}), fără anunțuri demo sau chirii`}
+            />
+          ) : (
+            <div className="bg-card px-5 py-6 sm:px-6">
+              <p className="font-display text-4xl font-medium tracking-tight text-foreground">—</p>
+              <p className="mt-2 text-sm font-semibold text-foreground">Preț mediu/m² la vânzare</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Prea puține anunțuri reale de vânzare încărcate pentru o medie (n={saleSample.length})
+              </p>
+            </div>
+          )}
           <StatCell
             value={activeZones}
             label="Zone"
@@ -79,7 +102,7 @@ export function StatsSection() {
           <StatCell
             value={featuredProperties}
             label="Oferte evidențiate"
-            description="Anunțuri marcate ca populare"
+            description="Anunțuri evidențiate dintre cele încărcate pe această pagină"
           />
         </div>
 

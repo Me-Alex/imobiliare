@@ -1,0 +1,89 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { withDemoVirtualTour } from './demo-virtual-tours'
+import type { Property } from './types'
+
+/**
+ * Fake-surface inventory (Phase 7 slice 8).
+ *
+ * Banned patterns that previously shipped invented people, numbers or
+ * success states. Dev preview routes (404 in production) and tests are
+ * excluded; everything else in src must stay clean.
+ */
+
+const SRC = path.join(process.cwd(), 'src')
+const EXCLUDED_DIRS = new Set([path.join(SRC, 'app', 'dev')])
+
+function sourceFiles(dir: string): string[] {
+  if (EXCLUDED_DIRS.has(dir)) return []
+  return readdirSync(dir).flatMap((entry) => {
+    const full = path.join(dir, entry)
+    if (statSync(full).isDirectory()) return sourceFiles(full)
+    return /\.(ts|tsx)$/.test(entry) && !entry.endsWith('.test.ts') && !entry.endsWith('.test.tsx')
+      ? [full]
+      : []
+  })
+}
+
+const FILES = sourceFiles(SRC).map((file) => ({
+  file: path.relative(SRC, file),
+  text: readFileSync(file, 'utf8'),
+}))
+
+function offenders(pattern: RegExp, allow: string[] = []): string[] {
+  return FILES.filter(
+    ({ file, text }) => pattern.test(text) && !allow.includes(file),
+  ).map(({ file }) => file)
+}
+
+describe('fake-surface inventory', () => {
+  it('no invented staff/leaderboard/mock people constants', () => {
+    expect(
+      offenders(/DEFAULT_STAFF|MOCK_LEADERBOARD|seedAvailability|COIN_ACHIEVEMENTS/),
+    ).toEqual([])
+  })
+
+  it('no hardcoded Romanian phone numbers presented as contact data', () => {
+    // Placeholders in form inputs are fine; tel: links / printed numbers are not.
+    // identity-card only uses +40 700 000 000 as an input placeholder.
+    expect(
+      offenders(/tel:\+40|\+40 7\d\d \d{3} \d{3}/, [
+        'components/documents-v2/identity-card.tsx',
+      ]),
+    ).toEqual([])
+  })
+
+  it('Math.random only for ids and sampled cleanup, never UI data', () => {
+    expect(
+      offenders(/Math\.random/, ['lib/storage.ts', 'lib/global-rate-limit.ts']),
+    ).toEqual([])
+  })
+
+  it('dead fake modules stay deleted', () => {
+    expect(existsSync(path.join(SRC, 'lib/notifications/email-templates.ts'))).toBe(false)
+    expect(existsSync(path.join(SRC, 'components/features/activity-timeline.tsx'))).toBe(false)
+    expect(existsSync(path.join(SRC, 'lib/viewing-schedule.ts'))).toBe(false)
+  })
+
+  it('no simulated network success outside dev previews', () => {
+    expect(offenders(/simulate a \d+ ?ms|simulated success|fake success/i)).toEqual([])
+  })
+})
+
+describe('demo virtual tour guard', () => {
+  const base = {
+    slug: 'studio-unirii',
+    status: 'PUBLISHED',
+    virtualTour: null,
+  } as unknown as Property
+
+  it('attaches only to demo listings', () => {
+    const demo = withDemoVirtualTour({ ...base, isDemo: true } as Property)
+    expect(demo.virtualTour?.isDemo).toBe(true)
+    const real = withDemoVirtualTour({ ...base, isDemo: false } as Property)
+    expect(real.virtualTour).toBeNull()
+    const unflagged = withDemoVirtualTour(base)
+    expect(unflagged.virtualTour).toBeNull()
+  })
+})

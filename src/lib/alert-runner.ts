@@ -28,6 +28,11 @@ import {
 } from '@/lib/alert-delivery'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
+import {
+  isEmailOptedOut,
+  isOptedOut,
+  preferenceKeyForMatchKind,
+} from '@/lib/notification-preferences'
 import { isPriceHistoryMissingError } from '@/lib/price-history'
 import {
   isShortlistSchemaMissingError,
@@ -62,12 +67,15 @@ export interface AlertRunReport {
   savedSearchStatus: 'ok' | 'not_configured' | 'migration_pending' | 'error'
   savedSearchesConsidered: number
   savedSearchNotificationsCreated: number
+  /** Matches suppressed by the recipient's profile toggles (slice 8). */
+  optedOutSkipped: number
 }
 
 const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
   savedSearchStatus: 'not_configured',
   savedSearchesConsidered: 0,
   savedSearchNotificationsCreated: 0,
+  optedOutSkipped: 0,
   alertsConsidered: 0,
   eventsConsidered: 0,
   notificationsCreated: 0,
@@ -279,6 +287,19 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
   }
 
   for (const match of plan.matches) {
+    // Profile toggles are real now (slice 8): an opted-out recipient
+    // gets no in-app row and no email for this kind. Pre-migration the
+    // RPC is missing and the check degrades to prior behaviour.
+    if (
+      await isEmailOptedOut(
+        supabase,
+        match.alert.email,
+        preferenceKeyForMatchKind(match.kind),
+      )
+    ) {
+      report.optedOutSkipped += 1
+      continue
+    }
     const copy = alertNotificationCopy(match)
     let notificationId: string
     try {
@@ -399,19 +420,25 @@ async function runSavedSearchMatching(
     const rows = (searchRows ?? []) as SavedSearchRunnerRow[]
     const userIds = [...new Set(rows.map((row) => row.user_id))]
     const emailByUser = new Map<string, string>()
+    const prefsByUser = new Map<string, unknown>()
     if (userIds.length > 0) {
       const { data: profiles, error: profileError } = await service
         .from('profiles')
-        .select('id,email')
+        .select('id,email,notification_preferences')
         .in('id', userIds)
       if (profileError) {
         report.savedSearchStatus = 'error'
         console.error('[alerts] profile read failed:', profileError.message)
         return
       }
-      interface ProfileRow { id: string; email: string | null }
+      interface ProfileRow {
+        id: string
+        email: string | null
+        notification_preferences: unknown
+      }
       for (const profile of (profiles ?? []) as ProfileRow[]) {
         if (profile.email) emailByUser.set(profile.id, profile.email.toLowerCase())
+        prefsByUser.set(profile.id, profile.notification_preferences)
       }
     }
 
@@ -506,6 +533,15 @@ async function runSavedSearchMatching(
     report.deferredByCap += plan.deferredByCap
 
     for (const match of plan.matches) {
+      if (
+        isOptedOut(
+          prefsByUser.get(match.search.userId),
+          preferenceKeyForMatchKind(match.kind),
+        )
+      ) {
+        report.optedOutSkipped += 1
+        continue
+      }
       const copy = savedSearchNotificationCopy(match)
       let notificationId: string
       try {

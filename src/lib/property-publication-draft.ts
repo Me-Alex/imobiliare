@@ -6,6 +6,7 @@ import {
   createEmptyTrustFormFields,
   type TrustFormFields,
 } from '@/lib/trust-fields'
+import { sanitizeBlurUrls } from '@/lib/gallery-blur'
 import type {
   VirtualTourDraft,
   VirtualTourHotspot,
@@ -145,11 +146,18 @@ function sanitizeFormData(value: unknown): PropertyFormData | null {
   if (!isRecord(value)) return null
 
   const empty = createEmptyPropertyFormData()
-  const galleryUrls = Array.isArray(value.galleryUrls)
-    ? value.galleryUrls
-      .slice(0, MAX_GALLERY_IMAGES)
-      .filter((url): url is string => typeof url === 'string' && isRemoteAsset(url))
+  const rawGallery = Array.isArray(value.galleryUrls)
+    ? value.galleryUrls.slice(0, MAX_GALLERY_IMAGES)
     : []
+  const rawBlur = sanitizeBlurUrls(value.galleryBlurUrls, rawGallery.length)
+  const galleryUrls: string[] = []
+  const galleryBlurUrls: (string | null)[] = []
+  rawGallery.forEach((url, index) => {
+    if (typeof url === 'string' && isRemoteAsset(url)) {
+      galleryUrls.push(url)
+      galleryBlurUrls.push(rawBlur[index] ?? null)
+    }
+  })
 
   return {
     title: asString(value.title),
@@ -174,6 +182,7 @@ function sanitizeFormData(value: unknown): PropertyFormData | null {
       ? asString(value.coverUrl)
       : galleryUrls[0] || '',
     galleryUrls,
+    galleryBlurUrls,
     virtualTour: sanitizeVirtualTour(value.virtualTour),
     trust: sanitizeTrustFormFields(value.trust),
   }

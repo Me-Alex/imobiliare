@@ -24,8 +24,6 @@ const NOTIFICATIONS = [
   { key: 'newProperties', label: 'Proprietăți noi', description: 'Noutăți despre anunțurile disponibile.', defaultValue: true },
   { key: 'priceAlerts', label: 'Schimbări de preț', description: 'Actualizări pentru alertele tale de preț.', defaultValue: true },
   { key: 'viewingUpdates', label: 'Programările mele', description: 'Confirmări și modificări ale vizionărilor.', defaultValue: true },
-  { key: 'weeklyNewsletter', label: 'Rezumat săptămânal', description: 'Noutăți și informații despre piața imobiliară.', defaultValue: false },
-  { key: 'specialOffers', label: 'Oferte speciale', description: 'Mesaje despre promoțiile agenției.', defaultValue: false },
 ] as const
 
 function profileDraft(profile: AccountProfile) {
@@ -200,7 +198,7 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                   </div>
                 </fieldset>
                 <fieldset disabled={saving} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">Subiecte de interes</legend>
-                  <p className="clear-both pt-1 text-sm text-muted-foreground">Salvăm aceste preferințe în profil. Ele nu activează și nu opresc automat newsletterul, alertele sau notificările programărilor.</p>
+                  <p className="clear-both pt-1 text-sm text-muted-foreground">Aceste comutatoare opresc notificările corespunzătoare (în aplicație și pe email) după salvare. Alertele individuale se gestionează separat, la Alerte de preț și Căutări salvate.</p>
                   <div className="mt-4 divide-y">{NOTIFICATIONS.map(item => <div key={item.key} className="flex items-center justify-between gap-4 py-4">
                     <Label htmlFor={`profile-${item.key}`} className="block flex-1 cursor-pointer space-y-1 py-1"><span className="block text-sm font-medium">{item.label}</span><span className="block text-sm font-normal leading-relaxed text-muted-foreground">{item.description}</span></Label>
                     <Switch id={`profile-${item.key}`} checked={Boolean(draft.notificationPreferences[item.key])}

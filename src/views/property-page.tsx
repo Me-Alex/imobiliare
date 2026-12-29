@@ -48,6 +48,7 @@ import {
 } from '@/components/property/listing-trust'
 import { PropertyCard } from '@/components/property/property-card'
 import { FallbackImage } from '@/components/property/fallback-image'
+import { blurForImageUrl } from '@/lib/gallery-blur'
 import { OsmNearby } from '@/components/osm-nearby'
 import { CommuteDetail } from '@/components/property/commute-panel'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
@@ -59,6 +60,7 @@ import {
   getMapEmbedUrl,
   getPropertyFeatures,
   getPropertyImages,
+  parseGalleryUrls,
   getRelatedProperties,
   PROPERTY_TYPE_LABELS,
   TRANSACTION_LABELS,
@@ -511,6 +513,9 @@ function PropertyGallery({
 }) {
   const [currentImage, setCurrentImage] = useState(0)
   const images = getPropertyImages(property)
+  const gallery = parseGalleryUrls(property.galleryUrls)
+  const blurFor = (image: string | undefined) =>
+    blurForImageUrl(gallery, property.galleryBlurUrls, image)
   const nextImage = () => setCurrentImage((index) => (index + 1) % images.length)
   const previousImage = () => setCurrentImage((index) => (index - 1 + images.length) % images.length)
 
@@ -522,6 +527,7 @@ function PropertyGallery({
           fetchPriority="high"
           decoding="async"
           key={currentImage}
+          blurSrc={blurFor(images[currentImage])}
           src={images[currentImage]}
           alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
           className="animate-fade-in h-full w-full object-cover"
@@ -556,7 +562,7 @@ function PropertyGallery({
         <div className="flex gap-2 overflow-x-auto border-b bg-background px-4 py-3">
           {images.map((image, index) => (
             <button key={`${image}-${index}`} type="button" onClick={() => setCurrentImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage} className={`h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-all ${index === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-65 hover:opacity-100'}`}>
-              <FallbackImage loading="lazy" decoding="async" src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
+              <FallbackImage loading="lazy" decoding="async" blurSrc={blurFor(image)} src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

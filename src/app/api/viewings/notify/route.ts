@@ -4,6 +4,7 @@ import { emailDeliveryState } from '@/lib/alert-delivery'
 import { ensureAlertTables } from '@/lib/alert-runner'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
+import { isEmailOptedOut } from '@/lib/notification-preferences'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { isAvailabilityMissingError } from '@/lib/viewing-availability'
 
@@ -115,6 +116,11 @@ export async function POST(request: NextRequest) {
   try {
     await ensureAlertTables(db)
     for (const email of recipients) {
+      // Agent's own "Programările mele" toggle (slice 8); grace when
+      // the opt-out RPC migration is not applied yet.
+      if (await isEmailOptedOut(account.client, email, 'viewingUpdates')) {
+        continue
+      }
       let notificationId: string
       try {
         const created = await db.alertNotification.create({

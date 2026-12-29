@@ -14,7 +14,7 @@ const faqItems = [
   {
     question: 'Cum se calculează taxa de notar?',
     answer:
-      'Taxa de notar se calculează în funcție de valoarea tranzacției și variază între 0,5% și 1% din prețul de cumpărare, conform tarifelor notariale aprobate de Uniunea Națională a Notarilor Publici. La aceasta se adaugă onorariul pentru întocmirea actelor și taxele extrajudiciare de timbru. Notarul va emite o notă de taxă înainte de semnarea finală a contractului.',
+      'Onorariul notarial se calculează după o grilă reglementată, în funcție de valoarea tranzacției, la care se adaugă taxele de intabulare și de timbru. Nu publicăm procente orientative: cere notarului o estimare scrisă pentru tranzacția ta înainte de semnare, pentru că suma exactă depinde de valoare și de actele necesare.',
   },
   {
     question: 'Ce înseamnă prețul pe metru pătrat și de ce este important?',
@@ -22,19 +22,19 @@ const faqItems = [
       'Prețul pe metru pătrat este indicatorul principal pentru evaluarea proprietăților imobiliare, obținut prin împărțirea prețului total la suprafața utilă. Acesta permite compararea obiectivă a proprietăților cu dimensiuni diferite și urmărirea evoluției prețurilor pe o anumită zonă. Pe HQS Imobiliare, afișăm prețul/mp pentru fiecare proprietate și zonă.',
   },
   {
-    question: 'Care sunt cele mai căutate zone din București în 2024?',
+    question: 'Cum compar zonele din București?',
     answer:
-      'În 2024, zonele nordice ale Bucureștiului rămâneau cele mai căutate, cu Aviației, Pipera și Băneasa în topul preferințelor, urmate de zonele centrale precum Dorobanți și Victoriei. Sectorul 6 înregistra o creștere a cererii datorită prețurilor mai accesibile și a noilor proiecte rezidențiale. Zonele cu acces la metrou, precum Militari sau Drumul Taberei, continuau să fie foarte apreciate de familii.',
+      'Nu publicăm clasamente de zone fără sursă. Pe pagina fiecărei zone găsești mediana €/m² calculată din anunțurile reale ale platformei, cu numărul de anunțuri (n=) și data calculului, plus transport, școli și parcuri din OpenStreetMap. Compară zonele pe aceste cifre și pe timpul de drum până la destinația ta, nu pe reputație.',
   },
   {
     question: 'Cât durează în medie o tranzacție imobiliară?',
     answer:
-      'O tranzacție imobiliară standard durează în medie 4–6 săptămâni de la semnarea precontractului până la predarea cheilor. Dacă este implicat un credit ipotecar, procesul se poate prelungi la 8–12 săptămâni din cauza aprobării bancare și a evaluării proprietății. Factori precum obținerea extraselor de carte funciară sau verificările juridice pot adăuga încă 1–2 săptămâni.',
+      'Durata depinde de pașii implicați: verificarea documentelor, eventuala aprobare a creditului și evaluarea băncii, obținerea extraselor de carte funciară și programarea la notar. Nu promitem un termen mediu; în dosarul de tranzacție urmărești fiecare pas și responsabilul lui, ca să vezi unde se află procesul tău.',
   },
   {
     question: 'Ce avantaje oferă creditele ipotecare în prezent?',
     answer:
-      'Condițiile creditelor ipotecare variază în funcție de bancă și de profilul solicitantului; unele bănci oferă perioade de grație sau avansuri reduse pentru prima locuință. Prin programul Noua Casă, cumpărătorii pot accesa finanțare garantată de stat, cu dobândă subvenționată parțial. Verificați condițiile actuale direct la bancă înainte de a lua o decizie.',
+      'Condițiile creditelor ipotecare variază în funcție de bancă și de profilul solicitantului. Prin programul Noua Casă, finanțarea beneficiază de garanție de stat, în limitele și condițiile programului; dobânda și costurile totale se stabilesc de bancă. Verificați condițiile actuale direct la bancă înainte de a lua o decizie.',
   },
   {
     question: 'Cum pot verifica istoricul unui imobil?',
@@ -44,7 +44,7 @@ const faqItems = [
   {
     question: 'Care sunt costurile suplimentare la cumpărarea unui apartament?',
     answer:
-      'Pe lângă prețul de cumpărare, trebuie să aveți în vedere taxa de notar (0,5–1%), comisionul agenției imobiliare (1–3%), taxele de intabulare și cadastru (aprox. 100–300 RON). Dacă achiziționați printr-un credit, adăugați costul evaluării proprietății (300–600 RON), comisionul de analiză dosar și asigurarea obligatorie a imobilului. În total, bugetați încă 3–5% din prețul proprietății pentru cheltuieli auxiliare.',
+      'Pe lângă prețul de cumpărare, bugetați: onorariul notarial și taxele de intabulare, comisionul agenției dacă este cazul (în anunțurile noastre îl afișăm când este declarat), iar la credit — evaluarea proprietății, comisioanele băncii și asigurările cerute. Sumele exacte se confirmă în scris de notar, bancă și agenție înainte de semnare; în pagina proprietății arătăm costurile cunoscute și le listăm separat pe cele necunoscute, fără estimări inventate.',
   },
 ]
 

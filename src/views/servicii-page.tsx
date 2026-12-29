@@ -344,7 +344,7 @@ export function ServiciiPage() {
           <div className="mb-8 text-center">
             <Badge variant="outline">Pachete recomandate</Badge>
             <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Mai puține decizii, un plan coerent</h2>
-            <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">Pachetele grupează serviciile care funcționează bine împreună. Conținutul final se confirmă înainte de începerea lucrului.</p>
+            <p className="mx-auto mt-2 max-w-2xl text-muted-foreground">Pachetele grupează serviciile care funcționează bine împreună. Nu afișăm prețuri fixe: costul depinde de proprietate și se confirmă în scris înainte de începerea lucrului. Trimiterea unei cereri nu te obligă la nimic.</p>
           </div>
           <div className="grid gap-5 lg:grid-cols-3">
             {PACKAGES.map((item) => (

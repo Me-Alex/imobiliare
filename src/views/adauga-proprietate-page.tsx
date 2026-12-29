@@ -30,6 +30,11 @@ import { PropertyForm } from '@/components/property/property-form'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import type { PropertyFormData } from '@/lib/property-form-data'
 import {
+  hasAnyBlur,
+  isBlurSchemaMissingError,
+  sanitizeBlurUrls,
+} from '@/lib/gallery-blur'
+import {
   clearPropertyPublicationDraft,
   propertyPublicationDraftKey,
 } from '@/lib/property-publication-draft'
@@ -456,11 +461,31 @@ export function AdaugaProprietatePage() {
           year_built: form.yearBuilt ? parseInt(form.yearBuilt) : null,
           cover_image_url: publishedGalleryUrls[0] || form.coverUrl || null,
           gallery_urls: publishedGalleryUrls,
+          // Parallel blur placeholders (slice 9), aligned by index so
+          // the data:-URL → storage rewrite cannot detach them.
+          ...(hasAnyBlur(
+            sanitizeBlurUrls(form.galleryBlurUrls, publishedGalleryUrls.length),
+          )
+            ? {
+                gallery_blur_urls: sanitizeBlurUrls(
+                  form.galleryBlurUrls,
+                  publishedGalleryUrls.length,
+                ),
+              }
+            : {}),
           transaction_type: form.transaction,
           published_at: new Date().toISOString(),
         }
 
-        const { error: propertyError } = await supabase.from('properties').insert([supabaseData])
+        let { error: propertyError } = await supabase.from('properties').insert([supabaseData])
+        if (propertyError && isBlurSchemaMissingError(propertyError)) {
+          // Pre-migration grace: publish without blur placeholders.
+          const { gallery_blur_urls: _dropped, ...baseData } =
+            supabaseData as Record<string, unknown>
+          ;({ error: propertyError } = await supabase
+            .from('properties')
+            .insert([baseData]))
+        }
         if (propertyError) {
           console.warn('Supabase property save skipped:', propertyError.message)
           toast.warning('Anunțul nu a fost publicat', {

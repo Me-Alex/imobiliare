@@ -83,7 +83,8 @@ export function RecentlyViewed() {
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-muted-foreground" />
-            <h2 className="text-lg font-semibold">Recent Vizualizate</h2>
+            <h2 className="text-lg font-semibold">Recent vizualizate</h2>
+            <span className="text-xs text-muted-foreground">(istoric salvat doar în acest browser)</span>
           </div>
           <Button
             variant="ghost"
@@ -92,7 +93,7 @@ export function RecentlyViewed() {
             onClick={handleClearHistory}
           >
             <X className="h-4 w-4 mr-1" />
-            Sterge istoric
+            Șterge istoricul
           </Button>
         </div>
 

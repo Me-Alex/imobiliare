@@ -53,27 +53,22 @@ image once to the local `/property-placeholder.svg`
 (`src/components/property/fallback-image.tsx`,
 `fallbackSrcFor`) instead of showing a broken-image glyph.
 
-## Blur placeholders — generated, not yet stored
+## Blur placeholders — generated and stored (Phase 7 slice 9)
 
-The uploader generates a real blur placeholder from each uploaded
-image (16 px longest edge, JPEG data URL) and uses it as the gallery
-preview background. It is **not persisted**: `properties.gallery_urls`
-is a string array with no parallel metadata column, and inventing a
-side channel (URL fragments, localStorage) would be worse than the
-gap. Storage design when wanted, following the established migration
-pattern:
+The uploader generates a real blur placeholder from each processed
+upload (16 px longest edge, JPEG data URL). It persists in
+`properties.gallery_blur_urls` (jsonb, parallel to `gallery_urls`,
+nullable entries; migration `20261229040000`, 9th in the manual
+queue). Alignment is by index, so the data:-URL → storage-URL rewrite
+at publish cannot detach a blur from its photo. Remote-URL photos get
+null — no placeholder is invented for a photo we did not process.
 
-1. Idempotent migration adding `gallery_blur_urls jsonb` (parallel to
-   `gallery_urls`, same length, nullable entries) — next in the manual
-   apply queue.
-2. Read path: add to the property select with the existing
-   missing-column grace fallback (pre-migration = no blur, exactly as
-   today); expose as `Property.galleryBlurUrls`.
-3. Write paths: uploader returns blur alongside URLs; create
-   (`adauga-proprietate-page`) and edit (`managed-properties`) persist
-   both arrays; retry without the column pre-migration.
-4. Display: `next/image` `placeholder="blur"` + `blurDataURL` on card
-   and detail hero.
+- Reads select the column with missing-column grace (pre-migration =
+  no blur, exactly as before); writes retry without it.
+- Display: card uses `next/image` `placeholder="blur"`; detail
+  hero/thumbnails show it behind the loading image.
+- Entries are validated app-side (`src/lib/gallery-blur.ts`): small
+  inline JPEG/WebP data URLs only.
 
 ## Known limits / future work
 
