@@ -44,7 +44,9 @@ export async function GET(request: NextRequest) {
       href:
         row.kind === 'deal_message'
           ? `/cont/tranzactii?deal=${row.alertId}`
-          : `/proprietati/${row.propertySlug}`,
+          : row.kind === 'viewing_request'
+            ? '/cont/vizionari'
+            : `/proprietati/${row.propertySlug}`,
       read: row.readAt != null,
       createdAt:
         row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),

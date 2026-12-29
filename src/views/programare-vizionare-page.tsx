@@ -11,61 +11,17 @@ import {
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
-import { loadFromLS, saveToLS, generateId } from '@/lib/storage'
-import { LS_KEYS, DEFAULT_STAFF } from '@/lib/constants'
-import type { StaffMember, AvailabilitySlot, UserProperty } from '@/lib/types'
+import type { UserProperty } from '@/lib/types'
 import { toast } from 'sonner'
 import { PageContainer, PageHero, PageShell, PageSurface } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
-import { toDateString } from '@/lib/utils'
 import { StepIndicator } from '@/components/vizionare/step-indicator'
 import { PropertyPickerStep } from '@/components/vizionare/property-picker-step'
-import { StaffDatePickerStep } from '@/components/vizionare/staff-date-picker-step'
+import { StaffDatePickerStep, type ViewingSelection } from '@/components/vizionare/staff-date-picker-step'
+import { bucharestWallToInstant, preferredDayPart } from '@/lib/viewing-availability'
+import { supabase } from '@/lib/supabase'
 import { ConfirmationStep } from '@/components/vizionare/confirmation-step'
 import { createViewing, getAgencyLegalProfile } from '@/lib/viewing-documents'
-// ─── Seed availability helper ────────────────────────────────────────────────
-
-function seedAvailability() {
-  const existing = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
-  if (existing.length > 0) return
-
-  const now = new Date()
-  const slots: AvailabilitySlot[] = []
-  const times = [
-    ['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'],
-    ['13:00', '14:00'], ['14:00', '15:00'], ['15:00', '16:00'],
-    ['16:00', '17:00'],
-  ]
-
-  for (let d = 1; d <= 14; d++) {
-    const date = new Date(now)
-    date.setDate(date.getDate() + d)
-    const dayOfWeek = date.getDay() // 0=Sun
-    if (dayOfWeek === 0) continue // Skip Sundays
-
-    const dateStr = toDateString(date)
-    const activeStaff = DEFAULT_STAFF.filter(s => s.isActive)
-    const shuffledTimes = [...times].sort(() => Math.random() - 0.5)
-
-    for (const staff of activeStaff) {
-      const numSlots = 3 + Math.floor(Math.random() * 3)
-      for (let t = 0; t < Math.min(numSlots, shuffledTimes.length); t++) {
-        slots.push({
-          id: generateId(),
-          staffId: staff.id,
-          date: dateStr,
-          startTime: shuffledTimes[t]?.[0] ?? '',
-          endTime: shuffledTimes[t]?.[1] ?? '',
-          isBooked: false,
-          bookedBy: null,
-          bookedByName: null,
-        })
-      }
-    }
-  }
-  saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots)
-}
-
 // ─── Main Page ──────────────────────────────────────────────────────────────
 
 export function ProgramareVizionarePage() {
@@ -78,9 +34,7 @@ export function ProgramareVizionarePage() {
       ? { id: vizionarePropertyId, title: vizionarePropertyTitle } as UserProperty
       : null
   )
-  const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null)
-  const [selectedDate, setSelectedDate] = useState<string | null>(null)
-  const [selectedSlot, setSelectedSlot] = useState<AvailabilitySlot | null>(null)
+  const [selection, setSelection] = useState<ViewingSelection | null>(null)
   const [notes, setNotes] = useState('')
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [privacyAccepted, setPrivacyAccepted] = useState(false)
@@ -88,9 +42,7 @@ export function ProgramareVizionarePage() {
   const [privacyNoticeVersion, setPrivacyNoticeVersion] = useState<string | null>(null)
   const [complianceLoading, setComplianceLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  // Seed availability on first render
   useEffect(() => {
-    seedAvailability()
     getAgencyLegalProfile()
       .then((agency) => {
         if (agency?.status === 'ACTIVE' && agency.privacyNoticeUrl) {
@@ -107,71 +59,85 @@ export function ProgramareVizionarePage() {
 
   const handlePropertySelect = (prop: UserProperty) => {
     setSelectedProperty(prop)
-    setSelectedStaff(null)
-    setSelectedDate(null)
-    setSelectedSlot(null)
+    setSelection(null)
     setNotes('')
     setTermsAccepted(false)
     setPrivacyAccepted(false)
   }
 
-  const handleStaffSelect = (staff: StaffMember) => {
-    setSelectedStaff(staff)
-    setSelectedDate(null)
-    setSelectedSlot(null)
-  }
-
-  const handleDateSelect = (date: string) => {
-    setSelectedDate(date)
-    setSelectedSlot(null)
-  }
-
-  const handleSlotSelect = (slot: AvailabilitySlot) => {
-    setSelectedSlot(slot)
-  }
-
   const handleSubmit = async () => {
-    if (!user || !selectedProperty || !selectedStaff || !selectedDate || !selectedSlot) return
+    if (!user || !selectedProperty || !selection) return
     if (!termsAccepted || !privacyAccepted || !privacyNoticeUrl) {
       toast.error('Acceptă regulile programării și informarea de confidențialitate.')
       return
     }
 
+    const dayPart = selection.mode === 'request'
+      ? preferredDayPart(selection.dayPart)
+      : null
+    const startInstant = selection.mode === 'slot'
+      ? new Date(selection.slot.startAt)
+      : dayPart
+        ? bucharestWallToInstant(selection.date, dayPart.startTime)
+        : null
+    const endInstant = selection.mode === 'slot'
+      ? new Date(selection.slot.endAt)
+      : dayPart
+        ? bucharestWallToInstant(selection.date, dayPart.endTime)
+        : null
+    if (!startInstant || !endInstant) {
+      toast.error('Intervalul selectat nu este valid.')
+      return
+    }
+
     setIsSubmitting(true)
     try {
-      await createViewing({
+      const viewing = await createViewing({
         user,
         propertyId: selectedProperty.id,
         propertyTitle: selectedProperty.title,
-        staffId: selectedStaff.id,
-        staffName: selectedStaff.name,
-        date: selectedDate,
-        startTime: selectedSlot.startTime,
-        endTime: selectedSlot.endTime,
-        notes: notes.trim(),
+        staffId: selection.mode === 'slot' ? selection.slot.agentId : null,
+        staffName: selection.mode === 'slot' ? selection.slot.agentName : null,
+        startAt: startInstant.toISOString(),
+        endAt: endInstant.toISOString(),
+        notes: [
+          selection.mode === 'request' && dayPart
+            ? `Preferință (cerere, interval neconfirmat): ${selection.date}, ${dayPart.label}.`
+            : null,
+          notes.trim() || null,
+        ].filter(Boolean).join('\n'),
         termsAccepted,
         privacyAccepted,
       })
 
-      // Availability remains local for the current MVP, while the appointment
-      // itself is now persisted and protected by Supabase RLS.
-      const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
-      const slotIndex = slots.findIndex(s => s.id === selectedSlot.id)
-      const bookedSlot = slotIndex !== -1 ? slots[slotIndex] : undefined
-      if (bookedSlot) {
-        bookedSlot.isBooked = true
-        bookedSlot.bookedBy = user.id
-        bookedSlot.bookedByName = user.user_metadata?.full_name || user.email || ''
-        saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots)
+      // Best-effort agent notification; the request itself is saved
+      // and visible in the team agenda either way.
+      try {
+        const { data: sessionData } = await supabase.auth.getSession()
+        const token = sessionData.session?.access_token
+        if (token) {
+          await fetch('/api/viewings/notify', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ appointmentId: viewing.id }),
+          })
+        }
+      } catch {
+        // Notification failure never undoes a saved request.
       }
 
       setVizionareProperty(null, null)
-      toast.success('Vizionare programată cu succes!', {
-        description: `Vei fi contactat de ${selectedStaff.name} pentru confirmare.`,
+      toast.success('Cerere de vizionare trimisă', {
+        description: selection.mode === 'slot'
+          ? `${selection.slot.agentName} confirmă cererea înainte de vizionare.`
+          : 'Echipa alocă un agent și confirmă cererea sau propune altă oră.',
       })
       navigateTo('vizionarile-mele')
     } catch (error) {
-      toast.error('Vizionarea nu a putut fi programată.', {
+      toast.error('Cererea nu a putut fi trimisă.', {
         description: error instanceof Error ? error.message : undefined,
       })
     } finally {
@@ -180,7 +146,7 @@ export function ProgramareVizionarePage() {
   }
 
   const canProceedStep2 = !!selectedProperty
-  const canProceedStep3 = !!selectedStaff && !!selectedDate && !!selectedSlot && !!selectedSlot.id
+  const canProceedStep3 = !!selection
   const handleStepClick = (newStep: number) => {
     if (newStep === 1) {
       setStep(1)
@@ -265,21 +231,16 @@ export function ProgramareVizionarePage() {
 
               {step === 2 && (
                 <StaffDatePickerStep
-                  selectedStaffId={selectedStaff?.id ?? null}
-                  selectedDate={selectedDate}
-                  selectedSlotId={selectedSlot?.id ?? null}
-                  onStaffSelect={handleStaffSelect}
-                  onDateSelect={handleDateSelect}
-                  onSlotSelect={handleSlotSelect}
+                  propertyReference={selectedProperty?.id ?? null}
+                  selection={selection}
+                  onSelect={setSelection}
                 />
               )}
 
-              {step === 3 && selectedProperty && selectedStaff && selectedDate && selectedSlot && (
+              {step === 3 && selectedProperty && selection && (
                 <ConfirmationStep
                   property={selectedProperty}
-                  staff={selectedStaff}
-                  date={selectedDate}
-                  slot={selectedSlot}
+                  selection={selection}
                   notes={notes}
                   onNotesChange={setNotes}
                   termsAccepted={termsAccepted}

@@ -3,29 +3,6 @@ import type { PropertyPriceRange } from './property-price-range'
 import type { PropertyTrustFields } from './trust-fields'
 import type { VirtualTour } from '@/lib/virtual-tours'
 
-// Staff Member
-export interface StaffMember {
-  id: string
-  name: string
-  email: string
-  phone: string
-  role: string
-  avatarInitials: string
-  isActive: boolean
-}
-
-// Availability Slot
-export interface AvailabilitySlot {
-  id: string
-  staffId: string
-  date: string // YYYY-MM-DD
-  startTime: string // HH:mm
-  endTime: string // HH:mm
-  isBooked: boolean
-  bookedBy: string | null // user id
-  bookedByName: string | null
-}
-
 // Vizionare (viewing appointment)
 export interface Vizionare {
   id: string

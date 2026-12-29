@@ -11,11 +11,9 @@ import { ViewingDialogContent } from '@/components/dialogs/viewing-dialog-conten
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
-import { loadFromLS, saveToLS } from '@/lib/storage'
-import { LS_KEYS } from '@/lib/constants'
 import { formatDateRO } from '@/lib/utils'
 import type { AccountRole } from '@/lib/account-roles'
-import type { Vizionare, AvailabilitySlot } from '@/lib/types'
+import type { Vizionare } from '@/lib/types'
 import { VizionareFeedbackDialog } from '@/components/dialogs/vizionare-feedback-dialog'
 import { toast } from 'sonner'
 import { PageContainer, PageShell } from '@/components/layout'
@@ -154,11 +152,6 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
   const actionFailure = (id: string, error: unknown) => {
     if (alive.current) setActionErrors(current => ({ ...current, [id]: error instanceof Error ? error.message : 'Verifică conexiunea și încearcă din nou.' }))
   }
-  const releaseLocalSlot = (viewing: Vizionare) => {
-    const slots = loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
-    const slot = slots.find(item => item.staffId === viewing.staffId && item.date === viewing.date && item.startTime === viewing.startTime && item.isBooked)
-    if (slot) { slot.isBooked = false; slot.bookedBy = null; slot.bookedByName = null; saveToLS(LS_KEYS.STAFF_AVAILABILITY, slots) }
-  }
   const updateStatus = (id: string, status: Vizionare['status'], reason?: string) => {
     if (alive.current) setVizionari(items => items.map(item => item.id === id ? { ...item, status, ...(reason ? { cancellationReason: reason } : {}) } : item))
   }
@@ -187,8 +180,6 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     try {
       await (actor === 'agency' ? cancelViewingByAgent(id, reason) : cancelViewing(id, reason || 'Anulare solicitată de client'))
       if (!alive.current) return
-      const viewing = vizionari.find(item => item.id === id)
-      if (viewing) releaseLocalSlot(viewing)
       updateStatus(id, actor === 'agency' ? 'cancelled_by_agent' : 'cancelled_by_client', reason)
       setCancelRequest(null)
       setCancelReason('')
@@ -204,7 +195,6 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
       if (activeAppointment) {
         await cancelViewing(viewing.id, 'Anulată pentru reprogramare')
         if (!alive.current) return
-        releaseLocalSlot(viewing)
       }
       if (!alive.current) return
       setRescheduleRequest(null)
