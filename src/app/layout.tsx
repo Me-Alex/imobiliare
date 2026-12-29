@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Archivo, Fraunces } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/auth-context";
 import { siteUrl } from "@/lib/seo";
+import { PwaManager } from "@/components/pwa-manager";
 
 // Editorial display face for headlines/zone pages. latin-ext carries
 // Romanian diacritics (ă â î ș ț); latin alone would fall back mid-word.
@@ -18,7 +19,19 @@ const archivo = Archivo({
   subsets: ["latin", "latin-ext"],
 });
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#faf6ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#171410" },
+  ],
+};
+
 export const metadata: Metadata = {
+  applicationName: "HQS Imobiliare",
+  appleWebApp: { capable: true, title: "HQS Imobiliare", statusBarStyle: "default" },
+  // Icon links come from the src/app/icon.tsx + apple-icon.tsx
+  // conventions (runtime-rendered, no committed PNG binaries);
+  // manifest icons are route handlers under src/app/icons/.
   // siteUrl() validates NEXT_PUBLIC_SITE_URL and falls back to the
   // workers.dev origin, so a malformed variable cannot crash the build.
   metadataBase: new URL(siteUrl()),
@@ -48,7 +61,7 @@ export const metadata: Metadata = {
     locale: "ro_RO",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "HQS Imobiliare | Proprietăți în București",
     description:
       "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
@@ -76,6 +89,7 @@ export default function RootLayout({
         className={`${fraunces.variable} ${archivo.variable} antialiased bg-background text-foreground`}
       >
         <AuthProvider>{children}</AuthProvider>
+        <PwaManager />
       </body>
     </html>
   );

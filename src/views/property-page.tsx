@@ -46,6 +46,8 @@ import {
   PriceContextBlock,
   TrustChecklist,
 } from '@/components/property/listing-trust'
+import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
+import { transactionKind } from '@/lib/zone-evidence'
 import { PropertyCard } from '@/components/property/property-card'
 import { FallbackImage } from '@/components/property/fallback-image'
 import { blurForImageUrl } from '@/lib/gallery-blur'
@@ -305,6 +307,12 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
             <Section title="Cât te costă, de fapt" icon={Clock3}>
               <AffordabilityBlock property={property} />
             </Section>
+
+            {transactionKind(property.transaction) === 'sale' ? (
+              <Section title="Ofertă și cost total de achiziție" icon={Scale}>
+                <OfferCostsCalculator property={property} candidates={candidateProperties} />
+              </Section>
+            ) : null}
 
             <Section title={`Localizare în ${property.zone}`} icon={MapPin}>
               {property.lat !== null && property.lng !== null ? (

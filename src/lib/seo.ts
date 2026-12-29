@@ -124,6 +124,9 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/calculator-ipotecar', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/despre-noi', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
+  // English read-only foundation (Phase 9 slice 2).
+  { path: '/en', priority: 0.6, changeFrequency: 'weekly' },
+  { path: '/en/properties', priority: 0.6, changeFrequency: 'weekly' },
 ]
 
 /**
