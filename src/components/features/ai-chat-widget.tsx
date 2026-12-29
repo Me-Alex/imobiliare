@@ -5,17 +5,27 @@ import { Bot, MessageCircle, Send, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
+interface ChatSource {
+  slug: string
+  title: string
+  zone: string
+  price: number
+  currency: string
+}
+
 interface ChatMessage {
   id: string
   role: 'user' | 'ai'
   content: string
+  sources?: ChatSource[]
+  generatedBy?: 'ai' | 'catalogue'
 }
 
 const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'ai',
   content:
-    'Salut! Sunt asistentul tău HQS Imobiliare. Poți să mă întrebi despre proprietăți, zone, prețuri sau orice altceva legat de piața imobiliară din București.',
+    'Salut! Răspund doar din anunțurile publicate în catalog — cu surse citate, fără prețuri inventate. Întreabă-mă, de exemplu: „apartament cu 2 camere în Militari sub 120.000 euro”.',
 }
 
 interface AIChatWidgetProps {
@@ -24,7 +34,7 @@ interface AIChatWidgetProps {
   onOpenChange: (open: boolean) => void
 }
 
-function TypingIndicator() {
+function LoadingIndicator() {
   return (
     <div className="flex items-center gap-1.5 px-4 py-3">
       <span className="h-2 w-2 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
@@ -73,7 +83,16 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
       const res = await fetch('/api/ai-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({
+          message: trimmed,
+          history: messages
+            .filter((msg) => msg.id !== 'welcome')
+            .slice(-12)
+            .map((msg) => ({
+              role: msg.role === 'user' ? 'user' : 'assistant',
+              content: msg.content.slice(0, 1_000),
+            })),
+        }),
       })
 
       const data = await res.json()
@@ -81,7 +100,9 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         role: 'ai',
-        content: data.reply || 'Nu am putut genera un răspuns.',
+        content: data.reply || data.error || 'Nu am putut genera un răspuns.',
+        sources: Array.isArray(data.sources) ? data.sources : undefined,
+        generatedBy: data.generatedBy,
       }
 
       setMessages((prev) => [...prev, aiMsg])
@@ -95,7 +116,7 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
     } finally {
       setLoading(false)
     }
-  }, [input, loading])
+  }, [input, loading, messages])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -122,7 +143,7 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
                 </div>
                 <div>
                   <h3 className="text-sm font-semibold leading-tight">Asistent HQS Imobiliare</h3>
-                  <p className="text-[11px] text-muted-foreground">Online • Răspunde rapid</p>
+                  <p className="text-[11px] text-muted-foreground">Răspunde doar din anunțurile publicate</p>
                 </div>
               </div>
               <Button
@@ -150,7 +171,25 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
                         : 'bg-muted text-muted-foreground rounded-bl-md'
                     }`}
                   >
-                    {msg.content}
+                    <span className="whitespace-pre-line">{msg.content}</span>
+                    {msg.sources && msg.sources.length > 0 && (
+                      <span className="mt-2 block space-y-1 border-t border-border/40 pt-2">
+                        {msg.sources.map((source) => (
+                          <a
+                            key={source.slug}
+                            href={`/proprietati/${encodeURIComponent(source.slug)}`}
+                            className="block text-xs font-medium text-primary underline-offset-2 hover:underline"
+                          >
+                            {source.title} · {source.zone} · {source.price.toLocaleString('ro-RO')} {source.currency}
+                          </a>
+                        ))}
+                        <span className="block text-[10px] text-muted-foreground">
+                          {msg.generatedBy === 'ai'
+                            ? 'Răspuns generat cu AI, verificat față de catalog.'
+                            : 'Răspuns construit direct din catalog, fără AI.'}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -159,7 +198,7 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
                   className="animate-rise-in flex justify-start"
                 >
                   <div className="bg-muted rounded-2xl rounded-bl-md">
-                    <TypingIndicator />
+                    <LoadingIndicator />
                   </div>
                 </div>
               )}

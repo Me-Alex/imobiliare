@@ -239,6 +239,15 @@ export interface AdminDashboardData {
   redemptions: AdminCoinRedemptionRow[]
   audit: AdminAuditRow[]
   legalProfile: AdminLegalProfileRow | null
+  /**
+   * Stats are computed from bounded recent-row windows, not full-table
+   * counts. `truncated` names windows that hit their limit, so those
+   * figures are lower bounds and must be labelled as such.
+   */
+  statsBasis: {
+    limits: Record<string, number>
+    truncated: string[]
+  }
   stats: {
     totalUsers: number
     activeUsers: number
@@ -267,4 +276,26 @@ export interface AdminDashboardData {
     legalProfileReady: boolean
     warnings: string[]
   }
+}
+
+export const ADMIN_STATS_LIMITS: Record<string, number> = {
+  users: 200,
+  properties: 200,
+  leads: 200,
+  appointments: 200,
+  deals: 200,
+  documentRequirements: 300,
+  legalRequests: 100,
+  templates: 100,
+  redemptions: 100,
+  contacts: 100,
+  newsletters: 100,
+  alerts: 100,
+}
+
+export function computeStatsBasis(counts: Record<string, number>): AdminDashboardData['statsBasis'] {
+  const truncated = Object.entries(ADMIN_STATS_LIMITS)
+    .filter(([key, limit]) => (counts[key] ?? 0) >= limit)
+    .map(([key]) => key)
+  return { limits: { ...ADMIN_STATS_LIMITS }, truncated }
 }

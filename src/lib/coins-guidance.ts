@@ -187,8 +187,8 @@ const ROLE_EARNING_PATHS: Record<AccountRole, readonly CoinGuidanceStep[]> = {
     {
       id: 'publish',
       title: 'Publică proprietatea complet',
-      description: 'Adaugă date, fotografii, hartă și tur virtual ca anunțul să fie ușor de aprobat.',
-      coinsLabel: coinLabel(COIN_EARN_RULES.add_property.coins),
+      description: 'Adaugă date, fotografii, hartă și tur virtual ca anunțul să fie ușor de aprobat. Publicarea nu acordă monede.',
+      coinsLabel: 'fără monede',
       page: 'adauga-proprietate',
       actionLabel: 'Publică',
     },
@@ -213,8 +213,8 @@ const ROLE_EARNING_PATHS: Record<AccountRole, readonly CoinGuidanceStep[]> = {
     {
       id: 'portfolio',
       title: 'Adaugă proprietăți în portofoliu',
-      description: 'Publicarea corectă face lead-urile și vizionările mai ușor de urmărit.',
-      coinsLabel: coinLabel(COIN_EARN_RULES.add_property.coins),
+      description: 'Publicarea corectă face lead-urile și vizionările mai ușor de urmărit. Publicarea nu acordă monede.',
+      coinsLabel: 'fără monede',
       page: 'adauga-proprietate',
       actionLabel: 'Adaugă proprietate',
     },

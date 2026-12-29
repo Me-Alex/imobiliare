@@ -23,13 +23,16 @@ export const EARN_ICONS: Record<string, React.ComponentType<{ className?: string
   price_alert: BellRing,
 }
 
+// Actions with a live server-verified award path (daily claim RPC,
+// favorite trigger, appointment status trigger). Anything else must
+// not be promised in the UI.
 export const VERIFIED_EARN_ACTIONS = new Set([
-  'view_property',
+  'welcome_bonus',
+  'daily_login',
+  'daily_streak_bonus',
   'favorite',
   'book_viewing',
   'complete_viewing',
-  'newsletter',
-  'add_property',
 ])
 
 export const REDEMPTION_STATUS: Record<CoinRedemption['status'], { label: string; className: string }> = {
