@@ -47,6 +47,7 @@ import {
   TrustChecklist,
 } from '@/components/property/listing-trust'
 import { PropertyCard } from '@/components/property/property-card'
+import { FallbackImage } from '@/components/property/fallback-image'
 import { OsmNearby } from '@/components/osm-nearby'
 import { CommuteDetail } from '@/components/property/commute-panel'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
@@ -516,7 +517,7 @@ function PropertyGallery({
   return (
     <section className="relative bg-muted" aria-label="Galerie foto proprietate">
       <div className="relative aspect-[4/3] overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]">
-        <img
+        <FallbackImage
           loading="eager"
           fetchPriority="high"
           decoding="async"
@@ -555,7 +556,7 @@ function PropertyGallery({
         <div className="flex gap-2 overflow-x-auto border-b bg-background px-4 py-3">
           {images.map((image, index) => (
             <button key={`${image}-${index}`} type="button" onClick={() => setCurrentImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage} className={`h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-all ${index === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-65 hover:opacity-100'}`}>
-              <img loading="lazy" decoding="async" src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
+              <FallbackImage loading="lazy" decoding="async" src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

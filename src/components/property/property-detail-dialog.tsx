@@ -14,6 +14,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { FallbackImage } from '@/components/property/fallback-image'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -226,7 +227,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
         aria-label="Expandeaza galeria"
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(currentImage) } }}
       >
-        <img loading="eager" decoding="async"
+        <FallbackImage loading="eager" decoding="async"
           src={images[currentImage] || coverImage}
           alt={`${title} - Imaginea ${currentImage + 1}`}
           className="w-full h-full object-cover transition-opacity duration-300"
@@ -290,9 +291,11 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
             <button
               key={i}
               onClick={() => setCurrentImage(i)}
+              aria-label={`Afișează fotografia ${i + 1}`}
+              aria-current={i === currentImage}
               className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
-              <img loading="lazy" decoding="async" src={img} alt="" className="w-full h-full object-cover" />
+              <FallbackImage loading="lazy" decoding="async" src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
