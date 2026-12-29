@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { generateListingContent, regenerateListingVariant } from '@/lib/ai-listing'
 import { requireAccountRole } from '@/lib/server-admin-auth'
+import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
+import { rateLimitResponse } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -27,34 +29,20 @@ const requestSchema = z.object({
   variantIndex: z.number().int().min(0).max(2).optional(),
 })
 
-const RATE_LIMIT_WINDOW_MS = 60_000
-const RATE_LIMIT_MAX = 8
-const requestsByIp = new Map<string, number[]>()
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now()
-  const recent = (requestsByIp.get(ip) || []).filter((timestamp) => timestamp > now - RATE_LIMIT_WINDOW_MS)
-  if (recent.length >= RATE_LIMIT_MAX) {
-    requestsByIp.set(ip, recent)
-    return true
-  }
-  recent.push(now)
-  requestsByIp.set(ip, recent)
-  return false
-}
-
 export async function POST(request: NextRequest) {
   const account = await requireAccountRole(request, ['OWNER', 'AGENT', 'ADMIN'])
   if ('response' in account) return account.response
 
-  const ip = request.headers.get('cf-connecting-ip')
-    || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || 'unknown'
-
-  if (isRateLimited(ip)) {
-    return NextResponse.json(
-      { error: 'Ai generat mai multe variante într-un timp scurt. Încearcă din nou peste un minut.' },
-      { status: 429 },
+  // Cost-bearing (AI generation), authenticated: global D1 count,
+  // fail closed if the store is down.
+  const limit = await checkGlobalRateLimit(request, {
+    route: 'ai-listing-description', windowMs: 60_000, max: 8, onStoreFailure: 'closed',
+  })
+  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
+  if (limit.limited) {
+    return rateLimitResponse(
+      limit,
+      'Ai generat mai multe variante într-un timp scurt. Încearcă din nou peste un minut.',
     )
   }
 

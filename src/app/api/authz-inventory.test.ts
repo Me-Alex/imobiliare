@@ -40,6 +40,7 @@ const CLASSIFICATION: Record<string, Classification> = {
   'appointments-v2/route.ts': 'authenticated',
   'appointments-v2/signatures/[id]/route.ts': 'authenticated',
   'appointments-v2/signatures/route.ts': 'authenticated',
+  'commute/route.ts': 'public-rate-limited',
   'contact/route.ts': 'public-rate-limited',
   'deals/messages/notify/route.ts': 'authenticated',
   'geocode/route.ts': 'public-rate-limited',

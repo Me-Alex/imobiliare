@@ -76,6 +76,8 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
       virtualTourFilter: f.virtualTourFilter ?? 'all',
       sort: f.sort || '',
       mapPolygon: f.mapPolygon ?? null,
+      commuteDestination: null,
+      commuteMaxMinutes: null,
     })
     window.history.pushState(null, '', catalogUrl)
     useAppStore.setState({ currentPage: 'proprietati' })

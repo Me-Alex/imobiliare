@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
+import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
+import { rateLimitResponse } from '@/lib/rate-limit'
 
 // ── ZAI singleton ─────────────────────────────────────────────
 let zaiPromise: ReturnType<typeof ZAI.create> | null = null
@@ -7,34 +9,6 @@ let zaiPromise: ReturnType<typeof ZAI.create> | null = null
 function getZAI() {
   zaiPromise ??= ZAI.create()
   return zaiPromise
-}
-
-// ── Simple in-memory rate limiter ─────────────────────────────
-const RATE_LIMIT_WINDOW = 60_000
-const RATE_LIMIT_MAX = 8
-
-const ipTimestamps = new Map<string, number[]>()
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now()
-  let timestamps = ipTimestamps.get(ip)
-
-  if (!timestamps) {
-    timestamps = []
-    ipTimestamps.set(ip, timestamps)
-  }
-
-  const windowStart = now - RATE_LIMIT_WINDOW
-  while (timestamps.length > 0 && timestamps[0]! < windowStart) {
-    timestamps.shift()
-  }
-
-  if (timestamps.length >= RATE_LIMIT_MAX) {
-    return true
-  }
-
-  timestamps.push(now)
-  return false
 }
 
 // ── AI setup ──────────────────────────────────────────────────
@@ -103,12 +77,14 @@ function buildFallback(data: Record<string, unknown>) {
 
 // ── Handler ───────────────────────────────────────────────────
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-  if (isRateLimited(ip)) {
-    return NextResponse.json(
-      { error: 'Prea multe solicitări. Te rog să încerci din nou peste un minut.' },
-      { status: 429 }
-    )
+  // Cost-bearing (AI valuation): global D1 count, fail closed if the
+  // store is down rather than opening an unbounded window.
+  const limit = await checkGlobalRateLimit(request, {
+    route: 'valuation', windowMs: 60_000, max: 8, onStoreFailure: 'closed',
+  })
+  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
+  if (limit.limited) {
+    return rateLimitResponse(limit, 'Prea multe solicitări. Te rog să încerci din nou peste un minut.')
   }
 
   try {

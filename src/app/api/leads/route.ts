@@ -12,11 +12,8 @@ import {
 } from '@/lib/crm'
 import { notifyLeadAssigned, notifyNewLeadToTeam } from '@/lib/notifications'
 import { isValidEmail, normalizeEmail } from '@/lib/validators'
-import { createIpRateLimiter, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
-
-// Even authenticated endpoints benefit from a per-IP ceiling — a single
-// staff session can otherwise flood the CRM in seconds.
-const leadCreateRateLimiter = createIpRateLimiter({ windowMs: 60_000, max: 30 })
+import { rateLimitResponse } from '@/lib/rate-limit'
+import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -94,7 +91,12 @@ export async function POST(request: NextRequest) {
   const staff = await requireStaff(request)
   if ('response' in staff) return staff.response
 
-  const limit = leadCreateRateLimiter.check(getClientIp(request))
+  // Even authenticated endpoints benefit from a per-IP ceiling — a single
+  // staff session can otherwise flood the CRM in seconds. Global D1 count;
+  // memory fallback on D1 outage (never block CRM work on the limiter).
+  const limit = await checkGlobalRateLimit(request, {
+    route: 'leads-create', windowMs: 60_000, max: 30, onStoreFailure: 'memory',
+  })
   if (limit.limited) {
     return rateLimitResponse(
       limit,

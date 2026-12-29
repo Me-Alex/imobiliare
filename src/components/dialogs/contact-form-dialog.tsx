@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Send, Loader2, CheckCircle2 } from 'lucide-react'
 import {
   Dialog,
@@ -123,15 +122,9 @@ function ContactFormDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <AnimatePresence mode="wait">
+        <>
           {isSuccess ? (
-            <motion.div
-              key="success"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="py-12 text-center"
-            >
+            <div key="success" className="animate-scale-in py-12 text-center">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                 <CheckCircle2 className="h-8 w-8 text-primary" />
               </div>
@@ -142,14 +135,9 @@ function ContactFormDialog({
               <Button onClick={() => handleOpenChange(false)} variant="outline">
                 Închide
               </Button>
-            </motion.div>
+            </div>
           ) : (
-            <motion.div
-              key="form"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
+            <div key="form" className="animate-fade-in">
               <DialogHeader>
                 <DialogTitle>Trimite un mesaj</DialogTitle>
                 <DialogDescription>
@@ -274,9 +262,9 @@ function ContactFormDialog({
                   </div>
                 </form>
               </Form>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
+        </>
       </DialogContent>
     </Dialog>
   )

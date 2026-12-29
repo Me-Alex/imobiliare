@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { isValidEmail } from '@/lib/validators'
-import { createIpRateLimiter, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
-
-// 5 submissions per minute per IP — generous for a real visitor, cheap to defeat
-// for an attacker but enough to block casual spam and scripted floods.
-const contactRateLimiter = createIpRateLimiter({ windowMs: 60_000, max: 5 })
+import { rateLimitResponse } from '@/lib/rate-limit'
+import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
 
 export async function POST(request: NextRequest) {
   // ── Rate limit ──────────────────────────────────────────────
-  const ip = getClientIp(request)
-  const limit = contactRateLimiter.check(ip)
+  // 5 submissions/minute/IP, counted globally in D1. Cheap write route:
+  // a D1 outage falls back to the per-isolate cap rather than losing mail.
+  const limit = await checkGlobalRateLimit(request, {
+    route: 'contact', windowMs: 60_000, max: 5, onStoreFailure: 'memory',
+  })
   if (limit.limited) {
     return rateLimitResponse(
       limit,

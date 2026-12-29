@@ -1,6 +1,7 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
 import { parseCatalogParams, type CatalogFilterState } from '@/lib/catalog-url'
 import type { MapBounds, MapPolygon, MapRadius } from '@/lib/map-area'
+import type { CommutePoint } from '@/lib/commute'
 import type { StateCreator } from 'zustand'
 
 export interface FiltersSlice {
@@ -24,6 +25,10 @@ export interface FiltersSlice {
   setMapRadius: (radius: MapRadius | null) => void
   mapPolygon: MapPolygon | null
   setMapPolygon: (polygon: MapPolygon | null) => void
+  commuteDestination: CommutePoint | null
+  setCommuteDestination: (d: CommutePoint | null) => void
+  commuteMaxMinutes: number | null
+  setCommuteMaxMinutes: (m: number | null) => void
   selectedPropertySlug: string | null
   setSelectedPropertySlug: (slug: string | null) => void
   rooms: number
@@ -73,6 +78,10 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
   setMapRadius: (radius) => set({ mapRadius: radius }),
   mapPolygon: initial?.mapPolygon ?? null,
   setMapPolygon: (polygon) => set({ mapPolygon: polygon }),
+  commuteDestination: initial?.commuteDestination ?? null,
+  setCommuteDestination: (d) => set(d ? { commuteDestination: d } : { commuteDestination: null, commuteMaxMinutes: null }),
+  commuteMaxMinutes: initial?.commuteMaxMinutes ?? null,
+  setCommuteMaxMinutes: (m) => set({ commuteMaxMinutes: m }),
   selectedPropertySlug: null,
   setSelectedPropertySlug: (slug) => set({ selectedPropertySlug: slug }),
   rooms: initial?.rooms ?? 0,
@@ -93,6 +102,7 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
     searchQuery: '', selectedZone: '', selectedType: '', priceRange: [0, null],
     rooms: 0, transaction: '', featuredOnly: false, sort: '', minArea: '', maxArea: '',
     virtualTourFilter: 'all', mapBounds: null, mapRadius: null, mapPolygon: null,
+    commuteDestination: null, commuteMaxMinutes: null,
   }),
   setCatalogState: (state) => set({ ...state }),
   }

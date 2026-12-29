@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { motion } from 'framer-motion'
 import { Loader2, Building2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -92,12 +91,9 @@ export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
   }
 
   return (
-    <motion.form
+    <form
       onSubmit={handleSubmit}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="glass-card rounded-2xl p-6 space-y-6"
+      className="animate-rise-in glass-card rounded-2xl p-6 space-y-6"
     >
       <div className="flex items-center gap-3 mb-2">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -201,12 +197,7 @@ export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
 
         {/* Floor (conditional) */}
         {showFloor && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="space-y-2"
-          >
+          <div className="animate-fade-in space-y-2">
             <Label htmlFor="floor">Etaj</Label>
             <Input
               id="floor"
@@ -218,7 +209,7 @@ export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
               onChange={(e) => setFloor(e.target.value)}
               className="h-11"
             />
-          </motion.div>
+          </div>
         )}
 
         {/* Year Built */}
@@ -271,6 +262,6 @@ export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
           </>
         )}
       </Button>
-    </motion.form>
+    </form>
   )
 }

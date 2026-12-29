@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Building2, Lock, Mail, Eye, EyeOff, ArrowRight, Loader2, Shield, User, AlertTriangle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -123,12 +122,7 @@ export function LoginPage() {
 
   return (
     <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center py-12 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="relative w-full max-w-md"
-      >
+      <div className="animate-rise-in relative w-full max-w-md">
         {/* Breadcrumb */}
         <PageBreadcrumb
           items={[{ label: 'Acasă', page: 'acasa' }, { label: isLogin ? 'Autentificare' : 'Înregistrare' }]}
@@ -186,14 +180,9 @@ export function LoginPage() {
           )}
 
           {/* Generic Google error (not provider-related) */}
-          <AnimatePresence>
+          <>
             {googleError && !googleError.isProviderNotEnabled && (
-              <motion.div
-                initial={{ opacity: 0, y: -4, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: 'auto' }}
-                exit={{ opacity: 0, y: -4, height: 0 }}
-                className="mt-4 overflow-hidden"
-              >
+              <div className="animate-fade-in mt-4 overflow-hidden">
                 <div role="alert"
                   className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive flex items-start gap-3">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -207,9 +196,9 @@ export function LoginPage() {
                     <X className="h-4 w-4" />
                   </button>
                 </div>
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
+          </>
 
           <div className="relative my-6">
             <Separator />
@@ -324,19 +313,16 @@ export function LoginPage() {
             </div>
 
             {/* Error message */}
-            <AnimatePresence>
+            <>
               {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: 'auto' }}
-                  exit={{ opacity: 0, y: -4, height: 0 }}
+                <div
                   role="alert"
-                  className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive overflow-hidden"
+                  className="animate-fade-in rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive overflow-hidden"
                 >
                   {error}
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
+            </>
 
             {/* Submit */}
             <Button
@@ -375,7 +361,7 @@ export function LoginPage() {
             <span>HQS Imobiliare</span>
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   )
 }

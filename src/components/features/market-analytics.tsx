@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo } from 'react'
-import { motion } from 'framer-motion'
 import { TrendingUp, BarChart3, PieChartIcon, DollarSign, Clock } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, Pie, PieChart, Cell, XAxis, YAxis, CartesianGrid } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -160,12 +159,7 @@ export function MarketAnalytics() {
   return (
     <section id="analiza" className="py-16 scroll-mt-20 relative overflow-hidden">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-100px' }}
-          transition={{ duration: 0.5 }}
-        >
+        <div className="animate-rise-in">
           <div className="mb-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
             <div>
               <h2 className="text-3xl font-bold tracking-tight">Analiză de piață</h2>
@@ -302,7 +296,7 @@ export function MarketAnalytics() {
               </Card>
             )}
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   )

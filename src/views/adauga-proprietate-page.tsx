@@ -3,7 +3,6 @@
 import { AccountHelp } from '@/components/account/account-help'
 
 import { useState, useCallback, useEffect } from 'react'
-import { motion } from 'framer-motion'
 import {
   Loader2, MapPin, Ruler, BedDouble, Bath, Calendar,
   ArrowLeft, ArrowRight, User, Check, List, Rotate3D, ImageIcon, X,
@@ -592,11 +591,7 @@ export function AdaugaProprietatePage() {
   if (!authLoading && !user) {
     return (
       <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center py-12 px-4">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="glass-card rounded-2xl p-8 text-center max-w-md"
-        >
+        <div className="animate-rise-in glass-card rounded-2xl p-8 text-center max-w-md">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
             <User className="h-7 w-7" />
           </div>
@@ -608,7 +603,7 @@ export function AdaugaProprietatePage() {
             Autentifică-te
             <ArrowLeft className="h-4 w-4 rotate-180" />
           </Button>
-        </motion.div>
+        </div>
       </div>
     )
   }

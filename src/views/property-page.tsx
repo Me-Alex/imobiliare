@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
 import {
   ArrowLeft,
   Bath,
@@ -49,6 +48,7 @@ import {
 } from '@/components/property/listing-trust'
 import { PropertyCard } from '@/components/property/property-card'
 import { OsmNearby } from '@/components/osm-nearby'
+import { CommuteDetail } from '@/components/property/commute-panel'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
@@ -85,6 +85,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     navigateTo,
     setSelectedPropertySlug,
     setLightbox,
+    commuteDestination,
   } = useAppStore()
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
@@ -333,6 +334,14 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   />
                 </div>
               </div>
+              <div className="mt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Timp de drum cu mașina
+                </h3>
+                <div className="mt-3">
+                  <CommuteDetail property={property} destination={commuteDestination} />
+                </div>
+              </div>
               <p className="mt-3 text-xs text-muted-foreground">
                 Poziția publicată este orientativă. Adresa exactă și timpii de deplasare se verifică înainte de vizionare.
               </p>
@@ -507,14 +516,11 @@ function PropertyGallery({
   return (
     <section className="relative bg-muted" aria-label="Galerie foto proprietate">
       <div className="relative aspect-[4/3] overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]">
-        <motion.img
+        <img
           key={currentImage}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.25 }}
           src={images[currentImage]}
           alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
-          className="h-full w-full object-cover"
+          className="animate-fade-in h-full w-full object-cover"
         />
 
         <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent">

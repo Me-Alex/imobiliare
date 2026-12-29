@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { motion } from 'framer-motion'
 import {
   ArrowRight,
   BadgeDollarSign,
@@ -315,7 +314,7 @@ export function ServiciiPage() {
 
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
             {SERVICES.map((service, index) => (
-              <motion.div key={service.id} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: Math.min(index * 0.04, 0.2) }}>
+              <div key={service.id} className="animate-rise-in" style={{ animationDelay: `${Math.min(index * 0.04, 0.2)}s` }}>
                 <Card className={cn('flex h-full flex-col overflow-hidden transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md', service.featured && 'border-primary/30')}>
                   <CardHeader>
                     <div className="flex items-start justify-between gap-3">
@@ -334,7 +333,7 @@ export function ServiciiPage() {
                     </Button>
                   </CardContent>
                 </Card>
-              </motion.div>
+              </div>
             ))}
           </div>
         </div>
