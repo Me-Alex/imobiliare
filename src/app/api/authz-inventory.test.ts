@@ -20,6 +20,7 @@ type Classification =
   | 'authenticated'
   | 'role:OWNER,AGENT,ADMIN'
   | 'secret-or-admin'
+  | 'webhook-secret'
   | 'public-read'
   | 'public-rate-limited'
   | 'public-readonly-post'
@@ -58,6 +59,7 @@ const CLASSIFICATION: Record<string, Classification> = {
   'properties/route.ts': 'public-read',
   'properties/trust/route.ts': 'role:OWNER,AGENT,ADMIN',
   'search/suggestions/route.ts': 'public-read',
+  'signing/webhook/route.ts': 'webhook-secret',
   'valuation/route.ts': 'public-rate-limited',
   'vizionari/route.ts': 'closed',
   'zones/[slug]/osm/route.ts': 'public-read',
@@ -70,6 +72,7 @@ const GUARD_BY_CLASS: Partial<Record<Classification, RegExp>> = {
   authenticated: /requireAuthenticatedAccount\(|requireStaff\(/,
   'role:OWNER,AGENT,ADMIN': /requireAccountRole\(/,
   'secret-or-admin': /secretMatches\(/,
+  'webhook-secret': /verifySigningWebhook\(/,
 }
 
 function routeFiles(dir: string, prefix = ''): string[] {
@@ -95,7 +98,9 @@ describe('API route authorization inventory', () => {
     const guard = GUARD_BY_CLASS[classification]
     if (guard) {
       expect(source).toMatch(guard)
-      expect(source).toContain("from '@/lib/server-admin-auth'")
+      if (classification !== 'webhook-secret') {
+        expect(source).toContain("from '@/lib/server-admin-auth'")
+      }
     }
     if (classification === 'public-rate-limited') {
       expect(source).toMatch(/rateLimiter|RateLimiter|rateLimit|429/)
