@@ -3,11 +3,12 @@ import { PlatformApp } from '@/components/platform-app'
 import { ServerZoneIndex } from '@/components/seo/server-index'
 import { getZonesServer } from '@/lib/zone-server'
 import { itemListJsonLd, jsonLdScript } from '@/lib/seo'
+import { languageAlternates } from '@/lib/i18n'
 
 export const metadata: Metadata = {
   title: 'Zone și cartiere din București | Ghid imobiliar HQS',
   description: 'Compară cartierele din București după prețuri, transport, școli, facilități și profilul locuirii.',
-  alternates: { canonical: '/zone' },
+  alternates: { canonical: '/zone', ...languageAlternates('/zone', '/en/zones') },
   openGraph: { title: 'Ghidul cartierelor din București', description: 'Date locale pentru alegerea zonei potrivite.', url: '/zone', type: 'website' },
 }
 

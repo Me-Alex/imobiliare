@@ -19,6 +19,7 @@ import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
 import { getAccountMenuItems } from '@/lib/navigation-config'
 import { cn } from '@/lib/utils'
 import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
+import { proposeAgentSlug } from '@/lib/public-agents'
 
 const NOTIFICATIONS = [
   { key: 'newProperties', label: 'Proprietăți noi', description: 'Noutăți despre anunțurile disponibile.', defaultValue: true },
@@ -66,6 +67,8 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const [roleDialog, setRoleDialog] = useState(false)
   const [roleError, setRoleError] = useState('')
   const [changingRole, setChangingRole] = useState(false)
+  const [publicBusy, setPublicBusy] = useState(false)
+  const [publicError, setPublicError] = useState('')
   const savingRef = useRef(false)
   const changingRoleRef = useRef(false)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
@@ -128,6 +131,24 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
       setRoleDialog(false)
     } catch { setRoleError('Verifică conexiunea și încearcă din nou.') }
     finally { changingRoleRef.current = false; setChangingRole(false) }
+  }
+  const togglePublicProfile = async (checked: boolean) => {
+    if (publicBusy) return
+    setPublicBusy(true)
+    setPublicError('')
+    try {
+      const { error } = await updateProfile({
+        publicProfile: checked,
+        ...(checked && !profile.publicSlug
+          ? { publicSlug: proposeAgentSlug(profile.fullName, profile.id) }
+          : {}),
+      })
+      if (error) setPublicError(error)
+    } catch {
+      setPublicError('Profilul public nu a putut fi actualizat. Încearcă din nou.')
+    } finally {
+      setPublicBusy(false)
+    }
   }
   const exportProfile = () => {
     const blob = new Blob([JSON.stringify({ profile, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' })
@@ -217,6 +238,37 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                     {dirty && <p className="mt-2 text-xs text-muted-foreground">Salvează sau anulează modificările înainte de a schimba tipul contului.</p>}
                   </> : <p className="mt-3 text-sm text-muted-foreground">Rolul {roleDefinition.label} este gestionat de administratorul platformei.</p>}
                 </div>
+                {(profile.role === 'AGENT' || profile.role === 'ADMIN') && (
+                  <div className="mt-8 border-t pt-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h3 className="font-medium">Profil public de agent</h3>
+                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                          Opțional și oprit implicit. Dacă îl activezi, pagina publică arată
+                          numele, rolul, fotografia, descrierea, compania/codul și anunțurile
+                          tale publicate, cu statistici calculate. Emailul și telefonul nu
+                          sunt niciodată afișate.
+                        </p>
+                        {profile.publicProfile && profile.publicSlug && (
+                          <p className="mt-2 text-sm">
+                            Pagina ta:{' '}
+                            <a href={`/agenti/${profile.publicSlug}`} className="font-medium text-primary underline-offset-4 hover:underline">
+                              /agenti/{profile.publicSlug}
+                            </a>
+                          </p>
+                        )}
+                        {publicError && <p role="alert" className="mt-2 text-sm text-destructive">{publicError}</p>}
+                      </div>
+                      <Switch
+                        id="profile-public"
+                        aria-label="Profil public de agent"
+                        checked={profile.publicProfile}
+                        disabled={publicBusy}
+                        onCheckedChange={checked => void togglePublicProfile(checked)}
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="mt-8 border-t pt-6"><h3 className="font-medium">O copie a profilului tău</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Descarcă datele de contact și preferințele salvate, într-un fișier JSON. Documentele și anunțurile nu sunt incluse.</p>
                   <Button type="button" variant="outline" className="mt-4 min-h-11 gap-2" onClick={exportProfile}><Download className="h-4 w-4" aria-hidden="true" />Descarcă profilul</Button></div>

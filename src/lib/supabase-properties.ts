@@ -72,6 +72,7 @@ interface RawProperty {
   cover_image_url: string | null
   gallery_urls: string[] | null
   gallery_blur_urls?: unknown
+  agent_id?: string | null
   created_at: string | null
   updated_at: string | null
   virtual_tours?: RawTour[] | RawTour | null
@@ -80,7 +81,7 @@ interface RawProperty {
 const PROPERTY_BASE_SELECT = `
   id,title,slug,description,type,transaction_type,price,currency,area_sqm,rooms,bathrooms,
   floor,year_built,address,zone,sector,city,lat,lng,status,featured,cover_image_url,gallery_urls,
-  created_at,updated_at,
+  agent_id,created_at,updated_at,
   virtual_tours(
     id,provider,status,title,external_url,entry_scene_id,
     virtual_tour_scenes!virtual_tour_scenes_tour_id_fkey(
@@ -190,6 +191,7 @@ function normalizeProperty(row: RawProperty): Property {
       (row.gallery_urls || []).length,
     ),
     pricePerSqm: areaSqm > 0 ? Math.round(price / areaSqm) : null,
+    agentId: row.agent_id ?? null,
     virtualTour: normalizeTour(firstTour(row.virtual_tours)),
     ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
     createdAt: row.created_at || now,

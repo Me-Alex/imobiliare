@@ -4,6 +4,7 @@ import type { ZoneEvidence } from './zone-evidence'
 import { siteUrl } from './seo'
 import { formatPrice } from './utils'
 import { PROPERTY_TYPE_LABELS, TRANSACTION_LABELS } from './property-details'
+import { languageAlternates } from './i18n'
 
 /**
  * Share-card content + metadata builders (Phase 8 slice 1).
@@ -176,7 +177,7 @@ export function zoneShareMetadata(zone: Zone, isDemo: boolean): Metadata {
   return {
     title,
     description,
-    alternates: { canonical },
+    alternates: { canonical, ...languageAlternates(canonical, `/en/zones/${zone.slug}`) },
     ...(isDemo || zone.isDemo ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title,

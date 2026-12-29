@@ -42,6 +42,9 @@ interface ContactFormDialogProps {
   onOpenChange: (open: boolean) => void
   propertyTitle?: string
   propertyId?: string
+  /** Public agent the visitor asked for (Phase 10 slice 1). */
+  agentName?: string
+  agentId?: string
   initialName?: string
   initialEmail?: string
   initialPhone?: string
@@ -53,6 +56,8 @@ function ContactFormDialog({
   onOpenChange,
   propertyTitle,
   propertyId,
+  agentName,
+  agentId,
   initialName = '',
   initialEmail = '',
   initialPhone = '',
@@ -69,7 +74,9 @@ function ContactFormDialog({
       phone: initialPhone,
       message: initialMessage || (propertyTitle
         ? `Bună ziua, sunt interesat de proprietatea "${propertyTitle}". Aș dori mai multe detalii.`
-        : ''),
+        : agentName
+          ? `Bună ziua, ${agentName}, aș dori să discutăm despre o proprietate.`
+          : ''),
       privacyAccepted: false,
     },
   })
@@ -82,10 +89,12 @@ function ContactFormDialog({
       phone: initialPhone,
       message: initialMessage || (propertyTitle
         ? `Bună ziua, sunt interesat(ă) de proprietatea "${propertyTitle}" și doresc mai multe detalii.`
-        : ''),
+        : agentName
+          ? `Bună ziua, ${agentName}, aș dori să discutăm despre o proprietate.`
+          : ''),
       privacyAccepted: false,
     })
-  }, [form, initialEmail, initialMessage, initialName, initialPhone, open, propertyTitle])
+  }, [agentName, form, initialEmail, initialMessage, initialName, initialPhone, open, propertyTitle])
 
   const handleOpenChange = (v: boolean) => {
     if (!v) setIsSuccess(false)
@@ -98,7 +107,7 @@ function ContactFormDialog({
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, propertyTitle, propertyId }),
+        body: JSON.stringify({ ...data, propertyTitle, propertyId, agentName, agentId }),
       })
 
       if (!res.ok) {
@@ -145,6 +154,11 @@ function ContactFormDialog({
                   {propertyTitle && (
                     <span className="block mt-1 font-medium text-foreground">
                       Referitor la: {propertyTitle}
+                    </span>
+                  )}
+                  {!propertyTitle && agentName && (
+                    <span className="block mt-1 font-medium text-foreground">
+                      Către: {agentName}
                     </span>
                   )}
                 </DialogDescription>

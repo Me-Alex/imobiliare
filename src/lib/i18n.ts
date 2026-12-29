@@ -69,8 +69,44 @@ export const ro = {
   'detail.demo': 'Demo — anunț demonstrativ, nu o proprietate reală.',
   'content.listingLanguageNote':
     'Titlul și descrierea anunțului sunt în română, așa cum au fost publicate; nu sunt traduse automat.',
+  'zones.title': 'Zone și cartiere din București',
+  'zones.lead':
+    'Mediane calculate din anunțurile reale publicate, cu mărimea eșantionului afișată. Sub pragul minim spunem că datele sunt insuficiente, nu estimăm.',
+  'zones.medianPerSqm': 'Mediană vânzare',
+  'zones.insufficient': 'Date insuficiente pentru o mediană',
+  'zones.listings': 'anunțuri reale',
+  'zones.demoNote': 'Zone demonstrative (Demo) — catalogul real nu este încă publicat.',
+  'zones.backToZones': 'Înapoi la zone',
+  'zones.surroundings': 'Împrejurimi (OpenStreetMap)',
+  'zones.openRomanian': 'Deschide zona completă în română',
+  'zones.inZone': 'Anunțuri în zonă',
+  'calculator.title': 'Calculator ipotecar și cost total de achiziție',
+  'calculator.lead':
+    'Completezi cifrele din oferta băncii și din cotațiile tale. Ce lași gol rămâne necunoscut, iar totalul este etichetat parțial — nu inventăm taxe.',
+  'calculator.price': 'Preț (EUR)',
+  'calculator.downPaymentPercent': 'Avans (%)',
+  'calculator.years': 'Perioadă (ani)',
+  'calculator.rate': 'Dobândă anuală (%)',
+  'calculator.commissionPercent': 'Comision cumpărător (%)',
+  'calculator.notary': 'Taxe notariale (EUR)',
+  'calculator.landBook': 'Intabulare / carte funciară (EUR)',
+  'calculator.evaluation': 'Evaluare ANEVAR (EUR)',
+  'calculator.bankFees': 'Comisioane bancare (EUR)',
+  'calculator.monthlyCosts': 'Întreținere + utilități lunar (EUR)',
+  'calculator.monthlyPayment': 'Rată lunară estimată',
+  'calculator.loanAmount': 'Credit',
+  'calculator.downPayment': 'Avans',
+  'calculator.totalInterest': 'Dobândă totală pe perioadă',
+  'calculator.knownTotal': 'Total cunoscut de achiziție',
+  'calculator.cashToClose': 'Numerar cunoscut la semnare',
+  'calculator.monthlyTotal': 'Cost lunar cunoscut',
+  'calculator.partial': 'parțial — costuri necunoscute excluse',
+  'calculator.unknown': 'necunoscut',
+  'calculator.enterPrice': 'Introdu un preț pentru a vedea calculele.',
+  'calculator.mortgageNeedsInputs':
+    'Rata lunară apare după ce completezi avansul, perioada și dobânda din oferta băncii.',
   'footer.note':
-    'Versiune în engleză, doar pentru citire: pagina principală, catalogul și detaliile de bază ale anunțurilor. Restul platformei este în română.',
+    'Versiune în engleză, doar pentru citire: pagina principală, catalogul, zonele, calculatorul și detaliile de bază ale anunțurilor. Restul platformei este în română.',
   'footer.rights': 'HQS Imobiliare — București',
 } as const
 
@@ -121,8 +157,44 @@ export const en: Record<ChromeKey, string> = {
   'detail.demo': 'Demo — a demonstration listing, not a real property.',
   'content.listingLanguageNote':
     'The listing title and description are in Romanian, as published; they are not machine-translated.',
+  'zones.title': 'Bucharest zones and neighbourhoods',
+  'zones.lead':
+    'Medians computed from real published listings, with the sample size shown. Below the minimum threshold we say the data is insufficient instead of estimating.',
+  'zones.medianPerSqm': 'Sale median',
+  'zones.insufficient': 'Insufficient data for a median',
+  'zones.listings': 'real listings',
+  'zones.demoNote': 'Demonstration zones (Demo) — the real catalog is not published yet.',
+  'zones.backToZones': 'Back to zones',
+  'zones.surroundings': 'Surroundings (OpenStreetMap)',
+  'zones.openRomanian': 'Open the full zone page in Romanian',
+  'zones.inZone': 'Listings in this zone',
+  'calculator.title': 'Mortgage and total acquisition cost calculator',
+  'calculator.lead':
+    'Enter the figures from your bank offer and your own quotes. Anything left blank stays unknown and the total is labelled partial — we invent no fees.',
+  'calculator.price': 'Price (EUR)',
+  'calculator.downPaymentPercent': 'Down payment (%)',
+  'calculator.years': 'Term (years)',
+  'calculator.rate': 'Annual interest rate (%)',
+  'calculator.commissionPercent': 'Buyer commission (%)',
+  'calculator.notary': 'Notary fees (EUR)',
+  'calculator.landBook': 'Land-book registration (EUR)',
+  'calculator.evaluation': 'ANEVAR valuation (EUR)',
+  'calculator.bankFees': 'Bank fees (EUR)',
+  'calculator.monthlyCosts': 'Maintenance + utilities monthly (EUR)',
+  'calculator.monthlyPayment': 'Estimated monthly payment',
+  'calculator.loanAmount': 'Loan amount',
+  'calculator.downPayment': 'Down payment',
+  'calculator.totalInterest': 'Total interest over the term',
+  'calculator.knownTotal': 'Known acquisition total',
+  'calculator.cashToClose': 'Known cash needed at signing',
+  'calculator.monthlyTotal': 'Known monthly cost',
+  'calculator.partial': 'partial — unknown costs excluded',
+  'calculator.unknown': 'unknown',
+  'calculator.enterPrice': 'Enter a price to see the calculations.',
+  'calculator.mortgageNeedsInputs':
+    'The monthly payment appears once you enter the down payment, term, and rate from your bank offer.',
   'footer.note':
-    'Read-only English version: the home page, the catalog, and basic listing details. The rest of the platform is in Romanian.',
+    'Read-only English version: home, catalog, zones, calculator, and basic listing details. The rest of the platform is in Romanian.',
   'footer.rights': 'HQS Imobiliare — Bucharest',
 }
 
@@ -140,6 +212,8 @@ export function t(locale: Locale, key: ChromeKey): string {
 export const LOCALE_ROUTE_PAIRS: ReadonlyArray<{ ro: string; en: string }> = [
   { ro: '/', en: '/en' },
   { ro: '/proprietati', en: '/en/properties' },
+  { ro: '/zone', en: '/en/zones' },
+  { ro: '/calculator-ipotecar', en: '/en/calculator' },
 ]
 
 export function counterpartPath(path: string, target: Locale): string {
@@ -152,6 +226,11 @@ export function counterpartPath(path: string, target: Locale): string {
   if (roDetail) return target === 'en' ? `/en/properties/${roDetail[1]}` : clean
   const enDetail = clean.match(/^\/en\/properties\/(.+)$/)
   if (enDetail) return target === 'ro' ? `/proprietati/${enDetail[1]}` : clean
+  // Zone detail pairs follow the slug pattern.
+  const roZone = clean.match(/^\/zone\/(.+)$/)
+  if (roZone) return target === 'en' ? `/en/zones/${roZone[1]}` : clean
+  const enZone = clean.match(/^\/en\/zones\/(.+)$/)
+  if (enZone) return target === 'ro' ? `/zone/${enZone[1]}` : clean
   return target === 'en' ? '/en' : '/'
 }
 

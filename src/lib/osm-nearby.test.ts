@@ -4,6 +4,7 @@ import {
   buildOverpassQuery,
   formatDistanceM,
   listingsCentroid,
+  osmCategoryLabel,
   parseOverpassResponse,
 } from '@/lib/osm-nearby'
 
@@ -161,6 +162,15 @@ describe('parseOverpassResponse', () => {
       1500,
     )
     expect(result.categories.every((c) => c.count === 0)).toBe(true)
+  })
+})
+
+describe('osmCategoryLabel', () => {
+  it('labels categories in both locales', () => {
+    expect(osmCategoryLabel('metro', 'ro')).toBe('Metrou')
+    expect(osmCategoryLabel('metro', 'en')).toBe('Metro')
+    expect(osmCategoryLabel('kindergarten', 'en')).toBe('Kindergartens')
+    expect(osmCategoryLabel('park', 'en')).toBe('Parks')
   })
 })
 

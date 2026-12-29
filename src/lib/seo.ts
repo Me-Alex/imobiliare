@@ -82,6 +82,38 @@ export function zoneJsonLd(zone: Zone, base = siteUrl()): object | null {
   }
 }
 
+/**
+ * Person JSON-LD for an opted-in public agent profile (Phase 10 slice 1).
+ * Only fields the agent chose to publish; never email/phone, and no
+ * rating/review aggregate — we have no verified source for one.
+ */
+export function agentPersonJsonLd(
+  agent: {
+    slug: string
+    name: string
+    role: 'AGENT' | 'ADMIN'
+    avatarUrl: string | null
+    bio: string | null
+    companyName: string | null
+  },
+  base = siteUrl(),
+): object {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: agent.name,
+    url: `${base}/agenti/${agent.slug}`,
+    jobTitle: agent.role === 'ADMIN' ? 'Administrator' : 'Agent imobiliar',
+    ...(agent.avatarUrl ? { image: agent.avatarUrl } : {}),
+    ...(agent.bio ? { description: agent.bio } : {}),
+    worksFor: {
+      '@type': 'Organization',
+      name: agent.companyName || 'HQS Imobiliare',
+      url: base,
+    },
+  }
+}
+
 export function itemListJsonLd(
   name: string,
   path: string,
@@ -122,11 +154,14 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/servicii', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/evaluare', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/calculator-ipotecar', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/agenti', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/despre-noi', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
   // English read-only foundation (Phase 9 slice 2).
   { path: '/en', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/en/properties', priority: 0.6, changeFrequency: 'weekly' },
+  { path: '/en/zones', priority: 0.6, changeFrequency: 'weekly' },
+  { path: '/en/calculator', priority: 0.5, changeFrequency: 'monthly' },
 ]
 
 /**
@@ -137,6 +172,7 @@ export function buildSitemapEntries(
   properties: Pick<Property, 'slug' | 'updatedAt' | 'isDemo'>[],
   zones: Pick<Zone, 'slug' | 'isDemo'>[],
   base = siteUrl(),
+  agents: { slug: string }[] = [],
 ): SitemapEntry[] {
   const seen = new Set<string>()
   const entries: SitemapEntry[] = []
@@ -148,9 +184,15 @@ export function buildSitemapEntries(
   for (const route of STATIC_ROUTES) {
     push({ url: `${base}${route.path}`, changeFrequency: route.changeFrequency, priority: route.priority })
   }
+  // Only opted-in public agent profiles reach this list (RPC-enforced).
+  for (const agent of agents) {
+    if (!agent.slug) continue
+    push({ url: `${base}/agenti/${agent.slug}`, changeFrequency: 'weekly', priority: 0.6 })
+  }
   for (const zone of zones) {
     if (zone.isDemo || !zone.slug) continue
     push({ url: `${base}/zone/${zone.slug}`, changeFrequency: 'weekly', priority: 0.7 })
+    push({ url: `${base}/en/zones/${zone.slug}`, changeFrequency: 'weekly', priority: 0.6 })
   }
   for (const property of properties) {
     if (property.isDemo || !property.slug) continue

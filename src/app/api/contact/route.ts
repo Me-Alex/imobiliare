@@ -25,17 +25,21 @@ export async function POST(request: NextRequest) {
   let message: string | undefined
   let propertyTitle: string | undefined
   let propertyId: string | undefined
+  let agentName: string | undefined
+  let agentId: string | undefined
   let privacyAccepted: boolean | undefined
 
   try {
     const body = await request.json()
-    ;({ name, email, phone, message, propertyTitle, propertyId, privacyAccepted } = body as {
+    ;({ name, email, phone, message, propertyTitle, propertyId, agentName, agentId, privacyAccepted } = body as {
       name?: string
       email?: string
       phone?: string
       message?: string
       propertyTitle?: string
       propertyId?: string
+      agentName?: string
+      agentId?: string
       privacyAccepted?: boolean
     })
   } catch {
@@ -80,6 +84,21 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  // Requested public agent (Phase 10 slice 1): recorded on the
+  // submission so staff can route it; it does not assign a lead by
+  // itself. Only a well-formed id + short plain name are kept.
+  const cleanAgentName =
+    typeof agentName === 'string'
+      ? agentName.replace(/[\[\]\r\n;]/g, ' ').trim().slice(0, 80)
+      : ''
+  const cleanAgentId =
+    typeof agentId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(agentId)
+      ? agentId
+      : ''
+  const requestedAgent =
+    cleanAgentName && cleanAgentId ? `${cleanAgentName} (${cleanAgentId})` : ''
+
   // ── Persist to database ─────────────────────────────────────
   const db = await getSafeDb()
   if (!db) {
@@ -93,7 +112,7 @@ export async function POST(request: NextRequest) {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim(),
-        message: `${message.trim()}\n\n[Consimțământ contact: ${new Date().toISOString()}${propertyId ? `; proprietate: ${propertyId}` : ''}]`,
+        message: `${message.trim()}\n\n[Consimțământ contact: ${new Date().toISOString()}${propertyId ? `; proprietate: ${propertyId}` : ''}${requestedAgent ? `; agent solicitat: ${requestedAgent}` : ''}]`,
         propertyTitle: propertyTitle?.trim() || null,
       },
     })

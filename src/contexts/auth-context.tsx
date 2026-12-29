@@ -24,6 +24,9 @@ export interface AccountProfile {
   licenseNumber: string
   role: AccountRole
   isActive: boolean
+  /** Opt-in public agent page (Phase 10 slice 1); false pre-migration. */
+  publicProfile: boolean
+  publicSlug: string
   notificationPreferences: Record<string, boolean>
   displayPreferences: Record<string, string>
 }
@@ -36,6 +39,8 @@ export interface AccountProfileUpdate {
   companyName?: string
   licenseNumber?: string
   role?: 'CLIENT' | 'OWNER'
+  publicProfile?: boolean
+  publicSlug?: string
   notificationPreferences?: Record<string, boolean>
   displayPreferences?: Record<string, string>
 }
@@ -57,6 +62,14 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 const PROFILE_FETCH_FALLBACK_MS = 8_000
+const PROFILE_SELECT =
+  'id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences'
+/** Extended with public-profile columns; absent pre-migration → retry. */
+const PROFILE_SELECT_EXTENDED = `${PROFILE_SELECT},public_profile,public_slug`
+
+function isPublicProfileSchemaMissing(error: { message?: string } | null): boolean {
+  return Boolean(error?.message && /public_profile|public_slug/.test(error.message))
+}
 
 function fallbackProfile(user: User): AccountProfile {
   return {
@@ -70,6 +83,8 @@ function fallbackProfile(user: User): AccountProfile {
     licenseNumber: '',
     role: 'CLIENT',
     isActive: true,
+    publicProfile: false,
+    publicSlug: '',
     notificationPreferences: {},
     displayPreferences: {},
   }
@@ -89,6 +104,8 @@ function mapProfile(user: User, row: Record<string, unknown>): AccountProfile {
     licenseNumber: String(row.license_number || ''),
     role: normalizeAccountRole(row.role),
     isActive: row.is_active !== false,
+    publicProfile: row.public_profile === true,
+    publicSlug: String(row.public_slug || ''),
     notificationPreferences: (row.notification_preferences as Record<string, boolean> | null) || {},
     displayPreferences: (row.display_preferences as Record<string, string> | null) || {},
   }
@@ -156,11 +173,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, PROFILE_FETCH_FALLBACK_MS)
 
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences')
-        .eq('id', currentUser.id)
-        .maybeSingle()
+      const query = (select: string) =>
+        supabase.from('profiles').select(select).eq('id', currentUser.id).maybeSingle()
+      let { data, error } = await query(PROFILE_SELECT_EXTENDED)
+      if (error && isPublicProfileSchemaMissing(error)) {
+        ;({ data, error } = await query(PROFILE_SELECT))
+      }
 
       if (error || !data) {
         reportProfileFailure()
@@ -168,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (isCurrentRequest()) {
-        setProfile(mapProfile(currentUser, data as Record<string, unknown>))
+        setProfile(mapProfile(currentUser, data as unknown as Record<string, unknown>))
         setProfileError(null)
       }
     } catch {
@@ -203,21 +221,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (updates.companyName !== undefined) payload.company_name = updates.companyName.trim() || null
     if (updates.licenseNumber !== undefined) payload.license_number = updates.licenseNumber.trim() || null
     if (updates.role !== undefined) payload.role = updates.role
+    if (updates.publicProfile !== undefined) payload.public_profile = updates.publicProfile
+    if (updates.publicSlug !== undefined) payload.public_slug = updates.publicSlug.trim() || null
     if (updates.notificationPreferences !== undefined) payload.notification_preferences = updates.notificationPreferences
     if (updates.displayPreferences !== undefined) payload.display_preferences = updates.displayPreferences
 
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .update(payload)
-        .eq('id', user.id)
-        .select('id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences')
-        .single()
+      const query = (select: string) =>
+        supabase.from('profiles').update(payload).eq('id', user.id).select(select).single()
+      let { data, error } = await query(PROFILE_SELECT_EXTENDED)
+      if (error && isPublicProfileSchemaMissing(error)) {
+        if (updates.publicProfile !== undefined || updates.publicSlug !== undefined) {
+          return {
+            error:
+              'Profilul public nu este încă activat pe această instalare (migrarea nu a fost aplicată). Nimic nu a fost publicat.',
+          }
+        }
+        ;({ data, error } = await query(PROFILE_SELECT))
+      }
 
       if (error) return { error: error.message }
       if (activeUserIdRef.current !== user.id) return { error: 'Sesiunea s-a schimbat. Încearcă din nou.' }
       profileRequestRef.current += 1
-      setProfile(mapProfile(user, data as Record<string, unknown>))
+      setProfile(mapProfile(user, data as unknown as Record<string, unknown>))
       return { error: null }
     } catch {
       return { error: 'Profilul nu a putut fi actualizat.' }
