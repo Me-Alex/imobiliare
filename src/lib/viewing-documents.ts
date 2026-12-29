@@ -16,15 +16,26 @@ import { getAgencyLegalProfile } from './viewing-legal-documents'
 export * from './viewing-legal-documents'
 export { cleanViewingNotesForDocument } from './viewing-documents-shared'
 
+// Appointment wall times are Europe/Bucharest regardless of the
+// viewer's browser timezone.
+const bucharestParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Bucharest',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
 function formatDatePart(value: Date): string {
-  const year = value.getFullYear()
-  const month = String(value.getMonth() + 1).padStart(2, '0')
-  const day = String(value.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  const parts = Object.fromEntries(
+    bucharestParts.formatToParts(value).map((part) => [part.type, part.value]),
+  )
+  return `${parts.year}-${parts.month}-${parts.day}`
 }
 
 function formatTimePart(value: Date): string {
-  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`
+  const parts = Object.fromEntries(
+    bucharestParts.formatToParts(value).map((part) => [part.type, part.value]),
+  )
+  return `${parts.hour}:${parts.minute}`
 }
 
 
@@ -58,7 +69,7 @@ function mapViewing(row: Record<string, unknown>): Vizionare {
     userName: String(row.client_name || 'Client'),
     userEmail: String(row.client_email || ''),
     staffId: String(row.staff_reference || row.agent_id || ''),
-    staffName: String(row.staff_name || 'Agent HQS'),
+    staffName: String(row.staff_name || 'Nealocat — de confirmat'),
     date: formatDatePart(start),
     startTime: formatTimePart(start),
     endTime: formatTimePart(end),
@@ -108,11 +119,13 @@ export interface CreateViewingInput {
   user: User
   propertyId: string
   propertyTitle: string
-  staffId: string
-  staffName: string
-  date: string
-  startTime: string
-  endTime: string
+  /** Real agent profile id, or null for a request-mode preference. */
+  staffId: string | null
+  staffName: string | null
+  /** Exact instants (ISO). Slot mode: the declared slot. Request
+   * mode: the preferred window — a preference, not a promise. */
+  startAt: string
+  endAt: string
   notes: string
   termsAccepted: boolean
   privacyAccepted: boolean
@@ -133,8 +146,8 @@ function toViewingBookingError(error: { code?: string; message: string }): Error
 }
 
 export async function createViewing(input: CreateViewingInput): Promise<Vizionare> {
-  const startAt = new Date(`${input.date}T${input.startTime}:00`)
-  const endAt = new Date(`${input.date}T${input.endTime}:00`)
+  const startAt = new Date(input.startAt)
+  const endAt = new Date(input.endAt)
   if (!input.termsAccepted || !input.privacyAccepted) {
     throw new Error('Acceptă regulile programării și informarea de confidențialitate.')
   }

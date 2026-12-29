@@ -1,4 +1,4 @@
-import type { StaffMember, Vizionare, DocTypeLabelMap } from './types'
+import type { Vizionare, DocTypeLabelMap } from './types'
 
 // ─── Document type labels ──────────────────────────────────────────────────
 
@@ -130,7 +130,6 @@ export const LS_KEYS = {
   USER_PROPERTIES: 'hqs_user_properties',
   VIZIONARI: 'hqs_vizionari',
   DOCUMENTS: 'hqs_documents',
-  STAFF_AVAILABILITY: 'hqs_staff_availability',
   NOTIFICATIONS: 'hqs_notifications',
   SELECTED_VIZIONARE: 'hqs_selected_vizionare_id',
   FAVORITES: 'pm-favorites',
@@ -150,15 +149,6 @@ export const LS_KEYS = {
   COINS_ACHIEVEMENTS: 'pm-coins-achievements',
   COINS_CHALLENGES: 'pm-coins-challenges',
 } as const
-
-// ─── Default staff members (hardcoded for MVP) ─────────────────────────────
-
-export const DEFAULT_STAFF: [StaffMember, ...StaffMember[]] = [
-  { id: 'staff-1', name: 'Maria Ionescu', email: 'maria@hqs.ro', phone: '+40 721 123 456', role: 'Agent Imobiliar', avatarInitials: 'MI', isActive: true },
-  { id: 'staff-2', name: 'Alexandru Popa', email: 'alex@hqs.ro', phone: '+40 722 234 567', role: 'Agent Imobiliar', avatarInitials: 'AP', isActive: true },
-  { id: 'staff-3', name: 'Elena Dumitrescu', email: 'elena@hqs.ro', phone: '+40 723 345 678', role: 'Consilier Imobiliar', avatarInitials: 'ED', isActive: true },
-  { id: 'staff-4', name: 'Cristian Marinescu', email: 'cristian@hqs.ro', phone: '+40 724 456 789', role: 'Director Vanzari', avatarInitials: 'CM', isActive: true },
-]
 
 // ─── Coin earn actions ──────────────────────────────────────────────────
 

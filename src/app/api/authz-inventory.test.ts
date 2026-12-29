@@ -62,6 +62,7 @@ const CLASSIFICATION: Record<string, Classification> = {
   'search/suggestions/route.ts': 'public-read',
   'signing/webhook/route.ts': 'webhook-secret',
   'valuation/route.ts': 'public-rate-limited',
+  'viewings/notify/route.ts': 'authenticated',
   'vizionari/route.ts': 'closed',
   'zones/[slug]/osm/route.ts': 'public-read',
   'zones/route.ts': 'public-read',
