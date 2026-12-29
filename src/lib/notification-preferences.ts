@@ -7,6 +7,9 @@
  * - priceAlerts    → price_drop alert notifications
  * - newProperties  → new_listing / new_match alert + saved-search matches
  * - viewingUpdates → viewing-request fan-out to agents
+ * - weeklyDigest   → Phase 12 digest email (on-visit generation,
+ *   user-requested send; no automatic weekly schedule exists yet, and
+ *   the profile copy says so)
  * (Weekly newsletter / special offers toggles were removed: no such
  * sender exists, so promising the choice was fake.)
  *
@@ -15,17 +18,26 @@
  * `notification_opted_out(email, key)` (migration 20261229040000).
  * Pre-migration grace: a missing RPC means "not opted out" — exactly
  * the previous behaviour, never a silent suppression.
+ *
+ * `weeklyDigest` is deliberately NOT checked through that RPC (its
+ * whitelist predates the key and would always answer false): the
+ * digest send is user-requested, so the route reads the caller's own
+ * profile row under RLS. A future cross-user scheduler must either
+ * extend the RPC whitelist (a migration then) or read preferences via
+ * the service role, as the saved-search runner already does.
  */
 
 export type NotificationPreferenceKey =
   | 'newProperties'
   | 'priceAlerts'
   | 'viewingUpdates'
+  | 'weeklyDigest'
 
 export const NOTIFICATION_PREFERENCE_KEYS: readonly NotificationPreferenceKey[] = [
   'newProperties',
   'priceAlerts',
   'viewingUpdates',
+  'weeklyDigest',
 ]
 
 /** Which toggle governs an alert/saved-search match kind. */

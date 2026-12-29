@@ -100,6 +100,7 @@ export type AdminTab =
   | 'inbox'
   | 'compliance'
   | 'virtual-tours'
+  | 'data-quality'
   | 'audit'
 
 export const ADMIN_SECTION_GROUPS = ['Cozi de lucru', 'Verificări', 'Audit și setări'] as const
@@ -112,6 +113,7 @@ export const ADMIN_SECTIONS: { value: AdminTab; label: string; group: typeof ADM
   { value: 'inbox', label: 'Mesaje și abonamente', group: 'Cozi de lucru', description: 'Mesajele primite, abonamentele și alertele de preț înregistrate.' },
   { value: 'compliance', label: 'Conformitate juridică', group: 'Verificări', description: 'Datele agenției, informarea GDPR și avizele documentelor.' },
   { value: 'virtual-tours', label: 'Tururi virtuale', group: 'Verificări', description: 'Verificarea tururilor virtuale asociate proprietăților.' },
+  { value: 'data-quality', label: 'Calitatea datelor', group: 'Verificări', description: 'Posibile duplicate, anunțuri publicate fără cerere recentă și date de transparență lipsă.' },
   { value: 'audit', label: 'Jurnal de audit', group: 'Audit și setări', description: 'Istoricul acțiunilor administrative sensibile, pentru verificare ulterioară.' },
   { value: 'settings', label: 'Setări', group: 'Audit și setări', description: 'Configurările și instrumentele agenției.' },
 ]

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/collapsible'
 import { useAppStore } from '@/store/use-app-store'
 import { useZones } from '@/hooks/use-properties'
+import { NaturalSearch } from '@/components/property/natural-search'
 
 const propertyTypes = [
   { label: 'Apartament', value: 'APARTMENT' },
@@ -104,6 +105,10 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
 
   return (
     <div id="proprietati" className="scroll-mt-20">
+      <NaturalSearch
+        zoneNames={zones?.map((z) => z.name) ?? []}
+        zonesAreDemo={Boolean(zones?.some((z) => z.isDemo))}
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="sm:col-span-2 lg:col-span-1">
           <Label htmlFor="catalog-search" className="mb-2 block">Unde cauți?</Label>

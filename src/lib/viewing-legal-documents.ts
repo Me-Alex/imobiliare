@@ -4,7 +4,6 @@
  * (which re-exports everything here, so existing importers are unchanged).
  * See the deprecation note in `viewing-documents.ts`.
  */
-import { createDocumentPdf as createPdfFile } from '@/lib/documents/pdf'
 import { getDraftIssues, prepareDraftValues, renderDraftText } from '@/lib/documents/drafting'
 import { assertDraftContextCurrent } from '@/lib/documents/draft-context'
 import type { User } from '@supabase/supabase-js'
@@ -687,7 +686,10 @@ export async function generateLegalDocument(input: {
     : 'DRAFT'
   const title = `${definition.title} - ${input.viewing.propertyTitle}`
   const fileName = `${slugPart(definition.shortTitle)}-${input.viewing.date}-${context.template.legalVersion}.pdf`
-  const file = await createPdfFile(title, body, fileName)
+  // pdf-lib (~425 KB chunk) loads only when a document is actually
+  // generated, not with every route importing viewing-documents (Phase 19).
+  const { createDocumentPdf } = await import('@/lib/documents/pdf')
+  const file = await createDocumentPdf(title, body, fileName)
 
   return uploadViewingDocument({
     user: input.user,

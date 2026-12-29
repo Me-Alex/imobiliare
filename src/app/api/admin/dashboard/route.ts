@@ -28,7 +28,7 @@ type QueryResult = { data: unknown; error: { message: string } | null }
 
 const ADMIN_PROPERTY_BASE_SELECT = `
   id,title,slug,description,price,currency,type,transaction_type,status,area_sqm,rooms,bathrooms,
-  year_built,address,city,zone,sector,lat,lng,cover_image_url,gallery_urls,amenities,
+  floor,total_floors,year_built,address,city,zone,sector,lat,lng,cover_image_url,gallery_urls,amenities,
   owner_id,agent_id,featured,published_at,created_at,updated_at,
   virtual_tours(id,status,provider,external_url,entry_scene_id,title)
 `
@@ -150,7 +150,7 @@ export async function GET(request: NextRequest) {
       .limit(200), warnings),
     readList('Supabase vizionari', auth.client
       .from('appointments')
-      .select('id,client_name,client_email,property_title,status,start_at,requested_at,agent_id,client_id')
+      .select('id,property_id,client_name,client_email,property_title,status,start_at,requested_at,agent_id,client_id')
       .order('requested_at', { ascending: false })
       .limit(200), warnings),
     readList('Supabase Deal Rooms', auth.client

@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
+  Copy,
   ExternalLink,
   FileCheck2,
   FileWarning,
@@ -46,6 +47,9 @@ import { Input } from '@/components/ui/input'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { VirtualTourReviewPanel } from '@/components/admin/virtual-tour-review-panel'
+import { AgentReviewModerationPanel } from '@/components/admin/agent-review-moderation-panel'
+import { DataQualityPanel } from '@/components/admin/data-quality-panel'
+import { buildDataQualityReport } from '@/lib/data-quality'
 import { LegalCompliancePanel } from '@/components/features/documents/legal-compliance-panel'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
@@ -248,6 +252,16 @@ export function AdminPage() {
       .filter(({ trust }) => hasDeclaredTrustFields(trust) && trust.trustVerificationStatus !== 'VERIFIED')
   }, [data])
 
+  const dataQualityReport = useMemo(() => {
+    if (!data) return null
+    return buildDataQualityReport(
+      data.properties,
+      data.leads,
+      data.appointments,
+      new Date(data.generatedAt),
+    )
+  }, [data])
+
   const filteredProperties = useMemo(() => {
     if (!data) return []
     const query = search.trim().toLocaleLowerCase('ro-RO')
@@ -378,6 +392,18 @@ export function AdminPage() {
         icon: ShieldAlert,
       })
     }
+    if (dataQualityReport && (dataQualityReport.counts.duplicatePairs > 0 || dataQualityReport.counts.stale > 0)) {
+      items.push({
+        id: 'data-quality',
+        title: 'Posibile duplicate și anunțuri fără cerere',
+        description: `${dataQualityReport.counts.duplicatePairs} perechi posibile duplicate (${dataQualityReport.counts.strongDuplicatePairs} probabile) și ${dataQualityReport.counts.stale} anunțuri publicate vechi fără solicitări sau vizionări recente, în scanarea încărcată. Verificare manuală, fără fuziune automată.`,
+        count: dataQualityReport.counts.duplicatePairs + dataQualityReport.counts.stale,
+        priority: dataQualityReport.counts.strongDuplicatePairs > 0 ? 'urgent' : 'normal',
+        destination: 'data_quality',
+        actionLabel: 'Verifică datele',
+        icon: Copy,
+      })
+    }
     if (propertyQualitySummary.needsOptimization.length > 0) {
       items.push({
         id: 'listing-quality',
@@ -440,7 +466,7 @@ export function AdminPage() {
     }
 
     return items
-  }, [data, pendingAppointmentsCount, propertyQualitySummary.needsOptimization.length, propertyQualitySummary.unassigned.length])
+  }, [data, dataQualityReport, pendingAppointmentsCount, propertyQualitySummary.needsOptimization.length, propertyQualitySummary.unassigned.length])
 
   const globalSearchResults = useMemo<GlobalSearchResult[]>(() => {
     if (!data || globalSearch.trim().length < 2) return []
@@ -515,6 +541,10 @@ export function AdminPage() {
       setPropertyFilter('DRAFT')
       setPropertyQualityFilter('ALL')
       openTab('properties')
+      return
+    }
+    if (destination === 'data_quality') {
+      openTab('data-quality')
       return
     }
     if (destination === 'compliance') {
@@ -1134,6 +1164,7 @@ export function AdminPage() {
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Mail className="h-5 w-5 text-primary" /> Newsletter <Badge variant="secondary">{data.newsletters.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{data.newsletters.slice(0, 40).map((subscriber) => <div key={subscriber.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{subscriber.email}</p><p className="text-[11px] text-muted-foreground">{formatDate(subscriber.createdAt)}</p></div><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Dezabonează adresa', description: 'Adresa va fi eliminată din lista newsletter.', confirmLabel: 'Dezabonează', destructive: true, run: () => runAction(`newsletter:${subscriber.id}`, { action: 'DELETE_LEGACY', entity: 'NEWSLETTER', id: subscriber.id }, 'Adresa a fost dezabonată.') })}>Elimină</Button></div>)}{data.newsletters.length === 0 ? <EmptyState icon={Mail} title="Fără abonați" description="Abonările noi vor apărea aici." /> : null}</CardContent></Card>
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-5 w-5 text-primary" /> Alerte preț <Badge variant="secondary">{data.alerts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2"><div className="rounded-xl border border-dashed p-3"><p className="text-xs leading-5 text-muted-foreground">Verificarea potrivirilor rulează programat; o poți porni și manual. Notificările apar în contul clienților, emailul doar dacă furnizorul este configurat.</p><Button variant="outline" size="sm" className="mt-2" disabled={busyKey === 'alerts-run'} onClick={() => void runAlertsNow()}>{busyKey === 'alerts-run' ? 'Se verifică…' : 'Rulează verificarea acum'}</Button>{alertRunResult ? <p className="mt-2 text-xs font-medium">{alertRunResult}</p> : null}</div>{data.alerts.slice(0, 40).map((alert) => <div key={alert.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{alert.email}</p><p className="truncate text-xs text-muted-foreground">{[alert.zone, alert.propertyType].filter(Boolean).join(' · ') || 'Toate proprietățile'}</p></div><StatusBadge status={alert.active ? 'ACTIVE' : 'ARCHIVED'} /></div><div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void runAction(`alert:${alert.id}`, { action: 'TOGGLE_ALERT', id: alert.id, active: !alert.active }, alert.active ? 'Alerta a fost dezactivată.' : 'Alerta a fost activată.')}>{alert.active ? 'Dezactivează' : 'Activează'}</Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge alerta', description: 'Alerta va fi eliminată definitiv.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`alert:${alert.id}`, { action: 'DELETE_LEGACY', entity: 'ALERT', id: alert.id }, 'Alerta a fost ștearsă.') })}>Șterge</Button></div></div>)}{data.alerts.length === 0 ? <EmptyState icon={Bell} title="Fără alerte" description="Alertele active ale clienților vor apărea aici." /> : null}</CardContent></Card>
             </div>
+            <AgentReviewModerationPanel accessToken={session?.access_token || ''} />
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="compliance" className="space-y-6">
@@ -1144,6 +1175,26 @@ export function AdminPage() {
               <Card className="min-w-0 lg:col-span-2"><CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="text-base">Șabloane contractuale</CardTitle><CardDescription>Avizul trebuie să identifice nominal juristul sau avocatul.</CardDescription></div><Badge variant={stats.templatesPendingReview ? 'destructive' : 'default'}>{stats.templatesApproved} aprobate · {stats.templatesPendingReview} blocate</Badge></div></CardHeader><CardContent className="space-y-2">{data.templates.map((template) => <div key={template.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{template.name}</p><p className="text-xs text-muted-foreground">{template.type} · v{template.version} · versiune legală {template.legal_version || 'nespecificată'}</p>{template.legal_reviewer_name ? <p className="mt-1 text-xs text-muted-foreground">Revizuit de {template.legal_reviewer_name} · {formatDate(template.legal_reviewed_at)}</p> : null}</div><StatusBadge status={template.legal_review_status} /></div>)}{data.templates.length === 0 ? <EmptyState icon={FileCheck2} title="Fără șabloane" description="Adaugă șabloanele juridice înainte de generarea documentelor." /> : null}</CardContent></Card>
             </div>
             {stats.templatesPendingReview > 0 ? <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50/50 p-4 text-rose-800 dark:bg-rose-950/20 dark:text-rose-200"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Generarea documentelor finale rămâne blocată</p><p className="mt-1 text-sm">Administratorul poate pregăti ciornele, însă numai un profesionist juridic identificat nominal poate acorda avizul șablonului.</p></div></div> : <div className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/50 p-4 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Șabloanele juridice sunt aprobate</p><p className="mt-1 text-sm">Verifică periodic termenele de valabilitate și versiunile informărilor.</p></div></div>}
+          </AdminSectionContent>
+
+          <AdminSectionContent activeTab={activeTab} value="data-quality" className="space-y-5">
+            <SectionHeader icon={Copy} title="Calitatea datelor" description="Posibile duplicate, anunțuri publicate fără cerere recentă și date de transparență lipsă — verificare manuală, fără fuziune sau ștergere automată." />
+            {dataQualityReport ? (
+              <DataQualityPanel
+                report={dataQualityReport}
+                properties={data.properties}
+                trustSchemaAvailable={data.trustSchemaAvailable !== false}
+                busyKey={busyKey}
+                onRefresh={() => void fetchDashboard()}
+                onUnpublish={(property) => setConfirmation({
+                  title: 'Retragi anunțul de pe site?',
+                  description: `„${property.title}” trece în ciornă și nu mai apare public. Îl poți republica din Moderare proprietăți.`,
+                  confirmLabel: 'Retrage de pe site',
+                  destructive: true,
+                  run: () => runAction(`property:${property.id}`, { action: 'UPDATE_PROPERTY', propertyId: property.id, status: 'DRAFT' }, 'Anunțul a fost retras de pe site (ciornă).'),
+                })}
+              />
+            ) : null}
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="virtual-tours" className="space-y-5">

@@ -67,8 +67,9 @@ non-`ok` status names the missing prerequisite instead of failing silently.
 - One notification per (alert, recorded change), enforced by a UNIQUE
   dedupe key. Caps defer, never drop: deferred matches are retried on
   later runs while inside the 30-day / 1000-row history window.
-- Saved searches are browser-local and are **not** matched server-side;
-  they remain visit-time checks until persisted in a later slice.
+- Saved searches persist in Supabase and are matched server-side only
+  when `SUPABASE_SERVICE_ROLE_KEY` is set (see below); otherwise they
+  remain visit-time checks.
 - Deactivation is login-required (alerts panel); emails link there.
   There is no unauthenticated unsubscribe mutation.
 
@@ -87,3 +88,14 @@ account page. Apply migration
 then the status is `migration_pending`. The service-role key bypasses
 RLS: treat it like a database password, rotate if exposed, and never
 expose it as a `NEXT_PUBLIC_*` variable.
+
+## Weekly digest (Phase 12)
+
+`GET /api/notifications/digest` (authenticated, own account) computes a
+last-7-days view over the caller's recorded `AlertNotification` rows on
+visit — there is no digest scheduler and nothing is sent automatically.
+`POST` sends that digest to the caller's own email through the same
+sender, at most once per ISO week (deduped by the recorded digest row);
+unconfigured email records `SKIPPED_NOT_CONFIGURED`, an empty digest is
+neither sent nor recorded, and the `weeklyDigest` profile toggle gates
+sending. No new environment variable or migration is involved.

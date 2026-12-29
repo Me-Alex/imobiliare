@@ -55,6 +55,8 @@ export interface AdminPropertyRow {
   area_sqm: number | string | null
   rooms: number | string | null
   bathrooms: number | string | null
+  floor: number | string | null
+  total_floors: number | string | null
   year_built: number | string | null
   address: string | null
   city: string | null
@@ -129,6 +131,7 @@ export interface AdminLeadRow {
 
 export interface AdminAppointmentRow {
   id: string
+  property_id: string | null
   client_name: string
   client_email: string
   property_title: string | null

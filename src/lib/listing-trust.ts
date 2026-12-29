@@ -330,6 +330,29 @@ export interface MortgageEstimate {
 }
 
 /**
+ * Annuity monthly payment for a loan amount — the shared math behind
+ * mortgageEstimate and the prequalification planner. Null for unusable
+ * input; a zero loan pays 0. The rate is whatever the user enters.
+ */
+export function monthlyPaymentForLoan(
+  loanAmount: number,
+  years: number,
+  annualRatePercent: number,
+): number | null {
+  if (!Number.isFinite(loanAmount) || loanAmount < 0) return null
+  if (!Number.isFinite(years) || !Number.isFinite(annualRatePercent)) return null
+  const termYears = Math.min(35, Math.max(1, Math.round(years)))
+  const rate = Math.min(30, Math.max(0, annualRatePercent))
+  if (loanAmount === 0) return 0
+  const payments = termYears * 12
+  const monthlyRate = rate / 100 / 12
+  return monthlyRate > 0
+    ? (loanAmount * monthlyRate * Math.pow(1 + monthlyRate, payments)) /
+        (Math.pow(1 + monthlyRate, payments) - 1)
+    : loanAmount / payments
+}
+
+/**
  * Standard annuity estimate — same math as the full calculator.
  * Inputs are clamped to sane ranges; returns null for unusable input.
  * The rate is whatever the user enters ("din oferta băncii"), never a
@@ -349,12 +372,7 @@ export function mortgageEstimate(input: {
   const downPayment = price * (downPct / 100)
   const loanAmount = price - downPayment
   const payments = years * 12
-  const monthlyRate = rate / 100 / 12
-  const monthlyPayment =
-    monthlyRate > 0
-      ? (loanAmount * monthlyRate * Math.pow(1 + monthlyRate, payments)) /
-        (Math.pow(1 + monthlyRate, payments) - 1)
-      : loanAmount / payments
+  const monthlyPayment = monthlyPaymentForLoan(loanAmount, years, rate) ?? 0
   const totalPaid = monthlyPayment * payments
   return {
     downPayment,

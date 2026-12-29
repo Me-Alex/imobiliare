@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { EnFooter, EnHeader, EnListingIndex } from '@/components/en-chrome'
 import { EnZoneOsm } from '@/components/en-zone-osm'
+import { ZoneTypeLinks } from '@/components/seo/zone-type-landing'
+import { zoneTypeCombosForZone } from '@/lib/programmatic-seo'
 import { languageAlternates, t } from '@/lib/i18n'
 import { getPublishedPropertiesServer } from '@/lib/property-server'
 import { getZoneBySlugServer } from '@/lib/zone-server'
@@ -48,6 +50,10 @@ export default async function EnglishZoneDetailPage({ params }: EnZoneRouteProps
   if (!zone) notFound()
 
   const evidence = computeZoneEvidence(catalogue.properties, zone.name)
+  // Phase 18: internal links only to qualifying zone+type combos.
+  const typeCombos = zoneTypeCombosForZone(catalogue.properties, zone, {
+    catalogueIsDemo: catalogue.isDemo,
+  })
   const inZone = listingsInZone(catalogue.properties, zone.name).slice(0, 24)
 
   return (
@@ -107,6 +113,8 @@ export default async function EnglishZoneDetailPage({ params }: EnZoneRouteProps
             </dd>
           </div>
         </dl>
+
+        <ZoneTypeLinks combos={typeCombos} locale="en" zoneName={zone.name} />
 
         <section aria-labelledby="en-zone-surroundings" className="mt-12 border-t border-border pt-8">
           <h2 id="en-zone-surroundings" className="font-display text-2xl font-medium tracking-tight">

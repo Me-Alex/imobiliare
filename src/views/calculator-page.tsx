@@ -3,6 +3,7 @@
 import { Calculator, Euro, Percent, Calendar, Info } from 'lucide-react'
 import { MortgageCalculator } from '@/components/features/mortgage-calculator'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
+import { PrequalificationPlanner } from '@/components/property/prequalification-planner'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function CalculatorPage() {
@@ -40,6 +41,24 @@ export function CalculatorPage() {
 
       {/* Calculator */}
       <MortgageCalculator />
+
+      {/* Prequalification planner (Phase 15): bank-agnostic affordability
+          arithmetic + Phase 14 credit document checklist. No eligibility
+          or approval claims; threshold/rate/term are editable examples. */}
+      <section id="planificare-credit" className="scroll-mt-24 py-16 bg-muted/30">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Planificare, nu preaprobare</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Cât poți susține lunar, înainte să vorbești cu o bancă</h2>
+            <p className="text-muted-foreground mt-2">
+              Venit, obligații existente și avans disponibil, raportate la un prag ales de tine —
+              cu scenarii de stres la dobândă mai mare și lista orientativă de documente pentru
+              cumpărarea cu credit. Nicio bancă nu este implicată și nimic nu este promis.
+            </p>
+          </div>
+          <PrequalificationPlanner />
+        </div>
+      </section>
 
       {/* Offer & total acquisition cost (Phase 9 slice 1). Reads the
           shareable Romanian params (pret/oferta/notar/…) from the URL;

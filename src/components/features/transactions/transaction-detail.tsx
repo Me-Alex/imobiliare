@@ -11,10 +11,15 @@ import { formatLocalDateTimeInput, parseLocalDateTimeInput } from '@/lib/date-ti
 import { formatTransactionMoney, getRoleLabel, getStatusLabel, getStatusTone } from '@/lib/presentation'
 import { getTransactionProcess } from '@/lib/transaction-process'
 import {
-  DEAL_STAGES, canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor,
+  DEAL_STAGES, addDealDocumentRequirements, canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor,
   getDealRequirementState, getDealStageGate, relationOne, submitDealOffer,
   transitionDealOffer, updateDealNextStep, type DealOfferAction, type DealRoom, type DealStage,
 } from '@/lib/transaction-workspace'
+import {
+  canAddTemplateRequirements, planTemplateAdditions, suggestedTemplateKind,
+  type DocumentTemplateKind,
+} from '@/lib/document-templates'
+import { DocumentTemplateChecklist, DocumentTemplatePrint } from './document-template-checklist'
 import { formatTransactionDate, getTransactionClient } from './transaction-list'
 import {
   STAGE_LABELS, TIMELINE_KIND_LABELS, buildCaseChecklist, buildCaseTimeline,
@@ -39,7 +44,7 @@ export interface TransactionDraft {
   next?: { values: NextStepValues; base: NextStepValues; committed?: boolean }
 }
 
-export type TransactionMutationKind = 'offer' | 'decision' | 'next'
+export type TransactionMutationKind = 'offer' | 'decision' | 'next' | 'documents'
 export interface TransactionMutationResult { warning?: string; pendingParentOfferId?: string }
 export interface TransactionActionError { kind: TransactionMutationKind; message: string }
 
@@ -71,12 +76,16 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   onOpenViewing: () => void
 }) {
   const [validationError, setValidationError] = useState<TransactionActionError | null>(null)
+  const [templateKind, setTemplateKind] = useState<DocumentTemplateKind | null>(
+    () => suggestedTemplateKind(relationOne(room.properties)?.transaction_type),
+  )
   const [messagesOpen, setMessagesOpen] = useState(false)
   const [messageSummary, setMessageSummary] = useState<DealMessageSummary | null>(null)
   const errorFor = (kind: TransactionMutationKind) => validationError?.kind === kind ? validationError.message : actionError?.kind === kind ? actionError.message : ''
   const offerError = errorFor('offer')
   const decisionError = errorFor('decision')
   const nextError = errorFor('next')
+  const documentsError = errorFor('documents')
   const property = relationOne(room.properties)
   const process = getTransactionProcess(room, profile.role, userId)
   const participants = room.deal_participants || []
@@ -167,6 +176,21 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
       'Următorul pas a fost actualizat.', () => onDraftChange({ next: { values: next, base: current, committed: true } }))
   }
 
+  const canAddTemplate = canAddTemplateRequirements({ role: profile.role, userId, room })
+    && process.phase !== 'closed'
+  const handleAddTemplate = async (kind: DocumentTemplateKind, selectedTypes: string[]) => {
+    if (disabled || !canAddTemplate) return
+    const rows = planTemplateAdditions({ kind, selectedTypes, requirements, room, requestedBy: userId })
+    if (!rows.length) return
+    setValidationError(null)
+    await onMutation('documents', async () => {
+      const added = await addDealDocumentRequirements(rows)
+      if (added !== rows.length) return {
+        warning: `S-au adăugat ${added} din ${rows.length} elemente. Verifică lista de documente înainte de a continua.`,
+      }
+    }, rows.length === 1 ? 'Elementul a fost adăugat în dosar.' : `${rows.length} elemente au fost adăugate în dosar.`, () => {})
+  }
+
   const offerForm = canSendOffer ? <form aria-label="Propune o ofertă" aria-describedby={offerError ? 'transaction-offer-error' : undefined} noValidate className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void handleOffer() }}>
     <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({activeOffer?.currency || property?.currency || 'EUR'})</Label>
       <Input id="deal-offer" className="mt-1 min-h-11" type="number" min="0" step="any" required aria-invalid={validationError?.kind === 'offer'} aria-describedby={validationError?.kind === 'offer' ? 'transaction-offer-error' : undefined} value={draft.offerAmount || ''} onChange={event => onDraftChange({ offerAmount: event.target.value })} placeholder="Ex. 145000" disabled={Boolean(busy)} /></div>
@@ -202,6 +226,16 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     </> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare. Lista apare aici când este creată.</p>}
     <Button variant={process.phase === 'contract' ? 'default' : 'outline'} className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenDocuments}>{process.phase === 'contract' && process.target === 'documents' ? process.actionLabel : 'Consultă documentele'}</Button>
     {!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea de mai sus pentru a deschide documentele potrivite.' : 'Documentele se deschid după asocierea unei vizionări cu acest dosar.'}</p>}
+    <DocumentTemplateChecklist
+      room={room}
+      kind={templateKind}
+      onKindChange={setTemplateKind}
+      canAdd={canAddTemplate}
+      busy={busy === 'documents'}
+      disabled={disabled}
+      error={documentsError}
+      onAdd={(kind, selectedTypes) => void handleAddTemplate(kind, selectedTypes)}
+    />
   </section>
 
   return <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
@@ -272,7 +306,8 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
           }} />
       </details>
     </div>
-    <Button type="button" variant="link" className={`${CONTROL} px-0`} onClick={() => {
+    <DocumentTemplatePrint room={room} kind={templateKind} title={property?.title || room.title} />
+    <Button type="button" variant="link" className={`${CONTROL} px-0 print:hidden`} onClick={() => {
       window.scrollTo({ top: 0, behavior: 'instant' })
       document.querySelector<HTMLElement>('[data-transaction-workspace] h1')?.focus({ preventScroll: true })
     }}>Înapoi sus</Button>

@@ -25,6 +25,7 @@ const NOTIFICATIONS = [
   { key: 'newProperties', label: 'Proprietăți noi', description: 'Noutăți despre anunțurile disponibile.', defaultValue: true },
   { key: 'priceAlerts', label: 'Schimbări de preț', description: 'Actualizări pentru alertele tale de preț.', defaultValue: true },
   { key: 'viewingUpdates', label: 'Programările mele', description: 'Confirmări și modificări ale vizionărilor.', defaultValue: true },
+  { key: 'weeklyDigest', label: 'Rezumatul ultimelor 7 zile', description: 'Generat la vizită din notificările tale înregistrate; îl poți cere pe email din panoul de notificări, cel mult o dată pe săptămână. Trimiterea automată săptămânală nu este încă programată.', defaultValue: true },
 ] as const
 
 function profileDraft(profile: AccountProfile) {

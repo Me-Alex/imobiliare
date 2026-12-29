@@ -1,11 +1,25 @@
 'use client'
 
 import { BarChart3 } from 'lucide-react'
-import { MarketAnalytics } from '@/components/features/market-analytics'
+import dynamic from 'next/dynamic'
 import { PageContainer } from '@/components/layout/page-shell'
 import { PageHero } from '@/components/layout/page-hero'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/use-app-store'
+
+// recharts is the largest route chunk (~434 KB); load it after the
+// hero/methodology paint instead of blocking the view on it (Phase 19).
+const MarketAnalytics = dynamic(
+  () => import('@/components/features/market-analytics').then((m) => m.MarketAnalytics),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8" role="status" aria-label="Se încarcă graficele">
+        <div className="h-80 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />
+      </div>
+    ),
+  },
+)
 
 const METHODOLOGY: { title: string; body: string }[] = [
   {

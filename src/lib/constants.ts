@@ -138,6 +138,7 @@ export const LS_KEYS = {
   COOKIES_ACCEPTED: 'pm-cookies-accepted',
   ANNOUNCEMENT_DISMISSED: 'pm-announcement-dismissed',
   SAVED_SEARCHES: 'pm-saved-searches',
+  RECENT_SEARCHES: 'pm-recent-searches',
   SHORTLIST_META: 'pm-shortlist-meta',
   SAVED_SEARCH_CHECKS: 'pm-saved-search-checks',
   USER_PROFILE: 'pm-user-profile',
@@ -148,6 +149,7 @@ export const LS_KEYS = {
   COINS_REDEEMED: 'pm-coins-redeemed',
   COINS_ACHIEVEMENTS: 'pm-coins-achievements',
   COINS_CHALLENGES: 'pm-coins-challenges',
+  PREQUAL_PLAN: 'pm-prequal-plan',
 } as const
 
 // ─── Coin earn actions ──────────────────────────────────────────────────

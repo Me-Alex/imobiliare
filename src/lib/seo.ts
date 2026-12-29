@@ -173,6 +173,9 @@ export function buildSitemapEntries(
   zones: Pick<Zone, 'slug' | 'isDemo'>[],
   base = siteUrl(),
   agents: { slug: string }[] = [],
+  // Phase 18: only qualifying (n>=3 real) zone+type combos, computed by
+  // programmatic-seo.ts — ineligible combos never reach this list.
+  zoneTypePaths: { ro: string; en: string; lastModified?: Date }[] = [],
 ): SitemapEntry[] {
   const seen = new Set<string>()
   const entries: SitemapEntry[] = []
@@ -193,6 +196,24 @@ export function buildSitemapEntries(
     if (zone.isDemo || !zone.slug) continue
     push({ url: `${base}/zone/${zone.slug}`, changeFrequency: 'weekly', priority: 0.7 })
     push({ url: `${base}/en/zones/${zone.slug}`, changeFrequency: 'weekly', priority: 0.6 })
+  }
+  for (const combo of zoneTypePaths) {
+    const modified =
+      combo.lastModified && !Number.isNaN(combo.lastModified.getTime())
+        ? combo.lastModified
+        : undefined
+    push({
+      url: `${base}${combo.ro}`,
+      ...(modified ? { lastModified: modified } : {}),
+      changeFrequency: 'weekly',
+      priority: 0.7,
+    })
+    push({
+      url: `${base}${combo.en}`,
+      ...(modified ? { lastModified: modified } : {}),
+      changeFrequency: 'weekly',
+      priority: 0.6,
+    })
   }
   for (const property of properties) {
     if (property.isDemo || !property.slug) continue
