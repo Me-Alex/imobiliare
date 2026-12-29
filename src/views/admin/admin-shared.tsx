@@ -268,8 +268,8 @@ const OPERATIONS_STAGE_STATE_META: Record<AdminOperationsStageState, {
     label: 'Urgent',
     icon: Bell,
     className: 'border-amber-300 bg-amber-50/80 dark:border-amber-900/70 dark:bg-amber-950/25',
-    markerClassName: 'bg-amber-500 text-white',
-    badgeClassName: 'bg-amber-500 text-white hover:bg-amber-500',
+    markerClassName: 'bg-amber-700 text-white',
+    badgeClassName: 'bg-amber-700 text-white hover:bg-amber-700',
   },
   active: {
     label: 'În lucru',

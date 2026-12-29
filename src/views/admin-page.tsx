@@ -669,8 +669,8 @@ export function AdminPage() {
               <div className="mt-5 space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard icon={ListTodo} label="De rezolvat" value={pendingWorkCount} note={`${workItems.length} categorii de lucru`} tone="bg-rose-500/10 text-rose-600" />
-              <MetricCard icon={Handshake} label="Solicitări deschise" value={stats.openLeads} note={`${stats.overdueLeads} necesită răspuns`} tone="bg-amber-500/10 text-amber-600" />
-              <MetricCard icon={Building2} label="Proprietăți active" value={stats.publishedProperties} note={`${stats.draftProperties} așteaptă verificarea`} tone="bg-emerald-500/10 text-emerald-600" />
+              <MetricCard icon={Handshake} label="Solicitări deschise" value={stats.openLeads} note={`${stats.overdueLeads} necesită răspuns`} tone="bg-amber-500/10 text-amber-700" />
+              <MetricCard icon={Building2} label="Proprietăți active" value={stats.publishedProperties} note={`${stats.draftProperties} așteaptă verificarea`} tone="bg-emerald-500/10 text-emerald-700" />
               <MetricCard icon={CalendarDays} label="Tranzacții" value={stats.activeDeals} note={`${stats.upcomingViewings} vizionări viitoare`} tone="bg-violet-500/10 text-violet-600" />
             </div>
 
@@ -798,9 +798,9 @@ export function AdminPage() {
             />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard icon={Sparkles} label="Calitate medie" value={`${propertyQualitySummary.averageScore}%`} note={`${propertyQualitySummary.operationalRows.length} anunțuri operaționale`} tone="bg-primary/10 text-primary" />
-              <MetricCard icon={AlertTriangle} label="De optimizat" value={propertyQualitySummary.needsOptimization.length} note={`${propertyQualitySummary.missingVirtualTour.length} fără tur virtual`} tone="bg-amber-500/10 text-amber-600" />
+              <MetricCard icon={AlertTriangle} label="De optimizat" value={propertyQualitySummary.needsOptimization.length} note={`${propertyQualitySummary.missingVirtualTour.length} fără tur virtual`} tone="bg-amber-500/10 text-amber-700" />
               <MetricCard icon={UserCheck} label="Fără agent" value={propertyQualitySummary.unassigned.length} note="necesită responsabil" tone="bg-rose-500/10 text-rose-600" />
-              <MetricCard icon={CheckCircle2} label="Gata de publicat" value={propertyQualitySummary.readyToPublish.length} note="drafturi cu scor bun și agent" tone="bg-emerald-500/10 text-emerald-600" />
+              <MetricCard icon={CheckCircle2} label="Gata de publicat" value={propertyQualitySummary.readyToPublish.length} note="drafturi cu scor bun și agent" tone="bg-emerald-500/10 text-emerald-700" />
             </div>
             <div className="rounded-xl border p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">

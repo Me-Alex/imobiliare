@@ -78,7 +78,7 @@
   --accent-foreground: #1e4634;
   --destructive: #b3261e;
   --border: #e0d6c2;
-  --input: #cfc2a9;
+  --input: #9a8a6d; /* >=3:1 vs background/card (WCAG 1.4.11) */
   --ring: #145c3f;
   --chart-1: #145c3f;
   --chart-2: #b07d2b;
@@ -104,7 +104,7 @@
   --accent-foreground: #cfe6d6;
   --destructive: #f2b8b0;
   --border: rgb(242 236 223 / 0.14);
-  --input: rgb(242 236 223 / 0.22);
+  --input: rgb(242 236 223 / 0.5); /* composite >=3:1 vs dark background */
   --ring: #8fc7a8;
   --chart-1: #8fc7a8;
   --chart-2: #d9a84e;
@@ -234,7 +234,8 @@
   animation: pageEnter 0.2s ease-in-out;
 }
 
-/* Entrance utilities replacing simple framer-motion fades (Phase 6).
+/* Entrance utilities replacing framer-motion (Phase 6-7; dependency removed).
+   Exit and layout animations are intentionally not reproduced.
    The global prefers-reduced-motion rule below neutralizes them. */
 @keyframes fadeIn {
   from { opacity: 0; }

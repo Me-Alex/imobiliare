@@ -144,7 +144,8 @@ export function ValuationHistory({ onSelect }: ValuationHistoryProps) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="shrink-0 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+                className="shrink-0 h-8 w-8 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-destructive"
+                aria-label="Șterge evaluarea din istoric"
                 onClick={(e) => {
                   e.stopPropagation()
                   deleteEntry(entry.id)

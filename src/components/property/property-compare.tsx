@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useMemo, useEffect, useSyncExternalStore } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Scale, Trash2 } from 'lucide-react'
 import {
   Sheet,
@@ -84,14 +83,9 @@ function PropertyCompare() {
 
   return (
     <>
-      <AnimatePresence>
         {compareVisible && compareList.length >= 1 && (
-          <motion.div
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-            className="fixed bottom-0 left-0 right-0 z-40 p-4"
+          <div
+            className="animate-slide-up-in fixed bottom-0 left-0 right-0 z-40 p-4"
           >
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-lg border bg-background px-6 py-4 shadow-md">
               <div className="flex min-w-0 items-center gap-3">
@@ -125,9 +119,8 @@ function PropertyCompare() {
                 </Button>
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       <Sheet open={effectiveSheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent

@@ -37,7 +37,7 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
         }`}
       >
         {isEarned ? (
-          <CircleDollarSign className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+          <CircleDollarSign className="h-4 w-4 text-amber-700 dark:text-amber-400" />
         ) : (
           <ShoppingBag className="h-4 w-4 text-red-600 dark:text-red-400" />
         )}
@@ -55,7 +55,7 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
       <span
         className={`text-sm font-bold shrink-0 tabular-nums ${
           isEarned
-            ? 'text-emerald-600 dark:text-emerald-400'
+            ? 'text-emerald-700 dark:text-emerald-400'
             : 'text-red-600 dark:text-red-400'
         }`}
       >

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useMemo, useCallback, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   CalendarDays, Clock, Plus, Trash2, CalendarRange,
   Users, CheckCircle2, Lock, CalendarPlus, ChevronDown, ChevronUp,
@@ -253,11 +252,9 @@ export function DisponibilitateStaffPage() {
       <section className="py-6">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           {/* Staff Selector */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="mb-8"
+          <div
+            className="animate-rise-in mb-8"
+            style={{ animationDelay: '100ms' }}
           >
             <Label className="text-sm font-medium text-muted-foreground mb-3 block">
               <Users className="h-4 w-4 inline mr-1.5" />
@@ -294,14 +291,12 @@ export function DisponibilitateStaffPage() {
                 </button>
               ))}
             </div>
-          </motion.div>
+          </div>
 
           {/* Add Availability Form */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="glass-card rounded-xl p-6 mb-8"
+          <div
+            className="animate-rise-in glass-card rounded-xl p-6 mb-8"
+            style={{ animationDelay: '150ms' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <div className="flex items-center gap-3">
@@ -361,13 +356,12 @@ export function DisponibilitateStaffPage() {
                 Salvează intervalul
               </Button>
             </div>
-          </motion.div>
+          </div>
 
           {/* Availability List */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
+          <div
+            className="animate-rise-in"
+            style={{ animationDelay: '200ms' }}
           >
             <div className="flex items-center gap-2 mb-4">
               <Clock className="h-5 w-5 text-muted-foreground" />
@@ -447,14 +441,9 @@ export function DisponibilitateStaffPage() {
                         )}
                       </button>
 
-                      <AnimatePresence>
                         {isExpanded && (
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: 'auto', opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="overflow-hidden"
+                          <div
+                            className="animate-fade-in overflow-hidden"
                           >
                             <div className="px-4 pb-4">
                               <Separator className="mb-3" />
@@ -514,15 +503,14 @@ export function DisponibilitateStaffPage() {
                                 ))}
                               </div>
                             </div>
-                          </motion.div>
+                          </div>
                         )}
-                      </AnimatePresence>
                     </Card>
                   )
                 })}
               </div>
             )}
-          </motion.div>
+          </div>
         </div>
       </section>
     </>

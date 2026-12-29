@@ -76,7 +76,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/30">
             {createElement(REWARD_ICON_MAP[reward.icon] ?? CircleDollarSign, {
-              className: 'h-5 w-5 text-amber-600 dark:text-amber-400',
+              className: 'h-5 w-5 text-amber-700 dark:text-amber-400',
             })}
           </div>
           <div className="min-w-0 flex-1">
@@ -99,7 +99,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
             </span>
           )}
           {reward.value && (
-            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-md px-2 py-0.5">
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-md px-2 py-0.5">
               {reward.value}
             </span>
           )}

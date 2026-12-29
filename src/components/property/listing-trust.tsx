@@ -33,7 +33,7 @@ function StatusBadge({ status }: { status: TrustStatus }) {
     verificat: 'border-primary/40 text-primary',
     declarat: 'border-border text-foreground',
     necompletat: 'border-dashed border-amber-600/60 text-amber-700 dark:text-amber-400',
-    demo: 'border-0 bg-amber-500 text-white',
+    demo: 'border-0 bg-amber-700 text-white',
   }
   return (
     <span
@@ -511,7 +511,7 @@ function UnknownCosts({ title, items }: { title: string; items: readonly string[
       <ul className="mt-2 grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
         {items.map((item) => (
           <li key={item} className="flex items-start gap-2">
-            <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
             {item}
           </li>
         ))}

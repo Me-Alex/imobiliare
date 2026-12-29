@@ -89,7 +89,7 @@ export function AcasaPage(_props: AcasaPageProps) {
                   <PropertyCard
                     key={property.id}
                     property={property}
-                    eagerImage={index < 3}
+                    eagerImage={index < 3} priorityImage={index === 0}
                   />
                 ))}
               </div>

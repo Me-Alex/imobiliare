@@ -56,6 +56,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Caută documente după titlu sau nume fișier"
             placeholder="Caută după titlu sau nume fișier..."
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
@@ -63,6 +64,8 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
           />
           {filter.search && (
             <button
+              type="button"
+              aria-label="Șterge căutarea"
               onClick={() => onFilterChange({ ...filter, search: '' })}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -72,7 +75,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="relative">
+            <Button variant="outline" size="icon" className="relative" aria-label={activeFilterCount > 0 ? `Filtrează documentele (${activeFilterCount} filtre active)` : 'Filtrează documentele'}>
               <Filter className="h-4 w-4" />
               {activeFilterCount > 0 && (
                 <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] text-primary-foreground flex items-center justify-center">

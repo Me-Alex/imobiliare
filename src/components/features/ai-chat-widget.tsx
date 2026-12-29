@@ -4,7 +4,6 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { Bot, MessageCircle, Send, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { motion, AnimatePresence } from 'framer-motion'
 
 interface ChatMessage {
   id: string
@@ -110,14 +109,9 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
 
   return (
     <div className="fixed bottom-6 right-6 z-35 flex flex-col items-end gap-3" style={{ zIndex: 35 }}>
-      <AnimatePresence>
         {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="w-[calc(100vw-2rem)] sm:w-[380px] rounded-xl border border-border/50 bg-background shadow-2xl flex flex-col overflow-hidden"
+          <div
+            className="animate-rise-in w-[calc(100vw-2rem)] sm:w-[380px] rounded-xl border border-border/50 bg-background shadow-2xl flex flex-col overflow-hidden"
             style={{ maxHeight: 'min(520px, calc(100vh - 6rem))' }}
           >
             {/* Header */}
@@ -145,12 +139,9 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
             {/* Messages */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: '400px' }}>
               {messages.map((msg) => (
-                <motion.div
+                <div
                   key={msg.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  className={`animate-rise-in flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
                     className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
@@ -161,18 +152,16 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
                   >
                     {msg.content}
                   </div>
-                </motion.div>
+                </div>
               ))}
               {loading && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex justify-start"
+                <div
+                  className="animate-rise-in flex justify-start"
                 >
                   <div className="bg-muted rounded-2xl rounded-bl-md">
                     <TypingIndicator />
                   </div>
-                </motion.div>
+                </div>
               )}
               <div ref={messagesEndRef} />
             </div>
@@ -211,18 +200,13 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
                 </Button>
               </form>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {/* Floating button */}
-      <AnimatePresence>
         {!open && !hideLauncher && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            transition={{ duration: 0.2 }}
+          <div
+            className="animate-scale-in"
           >
             <Button
               size="icon"
@@ -232,9 +216,8 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
             >
               <MessageCircle className="h-6 w-6" />
             </Button>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   )
 }

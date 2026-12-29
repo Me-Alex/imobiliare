@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
-import { MotionConfig } from 'framer-motion'
 import dynamic from 'next/dynamic'
 import { PageState } from '@/components/ui/page-state'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -209,9 +208,10 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">
         {/* Page enter transition is CSS (.page-enter); the global
             prefers-reduced-motion rule in globals.css disables it.
-            MotionConfig below still governs remaining framer-motion
-            components. Exit animation intentionally dropped: mode="wait"
-            delayed the incoming page by the exit duration. */}
+            Exit animation intentionally dropped: mode="wait" delayed
+            the incoming page by the exit duration. All entrances are
+            CSS utilities now (animate-fade-in/rise-in/scale-in/
+            slide-up-in); framer-motion was removed in Phase 7. */}
           <div key={currentPage} data-page={currentPage} className="page-enter">
             {currentPage !== 'profil' && currentPage !== 'deal-room' && <InactiveAccountGate enabled={isAccountWorkspacePage(currentPage)}>
               {pageContent}
@@ -265,16 +265,14 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
 export function PlatformApp({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
       <ThemeProvider
         attribute="class"
         defaultTheme="system"
         enableSystem
         disableTransitionOnChange
       >
-          <AppContent initialPage={initialPage} />
+        <AppContent initialPage={initialPage} />
       </ThemeProvider>
-          </MotionConfig>
     </QueryClientProvider>
   )
 }

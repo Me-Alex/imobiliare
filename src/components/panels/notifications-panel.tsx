@@ -60,11 +60,11 @@ const MAX_NOTIFICATIONS = 20
 function getNotificationIcon(type: NotificationItem['type']) {
   switch (type) {
     case 'property_published':
-      return <Building2 className="size-4 shrink-0 text-amber-600" />
+      return <Building2 className="size-4 shrink-0 text-amber-700" />
     case 'vizionare_scheduled':
     case 'vizionare_reminder':
     case 'vizionare_completed':
-      return <CalendarCheck className="size-4 shrink-0 text-emerald-600" />
+      return <CalendarCheck className="size-4 shrink-0 text-emerald-700" />
     case 'document_uploaded':
     case 'document_signed':
       return <FileText className="size-4 shrink-0 text-violet-600" />

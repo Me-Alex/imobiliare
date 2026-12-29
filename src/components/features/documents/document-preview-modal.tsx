@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   X,
   Download,
@@ -109,66 +108,50 @@ function DocumentPreviewInner({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto bg-muted/30 flex items-center justify-center relative">
-        <AnimatePresence mode="wait">
           {loading && (
-            <motion.div
+            <div
               key="loading"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-2"
+              className="animate-fade-in flex flex-col items-center gap-2"
             >
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-sm text-muted-foreground">Se încarcă documentul...</p>
-            </motion.div>
+            </div>
           )}
 
           {error && !loading && (
-            <motion.div
+            <div
               key="error"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-2 text-center px-4"
+              className="animate-fade-in flex flex-col items-center gap-2 text-center px-4"
             >
               <AlertCircle className="h-8 w-8 text-destructive" />
               <p className="text-sm text-destructive">{error}</p>
               <Button variant="outline" size="sm" onClick={onClose}>Închide</Button>
-            </motion.div>
+            </div>
           )}
 
           {signedUrl && !loading && !error && isPdf && (
-            <motion.iframe
+            <iframe
               key="pdf"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
               src={signedUrl}
-              className="w-full h-full border-0"
+              className="animate-fade-in w-full h-full border-0"
               title={document?.title ?? 'Document'}
             />
           )}
 
           {signedUrl && !loading && !error && isImage && (
-            <motion.img
+            <img
               key="image"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1, scale, rotate: rotation }}
-              exit={{ opacity: 0 }}
               src={signedUrl}
               alt={document?.title ?? 'Document'}
-              className="max-w-full max-h-full object-contain transition-transform"
+              className="animate-fade-in max-w-full max-h-full object-contain transition-transform"
               style={{ transform: `scale(${scale}) rotate(${rotation}deg)` }}
             />
           )}
 
           {signedUrl && !loading && !error && !isPdf && !isImage && (
-            <motion.div
+            <div
               key="unsupported"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-3 text-center px-4"
+              className="animate-fade-in flex flex-col items-center gap-3 text-center px-4"
             >
               <FileText className="h-12 w-12 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">
@@ -178,9 +161,8 @@ function DocumentPreviewInner({
                 <Download className="h-4 w-4" />
                 Descarcă documentul
               </Button>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
       </div>
 
       {document && (

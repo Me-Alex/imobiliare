@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
-import { motion } from 'framer-motion'
 import {
   Tag, Euro, Building2, MapPin, Ruler, BedDouble, Bath, Calendar,
   ImagePlus, Loader2, Pencil, ShieldCheck,
@@ -190,10 +189,8 @@ export function EditPropertyDialog({
           <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
             <div className="max-h-[70vh] overflow-y-auto px-6 py-4 space-y-6">
               {/* ── Basic Info ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Tag className="h-4 w-4 text-primary" />
@@ -270,14 +267,12 @@ export function EditPropertyDialog({
                     </Select>
                   </div>
                 </div>
-              </motion.section>
+              </section>
 
               {/* ── Pricing & Size ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.04 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '40ms' }}
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Euro className="h-4 w-4 text-primary" />
@@ -351,14 +346,12 @@ export function EditPropertyDialog({
                     </span>
                   </div>
                 )}
-              </motion.section>
+              </section>
 
               {/* ── Rooms & Details ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.08 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '80ms' }}
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
@@ -457,14 +450,12 @@ export function EditPropertyDialog({
                     </div>
                   </div>
                 </div>
-              </motion.section>
+              </section>
 
               {/* ── Location ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.12 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '120ms' }}
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-primary" />
@@ -522,14 +513,12 @@ export function EditPropertyDialog({
                     className="h-10 text-sm"
                   />
                 </div>
-              </motion.section>
+              </section>
 
               {/* ── Images ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.16 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '160ms' }}
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <ImagePlus className="h-4 w-4 text-primary" />
@@ -539,14 +528,12 @@ export function EditPropertyDialog({
                   urls={form.galleryUrls}
                   onChange={(urls) => updateField('galleryUrls', urls)}
                 />
-              </motion.section>
+              </section>
 
               {/* ── Transparență ── */}
-              <motion.section
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="rounded-xl border bg-muted/20 p-4 space-y-4"
+              <section
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '200ms' }}
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary" />
@@ -557,7 +544,7 @@ export function EditPropertyDialog({
                   value={form.trust}
                   onChange={(trust) => updateField('trust', trust)}
                 />
-              </motion.section>
+              </section>
             </div>
 
             {/* ── Footer ── */}

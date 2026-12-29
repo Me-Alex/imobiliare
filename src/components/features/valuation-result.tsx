@@ -48,7 +48,7 @@ function formatPrice(value: number, transaction: string) {
 
 function TrendIcon({ trend }: { trend: string }) {
   if (trend.toLowerCase().includes('crestere') || trend.toLowerCase().includes('increase')) {
-    return <TrendingUp className="h-4 w-4 text-emerald-600" />
+    return <TrendingUp className="h-4 w-4 text-emerald-700" />
   }
   if (trend.toLowerCase().includes('scadere') || trend.toLowerCase().includes('decrease')) {
     return <TrendingDown className="h-4 w-4 text-red-500" />
@@ -111,7 +111,7 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
       {/* Main Value Card */}
       <div className="glass-card rounded-2xl p-6 lg:p-8">
         {result._fallback && (
-          <Badge variant="outline" className="mb-4 text-xs text-amber-600 border-amber-300">
+          <Badge variant="outline" className="mb-4 text-xs text-amber-700 border-amber-300">
             Estimare de rezervă (AI indisponibil)
           </Badge>
         )}

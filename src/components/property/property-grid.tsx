@@ -139,7 +139,7 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
             <PropertyCard
               property={property}
               viewMode={viewMode}
-              eagerImage={index === 0}
+              eagerImage={index === 0} priorityImage={index === 0}
             />
             {commuteResults && (() => {
               const r = commuteResults.get(property.id)

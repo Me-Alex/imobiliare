@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { ImagePlus, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -125,21 +124,15 @@ export function ImageEditor({
   return (
     <div className="space-y-3">
       {/* Existing thumbnails */}
-      <AnimatePresence>
         {urls.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
+          <div
+            className="animate-fade-in"
           >
             <div className="flex flex-wrap gap-2">
               {urls.map((url, i) => (
-                <motion.div
+                <div
                   key={`${url.slice(0, 80)}-${i}`}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  className="relative group"
+                  className="animate-scale-in relative group"
                 >
                   <div className="h-20 w-20 rounded-lg overflow-hidden border border-border">
                     {erroredIndices.has(i) ? (
@@ -160,7 +153,7 @@ export function ImageEditor({
                   <button
                     type="button"
                     onClick={() => removeUrl(i)}
-                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label={`Sterge poza ${i + 1}`}
                   >
                     <X className="h-3 w-3" />
@@ -170,12 +163,11 @@ export function ImageEditor({
                       Cover
                     </Badge>
                   )}
-                </motion.div>
+                </div>
               ))}
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
 
       {/* URL input */}
       <div className="flex gap-2">
@@ -192,6 +184,7 @@ export function ImageEditor({
               }
             }}
             className="pl-10 h-10"
+            aria-label="URL imagine"
           />
         </div>
         <Button
@@ -200,6 +193,7 @@ export function ImageEditor({
           size="sm"
           onClick={addUrl}
           disabled={!urlInput.trim()}
+          aria-label="Adaugă imaginea din URL"
         >
           <Plus className="h-4 w-4" />
         </Button>
