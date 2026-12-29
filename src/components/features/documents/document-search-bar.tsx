@@ -1,6 +1,5 @@
 'use client'
 
-import { motion, AnimatePresence } from 'framer-motion'
 import {
   Search,
   Filter,
@@ -134,14 +133,8 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
         </DropdownMenu>
       </div>
 
-      <AnimatePresence>
-        {activeFilterCount > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="flex flex-wrap gap-1.5"
-          >
+      {activeFilterCount > 0 && (
+          <div className="animate-fade-in flex flex-wrap gap-1.5">
             {Array.from(filter.types).map((type) => (
               <Badge
                 key={type}
@@ -175,9 +168,8 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                 </Badge>
               )
             })}
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   )
 }

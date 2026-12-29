@@ -37,10 +37,11 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState(false)
   const { user } = useAuth()
-  const { selectedType, selectedZone, priceRange, rooms, transaction, featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter } = useAppStore()
+  const { selectedType, selectedZone, priceRange, rooms, transaction, featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter, mapPolygon } = useAppStore()
   const filters: SavedSearch['filters'] = {
     selectedType, selectedZone, priceRange, priceRangeVersion: 2, rooms, transaction,
     featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter,
+    ...(mapPolygon ? { mapPolygon } : {}),
   }
   const filterError = savedSearchFilterError(filters)
   const summary = describeSavedSearch(filters)

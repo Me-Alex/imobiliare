@@ -1,7 +1,6 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { motion } from 'framer-motion'
 import {
   CalendarDays, Clock, CalendarClock, MessageSquarePlus,
   XCircle, CheckCircle2, UserCheck, UserX, WalletCards, FileSignature,
@@ -148,14 +147,7 @@ export function VizionareCard({
             : CheckCircle2
 
   return (
-    <motion.div
-      id={`viewing-${vizionare.id}`}
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.2 }}
-    >
+    <div id={`viewing-${vizionare.id}`} className="animate-rise-in">
       <Card className="gap-0 overflow-hidden border bg-card py-0 shadow-none">
         <CardContent className="p-4 sm:p-5">
           {/* Header row */}
@@ -289,6 +281,6 @@ export function VizionareCard({
           </div>
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   )
 }

@@ -4,7 +4,11 @@ import {
   isValidRadius,
   normalizeBounds,
   normalizeRadius,
+  isValidPolygon,
+  parsePolygonParam,
+  serializePolygonParam,
   type MapBounds,
+  type MapPolygon,
   type MapRadius,
 } from '@/lib/map-area'
 
@@ -14,6 +18,7 @@ import {
  * Shareable Romanian query params, defaults omitted, e.g.
  * /proprietati?tranzactie=vanzare&zona=Dorobanti&tip=apartament&camere=3&pret-max=300000&vizualizare=impartit
  * Area search (Phase 3): zona-vizibila=sud,vest,nord,est and raza=lat,lng,km.
+ * Drawn polygon (Phase 6): poligon=lat,lng;lat,lng;... (3-24 vertices).
  * Parsing is tolerant: unknown/invalid values fall back to defaults and
  * the English enum values used internally are also accepted.
  */
@@ -37,6 +42,8 @@ export interface CatalogFilterState {
   mapBounds: MapBounds | null
   /** Radius area search (raza=lat,lng,km). */
   mapRadius: MapRadius | null
+  /** Drawn polygon area search (poligon=lat,lng;...). */
+  mapPolygon: MapPolygon | null
 }
 
 export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
@@ -56,6 +63,7 @@ export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
   splitViewMode: false,
   mapBounds: null,
   mapRadius: null,
+  mapPolygon: null,
 }
 
 const TYPE_TO_PARAM: Record<string, string> = {
@@ -163,6 +171,7 @@ export function parseCatalogParams(params: URLSearchParams): CatalogFilterState 
 
   state.mapBounds = parseMapBounds(params.get('zona-vizibila'))
   state.mapRadius = parseMapRadius(params.get('raza'))
+  state.mapPolygon = parsePolygonParam(params.get('poligon'))
 
   return state
 }
@@ -194,6 +203,9 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (isValidRadius(state.mapRadius)) {
     const r = normalizeRadius(state.mapRadius)
     params.set('raza', `${r.lat},${r.lng},${r.km}`)
+  }
+  if (isValidPolygon(state.mapPolygon)) {
+    params.set('poligon', serializePolygonParam(state.mapPolygon))
   }
   return params
 }

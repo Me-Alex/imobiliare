@@ -62,6 +62,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
     if (f.maxArea !== undefined) store.setMaxArea(f.maxArea || '')
     if (f.searchQuery !== undefined) store.setSearchQuery(f.searchQuery || '')
     store.setVirtualTourFilter(f.virtualTourFilter ?? 'all')
+    store.setMapPolygon(f.mapPolygon ?? null)
     const catalogUrl = buildCatalogUrl({
       searchQuery: f.searchQuery || '',
       selectedZone: f.selectedZone || '',
@@ -74,6 +75,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
       featuredOnly: f.featuredOnly || false,
       virtualTourFilter: f.virtualTourFilter ?? 'all',
       sort: f.sort || '',
+      mapPolygon: f.mapPolygon ?? null,
     })
     window.history.pushState(null, '', catalogUrl)
     useAppStore.setState({ currentPage: 'proprietati' })

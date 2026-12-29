@@ -1,7 +1,6 @@
 'use client'
 
 import { useMemo } from 'react'
-import { motion, type Variants } from 'framer-motion'
 import type { LucideIcon } from 'lucide-react'
 import {
   CalendarCheck,
@@ -196,18 +195,6 @@ function buildActivityItems(userId: string | undefined): ActivityItem[] {
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
-const containerVariants: Variants = {
-  hidden: {},
-  visible: {
-    transition: { staggerChildren: 0.06 },
-  },
-}
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, x: -12 },
-  visible: { opacity: 1, x: 0, transition: { duration: 0.3, ease: 'easeOut' } },
-}
-
 interface ActivityTimelineProps {
   onViewAll?: () => void
 }
@@ -246,25 +233,20 @@ export function ActivityTimeline({ onViewAll }: ActivityTimelineProps) {
           </p>
         </div>
       ) : (
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="relative max-h-[520px] overflow-y-auto pr-1"
-        >
+        <div className="relative max-h-[520px] overflow-y-auto pr-1">
           {/* Timeline line */}
           <div className="absolute left-[15px] top-2 bottom-2 w-px bg-border" aria-hidden="true" />
 
           <div className="space-y-1">
-            {items.map((item) => {
+            {items.map((item, index) => {
               const styles = TYPE_STYLES[item.type]
               const Icon = item.icon
 
               return (
-                <motion.div
+                <div
                   key={item.id}
-                  variants={itemVariants}
-                  className="relative flex items-start gap-4 py-3 pl-1 group"
+                  style={{ animationDelay: `${index * 60}ms` }}
+                  className="animate-rise-in relative flex items-start gap-4 py-3 pl-1 group"
                 >
                   {/* Dot on timeline */}
                   <div className="relative z-10 mt-1 flex h-[30px] w-[30px] shrink-0 items-center justify-center">
@@ -293,11 +275,11 @@ export function ActivityTimeline({ onViewAll }: ActivityTimelineProps) {
                       {item.description}
                     </p>
                   </div>
-                </motion.div>
+                </div>
               )
             })}
           </div>
-        </motion.div>
+        </div>
       )}
     </div>
   )

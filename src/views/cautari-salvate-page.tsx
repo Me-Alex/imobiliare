@@ -50,6 +50,7 @@ function catalogStateFromSaved(search: SavedSearch): Partial<CatalogFilterState>
     featuredOnly: f.featuredOnly ?? false,
     virtualTourFilter: f.virtualTourFilter ?? 'all',
     sort: f.sort ?? '',
+    mapPolygon: f.mapPolygon ?? null,
   }
 }
 

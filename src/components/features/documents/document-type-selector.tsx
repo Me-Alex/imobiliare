@@ -18,7 +18,6 @@ import {
   ScrollText,
   Zap,
 } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { DOC_TYPE_LABELS } from '@/lib/constants'
@@ -184,22 +183,15 @@ export function DocumentTypeSelector({
             )}
           >
             {/* Upload progress overlay */}
-            <AnimatePresence>
-              {isUploading && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute inset-0 bg-background/60 backdrop-blur-sm flex items-center justify-center z-10"
-                >
+            {isUploading && (
+                <div className="animate-fade-in absolute inset-0 bg-background/60 backdrop-blur-sm flex items-center justify-center z-10">
                   <div className="flex flex-col items-center gap-2 w-3/4">
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                     <Progress value={uploadProgress} className="h-1.5" />
                     <span className="text-xs text-muted-foreground">Se încarcă...</span>
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
 
             <div className="flex items-center gap-3">
               <div

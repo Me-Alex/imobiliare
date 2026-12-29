@@ -20,15 +20,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { PageContainer, PageHero, PageShell } from '@/components/layout'
+import { SigningConfirmDialog } from '@/views/documente/signing-confirm-dialog'
 import { PageState } from '@/components/ui/page-state'
 import {
   DocumentUploadArea,
@@ -906,34 +899,16 @@ export function DocumentePage() {
         onDownload={() => previewDoc && void handleDownload(previewDoc)}
       />
 
-      <Dialog open={Boolean(signing)} onOpenChange={(open) => !open && !signingBusy && setSigning(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirmă semnătura</DialogTitle>
-            <DialogDescription>{signing?.document.title}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <details className="text-xs text-muted-foreground"><summary className="cursor-pointer py-2">Identificatorul versiunii verificate</summary>
-              Hash document: <span className="font-mono break-all text-foreground">{signing?.document.checksum || 'indisponibil'}</span>
-            </details>
-            <div className="space-y-2">
-              <label htmlFor="signature-name" className="text-sm font-medium">Numele complet</label>
-              <Input id="signature-name" value={signatureName} onChange={(event) => setSignatureName(event.target.value)} autoComplete="name" />
-            </div>
-            <label className="flex items-start gap-3 text-sm cursor-pointer">
-              <input type="checkbox" checked={signatureAccepted} onChange={(event) => setSignatureAccepted(event.target.checked)} className="mt-1 h-4 w-4 accent-primary" />
-              <span>Confirm că am citit documentul, că datele sunt corecte și că doresc să îl semnez electronic.</span>
-            </label>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={signingBusy} onClick={() => setSigning(null)}>Renunță</Button>
-            <Button disabled={signingBusy || !signatureAccepted || signatureName.trim().length < 3} onClick={() => void handleSign()} className="gap-2">
-              {signingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />}
-              Confirmă și semnează
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SigningConfirmDialog
+        signing={signing}
+        name={signatureName}
+        accepted={signatureAccepted}
+        busy={signingBusy}
+        onNameChange={setSignatureName}
+        onAcceptedChange={setSignatureAccepted}
+        onClose={() => setSigning(null)}
+        onConfirm={() => void handleSign()}
+      />
     </PageShell>
   )
 }

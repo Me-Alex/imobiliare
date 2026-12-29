@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
 import { Cookie } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LS_KEYS } from '@/lib/constants'
@@ -31,15 +30,9 @@ export function CookieConsent() {
   }, [])
 
   return (
-    <AnimatePresence>
+    <>
       {visible && (
-        <motion.div
-          initial={{ y: 100, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 100, opacity: 0 }}
-          transition={{ duration: 0.4, ease: 'easeInOut' }}
-          className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-6"
-        >
+        <div className="animate-slide-up-in fixed inset-x-3 bottom-3 z-50 sm:inset-x-6">
           <div className="mx-auto max-w-3xl overflow-hidden rounded-lg border border-border bg-card shadow-md">
             <div className="px-4 py-3 sm:px-5 sm:py-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -63,8 +56,8 @@ export function CookieConsent() {
               </div>
             </div>
           </div>
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }

@@ -379,6 +379,8 @@ export interface SavedSearch {
     maxArea?: string
     searchQuery?: string
     virtualTourFilter?: 'all' | 'with' | 'without'
+    /** Drawn polygon area (Phase 6); absent in older saved searches. */
+    mapPolygon?: Array<{ lat: number; lng: number }>
   }
   createdAt: string
 }

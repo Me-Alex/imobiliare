@@ -5,6 +5,7 @@ import {
   type SavedSearchCheck,
 } from '@/lib/shortlist'
 import type { Property, SavedSearch } from '@/lib/types'
+import { isValidPolygon, normalizePolygon } from '@/lib/map-area'
 
 /**
  * Shortlist DB sync (Phase 5 slice 4) — pure logic, no I/O.
@@ -171,6 +172,7 @@ const FILTER_KEYS = [
   'maxArea',
   'searchQuery',
   'virtualTourFilter',
+  'mapPolygon',
 ] as const
 
 /** Validate + strip unknown keys from a filters object (DB or local). */
@@ -195,6 +197,12 @@ export function sanitizeSavedSearchFilters(value: unknown): SavedSearch['filters
     const [min, max] = range as unknown[]
     if (typeof min !== 'number' || !Number.isFinite(min) || min < 0) return null
     if (max !== null && (typeof max !== 'number' || !Number.isFinite(max) || max < min)) return null
+  }
+  if (filters.mapPolygon !== undefined) {
+    // A stored polygon must be a valid simple polygon; anything else
+    // invalidates the row rather than silently widening the search.
+    if (!Array.isArray(filters.mapPolygon) || !isValidPolygon(filters.mapPolygon as never)) return null
+    filters.mapPolygon = normalizePolygon(filters.mapPolygon as never)
   }
   return filters as SavedSearch['filters']
 }
@@ -297,6 +305,8 @@ export interface SavedSearchListing {
   hasVirtualTour: boolean
   status: string
   isDemo?: boolean
+  lat?: number | null
+  lng?: number | null
 }
 
 export interface SavedSearchPriceEvent {
@@ -337,8 +347,8 @@ function listingAsProperty(listing: SavedSearchListing, price: number): Property
     zone: listing.zone,
     sector: null,
     city: '',
-    lat: null,
-    lng: null,
+    lat: listing.lat ?? null,
+    lng: listing.lng ?? null,
     status: listing.status,
     featured: listing.featured,
     coverUrl: null,
