@@ -667,6 +667,11 @@ export function AdminPage() {
             <details className="border-t pt-4">
               <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Situația activității și fluxul operațional</summary>
               <div className="mt-5 space-y-6">
+            {data.statsBasis && data.statsBasis.truncated.length > 0 && (
+              <p className="rounded-lg border border-amber-300/70 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                Cifrele de mai jos sunt calculate din cele mai recente înregistrări (limite: {data.statsBasis.truncated.map((key) => `${key} ${data.statsBasis.limits[key]}`).join(', ')}), deci sunt valori minime, nu totaluri complete.
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard icon={ListTodo} label="De rezolvat" value={pendingWorkCount} note={`${workItems.length} categorii de lucru`} tone="bg-rose-500/10 text-rose-600" />
               <MetricCard icon={Handshake} label="Solicitări deschise" value={stats.openLeads} note={`${stats.overdueLeads} necesită răspuns`} tone="bg-amber-500/10 text-amber-700" />

@@ -4,6 +4,7 @@ import { getSafeDb } from '@/lib/edge-db'
 import { ACCOUNT_ROLES } from '@/lib/account-roles'
 import {
   ADMIN_PROPERTY_STATUSES,
+  computeStatsBasis,
   type AdminDashboardData,
   type AdminPriceAlert,
 } from '@/lib/admin-dashboard'
@@ -243,6 +244,20 @@ export async function GET(request: NextRequest) {
     redemptions: redemptions as unknown as AdminDashboardData['redemptions'],
     audit: audit as unknown as AdminDashboardData['audit'],
     legalProfile: legalProfile as unknown as AdminDashboardData['legalProfile'],
+    statsBasis: computeStatsBasis({
+      users: users.length,
+      properties: properties.length,
+      leads: leads.length,
+      appointments: appointments.length,
+      deals: deals.length,
+      documentRequirements: documentRequirements.length,
+      legalRequests: legalRequests.length,
+      templates: templates.length,
+      redemptions: redemptions.length,
+      contacts: contacts.length,
+      newsletters: newsletters.length,
+      alerts: alerts.length,
+    }),
     stats: {
       totalUsers: users.length,
       activeUsers: users.filter((item) => item.is_active !== false).length,

@@ -69,7 +69,7 @@ const SERVICES: ServiceDefinition[] = [
     description: 'Primești rapid un interval orientativ de piață, bazat pe caracteristicile proprietății și date comparabile.',
     category: 'Strategie',
     icon: BadgeDollarSign,
-    outcomes: ['Estimare AI rapidă', 'Factori care influențează prețul', 'Punct de pornire pentru listare'],
+    outcomes: ['Estimare din comparabile reale', 'Factori care influențează prețul', 'Punct de pornire pentru listare'],
     featured: true,
     directPage: 'evaluare',
   },

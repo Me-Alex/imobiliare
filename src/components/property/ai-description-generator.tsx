@@ -193,7 +193,7 @@ export function AiDescriptionGenerator({ form, onApply }: AiDescriptionGenerator
       setSelectedTitleIndex(0)
       setGeneratedBy(data.generatedBy || 'template')
       toast.success('Conținutul anunțului este gata', {
-        description: `${nextVariants.length} descrieri și ${data.titles?.length || 0} titluri SEO.`,
+        description: `${nextVariants.length} descrieri și ${data.titles?.length || 0} titluri.`,
       })
     } catch (error) {
       toast.error('Generarea nu a reușit', {
@@ -266,7 +266,7 @@ export function AiDescriptionGenerator({ form, onApply }: AiDescriptionGenerator
               <div className="space-y-1">
                 <DialogTitle>Studio AI pentru anunț</DialogTitle>
                 <DialogDescription>
-                  Transformă datele proprietății în 3 descrieri distincte și 5 titluri SEO, fără să inventeze dotări.
+                  Transformă datele proprietății în 3 descrieri distincte și 5 titluri, doar din câmpurile furnizate. Verifică și editează textul înainte de publicare — nimic nu se publică automat.
                 </DialogDescription>
               </div>
             </div>
@@ -486,7 +486,7 @@ export function AiDescriptionGenerator({ form, onApply }: AiDescriptionGenerator
                 {titles.length > 0 && (
                   <section className="space-y-3 rounded-xl border p-4">
                     <div>
-                      <h3 className="text-sm font-semibold">Titluri SEO</h3>
+                      <h3 className="text-sm font-semibold">Titluri sugerate</h3>
                       <p className="text-xs text-muted-foreground">Selectează titlul care va fi aplicat împreună cu descrierea.</p>
                     </div>
                     <div className="grid gap-2 md:grid-cols-2">
