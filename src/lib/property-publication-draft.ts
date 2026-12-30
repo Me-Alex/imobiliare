@@ -149,6 +149,9 @@ function sanitizeTrustFormFields(value: unknown): TrustFormFields {
     rentalAvailableFrom: asString(value.rentalAvailableFrom),
     rentalPetsAllowed: asString(value.rentalPetsAllowed),
     rentalTermsNote: asString(value.rentalTermsNote),
+    projectName: asString(value.projectName),
+    buildingName: asString(value.buildingName),
+    developerName: asString(value.developerName),
   }
 }
 

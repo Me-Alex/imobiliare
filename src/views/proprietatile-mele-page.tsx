@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { EditPropertyDialog } from '@/components/property/edit-property-dialog'
+import { ListingImportExportPanel } from '@/components/property/listing-import-export-panel'
 import { PageContainer, PageShell, PageSurface } from '@/components/layout/page-shell'
 import { PageHero } from '@/components/layout/page-hero'
 import { Button } from '@/components/ui/button'
@@ -157,6 +158,15 @@ export function ProprietatileMelePage() {
       </PageHero>
 
       <PageContainer className="space-y-6 py-6 sm:py-8">
+        {!error && canManagePortfolio && (
+          <ListingImportExportPanel
+            properties={properties}
+            userId={user.id}
+            email={user.email ?? null}
+            role={role as 'OWNER' | 'AGENT' | 'ADMIN'}
+            onImported={() => void load()}
+          />
+        )}
         {error ? (
           <PageSurface className="p-6 text-center sm:p-10">
             <RefreshCw className="mx-auto h-8 w-8 text-primary" />

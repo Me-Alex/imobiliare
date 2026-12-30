@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { AlertCircle, MapPin, User, Check, Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +18,7 @@ interface PropertyPickerStepProps {
 export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepProps) {
   const { user } = useAuth()
   const { data: properties = [], isLoading, isError, refetch } = useProperties()
+  const [failedCovers, setFailedCovers] = useState<ReadonlySet<string>>(new Set())
   const allProperties = useMemo<UserProperty[]>(() => properties.map((property) => ({
     id: property.id,
     title: property.title,
@@ -110,17 +111,15 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
               `}
             >
               <div className="flex gap-3 sm:gap-4">
-                {prop.coverUrl ? (
+                {prop.coverUrl && !failedCovers.has(prop.id) ? (
                   <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
                     <img loading="lazy" decoding="async"
                       src={prop.coverUrl}
                       alt={prop.title}
                       className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none'
-                        ;(e.target as HTMLImageElement).parentElement!.innerHTML =
-                          '<div class="w-full h-full flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-muted-foreground"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>'
-                      }}
+                      onError={() =>
+                        setFailedCovers((prev) => new Set(prev).add(prop.id))
+                      }
                     />
                   </div>
                 ) : (

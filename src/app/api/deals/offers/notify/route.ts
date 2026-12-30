@@ -9,6 +9,10 @@ import {
 } from '@/lib/deal-messages'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
+import {
+  emailPreferenceKey,
+  isEmailOptedOut,
+} from '@/lib/notification-preferences'
 import { dealOfferDedupeKey, dealOfferNotificationCopy } from '@/lib/offer-workflow'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { relationOne } from '@/lib/transaction-workspace-core'
@@ -166,9 +170,22 @@ export async function POST(request: NextRequest) {
 
   let notified = 0
   let alreadyNotified = 0
+  let optedOutSkipped = 0
   try {
     await ensureAlertTables(db)
     for (const recipient of recipients) {
+      // Phase 37: recipient's 'dealOffers' toggle (+ email column).
+      // Pre-migration grace: the RPC whitelist does not know these
+      // keys yet and answers not-opted-out, the previous behaviour.
+      if (await isEmailOptedOut(account.client, recipient.email, 'dealOffers')) {
+        optedOutSkipped += 1
+        continue
+      }
+      const emailOptedOut = await isEmailOptedOut(
+        account.client,
+        recipient.email,
+        emailPreferenceKey('dealOffers'),
+      )
       let notificationId: string
       try {
         const created = await db.alertNotification.create({
@@ -184,8 +201,16 @@ export async function POST(request: NextRequest) {
             title: copy.title,
             message: copy.message,
             dedupeKey: dealOfferDedupeKey(offer.id, offer.status, recipient.email),
-            emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailConfigured ? null : 'Email provider not configured',
+            emailStatus: emailOptedOut
+              ? 'SKIPPED_OPTED_OUT'
+              : emailConfigured
+                ? 'PENDING'
+                : 'SKIPPED_NOT_CONFIGURED',
+            emailError: emailOptedOut
+              ? 'Email disabled in notification preferences'
+              : emailConfigured
+                ? null
+                : 'Email provider not configured',
           },
         })
         notificationId = created.id
@@ -199,7 +224,7 @@ export async function POST(request: NextRequest) {
         continue
       }
 
-      if (!emailConfigured) continue
+      if (emailOptedOut || !emailConfigured) continue
       const result = await notify({
         channel: 'email',
         to: recipient.email,
@@ -234,5 +259,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'error', notified })
   }
 
-  return NextResponse.json({ status: 'ok', notified, alreadyNotified })
+  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped })
 }

@@ -303,7 +303,11 @@ function createModelAdapter(tableName: string, d1: D1Database) {
 
     async update<T extends Record<string, unknown> = Record<string, unknown>>(options: { where: WhereClause; data: Record<string, unknown> }): Promise<T | null> {
       const setKeys = Object.keys(options.data)
-      const setValues = Object.values(options.data)
+      // D1 binds primitives only; Dates (e.g. readAt) go as ISO text,
+      // matching how create() callers store timestamps.
+      const setValues = Object.values(options.data).map((value) =>
+        value instanceof Date ? value.toISOString() : value,
+      )
 
       // Add updatedAt
       const updatedAt = new Date().toISOString()
@@ -338,6 +342,34 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       sql += conditions.join(' AND ')
 
       await d1.prepare(sql).bind(...params).run()
+    },
+
+    // Phase 37: mark-all-read needs one unbounded update with a real
+    // affected count (Prisma updateMany shape), not a capped loop.
+    async updateMany(options: {
+      where?: WhereClause
+      data: Record<string, unknown>
+    }): Promise<{ count: number }> {
+      const setKeys = Object.keys(options.data)
+      const setValues = Object.values(options.data).map((value) =>
+        value instanceof Date ? value.toISOString() : value,
+      )
+      setKeys.push('updatedAt')
+      setValues.push(new Date().toISOString())
+
+      const params: unknown[] = [...setValues]
+      let sql = `UPDATE ${tableName} SET `
+      sql += setKeys.map((k, i) => `${k} = ?${i + 1}`).join(', ')
+
+      if (options.where) {
+        const { sql: whereSql } = buildWhereClause(options.where, params)
+        if (whereSql) sql += ` WHERE ${whereSql}`
+      }
+
+      const result = (await d1.prepare(sql).bind(...params).run()) as {
+        meta?: { changes?: number }
+      } | null
+      return { count: result?.meta?.changes ?? 0 }
     },
 
     async count(options: { where?: WhereClause } = {}): Promise<number> {

@@ -10,6 +10,7 @@ import {
   sanitizeSavedSearchFilters,
   savedSearchFromRow,
   savedSearchIdentity,
+  savedSearchNotificationCopy,
   type FavoriteMetaRow,
   type SavedSearchListing,
   type SavedSearchPriceEvent,
@@ -257,5 +258,25 @@ describe('alert preference in sync + runner (Phase 23)', () => {
     })
     expect(runner.matches).toHaveLength(1)
     expect(runner.visitOnlySkipped).toBe(1)
+  })
+})
+
+describe('savedSearchNotificationCopy locale (Phase 38)', () => {
+  it('english copy keeps romanian listing/search names and labels them', () => {
+    const plan = planSavedSearchMatches({
+      searches: [runnerSearch],
+      listingsById: new Map([['p1', listing({})]]),
+      events: [event({})],
+      existingDedupeKeys: new Set<string>(),
+    })
+    const en = savedSearchNotificationCopy(plan.matches[0]!, 'en')
+    expect(en.title).toContain('New match for')
+    expect(en.title).toContain('Dorobanți 3 camere')
+    expect(en.message).toContain('matches your saved search')
+    expect(en.message).toContain('150,000 €')
+    expect(en.message).toContain('not machine-translated')
+    const ro = savedSearchNotificationCopy(plan.matches[0]!)
+    expect(ro.title).toContain('Potrivire nouă')
+    expect(ro.message).toContain('150.000 €')
   })
 })

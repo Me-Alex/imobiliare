@@ -19,9 +19,15 @@
  * digest row. Email goes through the existing sender only
  * (RESEND_API_KEY + NOTIFICATION_FROM_EMAIL); unconfigured sends are
  * recorded SKIPPED_NOT_CONFIGURED, never claimed as sent.
+ *
+ * Locale (Phase 38): caller's account preference
+ * (display_preferences.locale), default Romanian. Recorded item
+ * titles/messages keep their creation language; English copy
+ * labels Romanian listing content, never machine-translates it.
  */
 
 import { DEMO_CATALOGUE_SLUGS } from '@/lib/demo-detection'
+import { fillTemplate, t, type Locale } from '@/lib/i18n'
 
 export const DIGEST_WINDOW_DAYS = 7
 /** Bounded read: counts are based on at most this many newest rows. */
@@ -43,12 +49,28 @@ export interface DigestNotificationRow {
 
 export type DigestCategory = 'priceAlerts' | 'savedSearches' | 'account' | 'other'
 
-export const DIGEST_CATEGORY_LABELS: Record<DigestCategory, string> = {
-  priceAlerts: 'Alerte de preț (din istoricul de preț înregistrat)',
-  savedSearches: 'Căutări salvate',
-  account: 'Cont (mesaje și vizionări)',
-  other: 'Alte notificări',
+const DIGEST_CATEGORY_KEYS = {
+  priceAlerts: 'digest.categoryPriceAlerts',
+  savedSearches: 'digest.categorySavedSearches',
+  account: 'digest.categoryAccount',
+  other: 'digest.categoryOther',
+} as const
+
+/** Category labels in the recipient's locale (Phase 38). */
+export function digestCategoryLabels(
+  locale: Locale = 'ro',
+): Record<DigestCategory, string> {
+  return {
+    priceAlerts: t(locale, DIGEST_CATEGORY_KEYS.priceAlerts),
+    savedSearches: t(locale, DIGEST_CATEGORY_KEYS.savedSearches),
+    account: t(locale, DIGEST_CATEGORY_KEYS.account),
+    other: t(locale, DIGEST_CATEGORY_KEYS.other),
+  }
 }
+
+/** Romanian labels (default locale), kept for existing callers/tests. */
+export const DIGEST_CATEGORY_LABELS: Record<DigestCategory, string> =
+  digestCategoryLabels('ro')
 
 const CATEGORY_BY_KIND: Record<string, DigestCategory> = {
   new_listing: 'priceAlerts',
@@ -223,10 +245,10 @@ export function digestSendDecision(input: {
   return input.emailConfigured ? 'send' : 'record_skipped_not_configured'
 }
 
-// ─── Email copy (Romanian, facts only) ──────────────────────────────────────
+// ─── Email copy (RO/EN, facts only) ─────────────────────────────────────────
 
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('ro-RO', {
+function formatDate(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'ro-RO', {
     timeZone: 'Europe/Bucharest',
     day: 'numeric',
     month: 'long',
@@ -234,43 +256,62 @@ function formatDate(iso: string): string {
   }).format(new Date(iso))
 }
 
-export function digestSummaryLine(digest: WeeklyDigest): string {
+export function digestSummaryLine(digest: WeeklyDigest, locale: Locale = 'ro'): string {
   if (digest.total === 0) {
-    return `Nicio notificare înregistrată în ultimele ${digest.windowDays} zile.`
+    return fillTemplate(locale, 'digest.summaryEmpty', { days: digest.windowDays })
   }
+  const labels = digestCategoryLabels(locale)
   const parts = (Object.keys(digest.counts) as DigestCategory[])
     .filter((category) => digest.counts[category] > 0)
-    .map((category) => `${DIGEST_CATEGORY_LABELS[category]}: ${digest.counts[category]}`)
-  return `${digest.total} notificări în ultimele ${digest.windowDays} zile (${parts.join('; ')}), dintre care ${digest.unread} necitite.`
+    .map((category) => `${labels[category]}: ${digest.counts[category]}`)
+  return fillTemplate(locale, 'digest.summary', {
+    total: digest.total,
+    days: digest.windowDays,
+    parts: parts.join('; '),
+    unread: digest.unread,
+  })
 }
 
 export function digestEmailCopy(
   digest: WeeklyDigest,
   siteUrl: string,
+  locale: Locale = 'ro',
 ): { subject: string; body: string } {
   const base = siteUrl.replace(/\/$/, '')
   const lines = [
-    `Rezumatul tău HQS Imobiliare pentru ${formatDate(digest.windowStart)} – ${formatDate(digest.windowEnd)} (ultimele ${digest.windowDays} zile).`,
+    fillTemplate(locale, 'digest.emailIntro', {
+      from: formatDate(digest.windowStart, locale),
+      to: formatDate(digest.windowEnd, locale),
+      days: digest.windowDays,
+    }),
     '',
-    digestSummaryLine(digest),
+    digestSummaryLine(digest, locale),
     '',
   ]
   for (const item of digest.items) {
     lines.push(`• ${item.title} — ${item.message}`)
     if (item.propertySlug) {
-      lines.push(`  ${base}/proprietati/${item.propertySlug}`)
+      // English digest links to the English listing page; the listing
+      // content itself stays Romanian and is labelled below.
+      const path =
+        locale === 'en'
+          ? `/en/properties/${item.propertySlug}`
+          : `/proprietati/${item.propertySlug}`
+      lines.push(`  ${base}${path}`)
     }
   }
   if (digest.total > digest.items.length) {
-    lines.push('', `…și încă ${digest.total - digest.items.length} notificări în contul tău.`)
+    lines.push(
+      '',
+      fillTemplate(locale, 'digest.emailMore', {
+        count: digest.total - digest.items.length,
+      }),
+    )
   }
-  lines.push(
-    '',
-    'Acest rezumat a fost generat la cererea ta, din notificările înregistrate în cont (alerte de preț și căutări salvate verificate din istoricul de preț înregistrat). Nu există încă o trimitere automată săptămânală programată.',
-    'Poți opri rezumatul din cont, la Profil → Notificări (autentificare necesară).',
-  )
+  lines.push('', t(locale, 'digest.emailHonesty'), t(locale, 'digest.emailOptOut'))
+  if (locale === 'en') lines.push(t(locale, 'digest.emailContentNote'))
   return {
-    subject: `Rezumatul ultimelor ${digest.windowDays} zile — HQS Imobiliare`,
+    subject: fillTemplate(locale, 'digest.emailSubject', { days: digest.windowDays }),
     body: lines.join('\n'),
   }
 }

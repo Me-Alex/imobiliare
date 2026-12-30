@@ -15,7 +15,15 @@ import { PageState } from '@/components/ui/page-state'
 import { useAuth } from '@/contexts/auth-context'
 import { DAY_NAMES_FULL } from '@/lib/constants'
 import { supabase } from '@/lib/supabase'
-import { isAvailabilityMissingError } from '@/lib/viewing-availability'
+import {
+  bucharestDateOf,
+  bucharestTimeZoneLabel,
+  isAvailabilityMissingError,
+} from '@/lib/viewing-availability'
+import {
+  CalendarFeedPanel,
+  RecurringExceptionsPanel,
+} from '@/components/staff/availability-depth-panels'
 import { cn, formatDateRO } from '@/lib/utils'
 
 interface AgentOption {
@@ -393,7 +401,7 @@ export function DisponibilitateStaffPage() {
                   Program săptămânal — {selectedAgent.name}
                 </h2>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Intervalele se repetă săptămânal (ora Europe/Bucharest). Clienții pot cere
+                  Intervalele se repetă săptămânal, ora {bucharestTimeZoneLabel(bucharestDateOf(new Date()))}. Clienții pot cere
                   o vizionare în aceste ore; cererea rămâne în așteptare până la confirmare.
                 </p>
 
@@ -594,6 +602,23 @@ export function DisponibilitateStaffPage() {
                   </Button>
                 </div>
               </div>
+
+              <RecurringExceptionsPanel
+                key={`recurring-${selectedAgent.id}`}
+                agentId={selectedAgent.id}
+              />
+              {profile && selectedAgent.id === profile.id ? (
+                <CalendarFeedPanel
+                  key={`feed-${selectedAgent.id}`}
+                  agentId={selectedAgent.id}
+                />
+              ) : (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Linkul de calendar (.ics) este personal: fiecare agent și-l
+                  generează și și-l revocă singur, din pagina lui de
+                  disponibilitate.
+                </p>
+              )}
             </>
           )}
         </div>

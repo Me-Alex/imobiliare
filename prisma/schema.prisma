@@ -87,6 +87,12 @@ model Property {
   rentalAvailableFrom        DateTime?
   rentalPetsAllowed          Boolean?
   rentalTermsNote            String?
+  // Project/building/developer (Phase 31) — mirror of the Supabase
+  // project_name/building_name/developer_name columns (migration
+  // 20261230010000); declared, opt-in, validated in trust-fields.ts.
+  projectName                String?
+  buildingName               String?
+  developerName              String?
   trustVerificationStatus    String    @default("UNVERIFIED")
   verifiedAt                 DateTime?
   trustReviewedAt            DateTime?

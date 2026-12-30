@@ -279,6 +279,52 @@ export function TrustFieldsEditor({
         </p>
       </div>
 
+      <div className="space-y-5 border-t border-dashed border-border pt-5">
+        <div>
+          <h4 className="text-sm font-semibold">Proiect / ansamblu nou (opțional)</h4>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Completează doar dacă locuința face parte dintr-un proiect cu nume. Anunțurile
+            care declară același proiect sunt grupate pe pagina publică a proiectului;
+            nu deducem proiectul din titlu sau descriere.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-project-name`}>Nume proiect / ansamblu</Label>
+            <Input
+              id={`${idPrefix}-project-name`}
+              placeholder="ex. numele ansamblului rezidențial"
+              value={value.projectName}
+              onChange={(event) => set('projectName', event.target.value)}
+              className="h-11"
+              maxLength={120}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-building-name`}>Clădire / fază (opțional)</Label>
+            <Input
+              id={`${idPrefix}-building-name`}
+              placeholder="ex. Corp B · Faza 2"
+              value={value.buildingName}
+              onChange={(event) => set('buildingName', event.target.value)}
+              className="h-11"
+              maxLength={80}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-developer-name`}>Dezvoltator (opțional)</Label>
+            <Input
+              id={`${idPrefix}-developer-name`}
+              placeholder="Numele dezvoltatorului, cum apare în acte"
+              value={value.developerName}
+              onChange={(event) => set('developerName', event.target.value)}
+              className="h-11"
+              maxLength={120}
+            />
+          </div>
+        </div>
+      </div>
+
       {showRentalTerms ? (
         <div className="space-y-5 border-t border-dashed border-border pt-5">
           <div>

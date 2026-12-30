@@ -140,6 +140,7 @@ export const LS_KEYS = {
   SAVED_SEARCHES: 'pm-saved-searches',
   RECENT_SEARCHES: 'pm-recent-searches',
   SHORTLIST_META: 'pm-shortlist-meta',
+  SHORTLIST_COMMENTS: 'pm-shortlist-comments',
   SAVED_SEARCH_CHECKS: 'pm-saved-search-checks',
   USER_PROFILE: 'pm-user-profile',
   VALUATION_HISTORY: 'pm-valuation-history',

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeWeeklyDigest,
+  digestCategoryLabels,
   digestDedupeKey,
   digestEmailCopy,
   digestSendDecision,
+  digestSummaryLine,
   digestWeekKey,
   type DigestNotificationRow,
 } from './weekly-digest'
@@ -151,5 +153,23 @@ describe('digestEmailCopy', () => {
     expect(body).toContain('https://example.ro/proprietati/apartament-floreasca-2-camere')
     expect(body).toContain('Nu există încă o trimitere automată săptămânală programată')
     expect(body).not.toContain('în fiecare săptămână vei primi')
+  })
+
+  it('english digest: labels, summary, /en links, content note (Phase 38)', () => {
+    const digest = computeWeeklyDigest([row({})], NOW)
+    expect(digestCategoryLabels('en').priceAlerts).toContain('Price alerts')
+    expect(digestSummaryLine(digest, 'en')).toContain(
+      '1 notifications in the last 7 days',
+    )
+    expect(digestSummaryLine(computeWeeklyDigest([], NOW), 'en')).toContain(
+      'No notifications recorded',
+    )
+    const { subject, body } = digestEmailCopy(digest, 'https://example.ro/', 'en')
+    expect(subject).toContain('Your last 7 days')
+    expect(body).toContain('https://example.ro/en/properties/apartament-floreasca-2-camere')
+    expect(body).toContain('no automatic weekly send scheduled yet')
+    expect(body).toContain('Nothing is machine-translated')
+    // Recorded item copy keeps its creation language.
+    expect(body).toContain('Preț redus')
   })
 })

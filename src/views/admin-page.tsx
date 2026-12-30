@@ -48,6 +48,7 @@ import { Input } from '@/components/ui/input'
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { VirtualTourReviewPanel } from '@/components/admin/virtual-tour-review-panel'
 import { AgentReviewModerationPanel } from '@/components/admin/agent-review-moderation-panel'
+import { AuditLogPanel } from '@/components/admin/audit-log-panel'
 import { DataQualityPanel } from '@/components/admin/data-quality-panel'
 import { buildDataQualityReport } from '@/lib/data-quality'
 import { LegalCompliancePanel } from '@/components/features/documents/legal-compliance-panel'
@@ -1091,7 +1092,7 @@ export function AdminPage() {
                 { id: 'inbox' as const, icon: Inbox, title: 'Mesaje și abonamente', description: 'Contacte, newsletter și alerte de preț.', badge: `${stats.totalContacts} contacte` },
                 { id: 'compliance' as const, icon: FileCheck2, title: 'Juridic și GDPR', description: 'Profilul firmei și avizele șabloanelor.', badge: stats.templatesPendingReview ? `${stats.templatesPendingReview} de verificat` : 'La zi' },
                 { id: 'virtual-tours' as const, icon: Rotate3D, title: 'Tururi virtuale', description: 'Moderarea tururilor 360° încărcate.', badge: 'Moderare' },
-                { id: 'audit' as const, icon: Activity, title: 'Jurnal de audit', description: 'Istoricul operațiunilor sensibile.', badge: `${data.audit.length} evenimente` },
+                { id: 'audit' as const, icon: Activity, title: 'Jurnal de audit', description: 'Istoricul operațiunilor sensibile.', badge: `ultimele ${data.audit.length} în panou` },
               ].map((item) => (
                 <button key={item.id} type="button" onClick={() => openTab(item.id)} className="group rounded-2xl border bg-card p-5 text-left shadow-sm transition-all hover:border-primary/50 hover:shadow-md">
                   <div className="flex items-start justify-between gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><item.icon className="h-5 w-5" /></div><Badge variant="secondary">{item.badge}</Badge></div>
@@ -1238,13 +1239,8 @@ export function AdminPage() {
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="audit" className="space-y-5">
-            <SectionHeader icon={Activity} title="Jurnal de audit" description="Ultimele acțiuni sensibile, înregistrate pentru audit." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
-            <Card>
-              <CardContent className="space-y-2 p-4 sm:p-6">
-                {data.audit.slice(0, 50).map((event) => <div key={event.id} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-start"><div className="flex min-w-0 flex-1 items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Activity className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium">{event.action.replaceAll('_', ' ')}</p><p className="truncate text-xs text-muted-foreground">{event.entity} · {event.actor || 'sistem'}</p></div></div><span className="pl-11 text-[11px] text-muted-foreground sm:pl-0">{formatDate(event.created_at)}</span></div>)}
-                {data.audit.length === 0 ? <EmptyState icon={Activity} title="Jurnal gol" description="Prima acțiune administrativă va crea o înregistrare." /> : null}
-              </CardContent>
-            </Card>
+            <SectionHeader icon={Activity} title="Jurnal de audit" description="Înregistrări reale din admin_audit_log și document_audit_log, cu filtre, paginare exactă și export CSV. Limitele de acoperire sunt afișate sub listă." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
+            <AuditLogPanel accessToken={session?.access_token || ''} />
           </AdminSectionContent>
         </div>
       </main>

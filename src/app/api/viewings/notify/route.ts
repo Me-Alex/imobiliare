@@ -4,7 +4,7 @@ import { emailDeliveryState } from '@/lib/alert-delivery'
 import { ensureAlertTables } from '@/lib/alert-runner'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
-import { isEmailOptedOut } from '@/lib/notification-preferences'
+import { emailPreferenceKey, isEmailOptedOut } from '@/lib/notification-preferences'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { isAvailabilityMissingError } from '@/lib/viewing-availability'
 
@@ -113,14 +113,21 @@ export async function POST(request: NextRequest) {
 
   let notified = 0
   let alreadyNotified = 0
+  let optedOutSkipped = 0
   try {
     await ensureAlertTables(db)
     for (const email of recipients) {
       // Agent's own "Programările mele" toggle (slice 8); grace when
       // the opt-out RPC migration is not applied yet.
       if (await isEmailOptedOut(account.client, email, 'viewingUpdates')) {
+        optedOutSkipped += 1
         continue
       }
+      const emailOptedOut = await isEmailOptedOut(
+        account.client,
+        email,
+        emailPreferenceKey('viewingUpdates'),
+      )
       let notificationId: string
       try {
         const created = await db.alertNotification.create({
@@ -135,8 +142,16 @@ export async function POST(request: NextRequest) {
             title,
             message,
             dedupeKey: `viewing:${appointment.id}:${email.toLowerCase()}`,
-            emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailConfigured ? null : 'Email provider not configured',
+            emailStatus: emailOptedOut
+              ? 'SKIPPED_OPTED_OUT'
+              : emailConfigured
+                ? 'PENDING'
+                : 'SKIPPED_NOT_CONFIGURED',
+            emailError: emailOptedOut
+              ? 'Email disabled in notification preferences'
+              : emailConfigured
+                ? null
+                : 'Email provider not configured',
           },
         })
         notificationId = created.id
@@ -150,7 +165,7 @@ export async function POST(request: NextRequest) {
         continue
       }
 
-      if (!emailConfigured) continue
+      if (emailOptedOut || !emailConfigured) continue
       const result = await notify({
         channel: 'email',
         to: email,
@@ -185,5 +200,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'error', notified })
   }
 
-  return NextResponse.json({ status: 'ok', notified, alreadyNotified })
+  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped })
 }

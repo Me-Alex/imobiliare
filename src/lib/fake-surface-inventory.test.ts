@@ -70,6 +70,45 @@ describe('fake-surface inventory', () => {
     expect(offenders(/simulate a \d+ ?ms|simulated success|fake success/i)).toEqual([])
   })
 
+  it('no eval / Function constructor / innerHTML writes (Phase 40 sweep)', () => {
+    expect(offenders(/\beval\s*\(|new Function\s*\(/)).toEqual([])
+    expect(offenders(/\.innerHTML\s*=/)).toEqual([])
+  })
+
+  it('no dead href="#" or javascript: links (Phase 40 sweep)', () => {
+    expect(offenders(/href=["']#["']|href=\{["']javascript:/)).toEqual([])
+  })
+
+  it('no TODO/FIXME/lorem placeholders in shipped source (Phase 40 sweep)', () => {
+    expect(offenders(/\bTODO\b|\bFIXME\b|lorem ipsum/i)).toEqual([])
+  })
+
+  it('dangerouslySetInnerHTML only for escaped JSON-LD, static bootstrap, chart CSS', () => {
+    const allowed = [
+      'app/agenti/[slug]/page.tsx',
+      'app/agenti/page.tsx',
+      'app/en/zones/[slug]/[type]/page.tsx',
+      'app/layout.tsx',
+      'app/proiecte/[slug]/page.tsx',
+      'app/proiecte/page.tsx',
+      'app/proprietati/[slug]/page.tsx',
+      'app/proprietati/page.tsx',
+      'app/zone/[slug]/[tip]/page.tsx',
+      'app/zone/[slug]/page.tsx',
+      'app/zone/page.tsx',
+      'components/guides/guide-pages.tsx',
+      'components/ui/chart.tsx',
+    ]
+    expect(offenders(/dangerouslySetInnerHTML/, allowed)).toEqual([])
+    // Every non-bootstrap use must go through the escaping helper or be
+    // the chart's internal CSS-variable block.
+    for (const { file, text } of FILES) {
+      if (!text.includes('dangerouslySetInnerHTML')) continue
+      if (file === 'app/layout.tsx' || file === 'components/ui/chart.tsx') continue
+      expect(text, file).toContain('jsonLdScript(')
+    }
+  })
+
   it('no stub handlers pretending to do the work (Phase 30 sweep)', () => {
     // The unreachable appointment-workspace feature shipped a
     // console.log "simulate uploading" handler; deleted in Phase 30.

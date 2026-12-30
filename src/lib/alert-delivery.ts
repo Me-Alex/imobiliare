@@ -27,12 +27,19 @@
  *   never notify. A target already met at creation does not notify until
  *   the next recorded change (no retroactive digest).
  *
+ * Copy locale (Phase 38): recipient's account preference
+ * (display_preferences.locale); default Romanian. Listing titles stay
+ * Romanian as published and English copy labels that — never
+ * machine-translated.
+ *
  * Dedup: one notification per (alert, history row) via `dedupeKey`, enforced
  * by a UNIQUE column in the store; the matcher also drops keys already seen.
  * Caps: at most MAX_PER_USER_PER_RUN new notifications per recipient and
  * MAX_PER_RUN overall; the remainder stays un-notified and is picked up by
  * the next run while it is inside the history window.
  */
+
+import { fillTemplate, t, type Locale } from './i18n'
 
 export interface AlertCriteria {
   id: string
@@ -271,31 +278,57 @@ export function secretMatches(provided: string | null | undefined, expected: str
   return diff === 0
 }
 
-// ─── Notification copy (Romanian, facts only) ───────────────────────────────
+// ─── Notification copy (RO/EN, facts only) ──────────────────────────────────
 
-function formatEur(value: number): string {
-  return `${Math.round(value).toLocaleString('ro-RO')} €`
+
+function formatEur(value: number, locale: Locale): string {
+  return `${Math.round(value).toLocaleString(locale === 'en' ? 'en-GB' : 'ro-RO')} €`
 }
 
-export function alertNotificationCopy(match: AlertMatch): { title: string; message: string } {
+export function alertNotificationCopy(
+  match: AlertMatch,
+  locale: Locale = 'ro',
+): { title: string; message: string } {
   const { listing, event, kind } = match
   const zone = listing.zone ? ` (${listing.zone})` : ''
+  const note = locale === 'en' ? ` ${t(locale, 'alerts.listingTitleNote')}` : ''
   if (kind === 'new_listing') {
     return {
-      title: 'Proprietate nouă potrivită alertei tale',
-      message: `${listing.title}${zone} a fost publicată la ${formatEur(event.newPrice)}.`,
+      title: t(locale, 'alerts.newListingTitle'),
+      message:
+        fillTemplate(locale, 'alerts.newListingMessage', {
+          title: listing.title,
+          zone,
+          price: formatEur(event.newPrice, locale),
+        }) + note,
     }
   }
   if (kind === 'price_drop' && event.oldPrice != null) {
     const percent =
-      match.changePercent != null ? ` (${Math.abs(match.changePercent).toFixed(1).replace('.', ',')}%)` : ''
+      match.changePercent != null
+        ? ` (${Math.abs(match.changePercent)
+            .toFixed(1)
+            .replace('.', locale === 'en' ? '.' : ',')}%)`
+        : ''
     return {
-      title: 'Preț redus la o proprietate potrivită alertei tale',
-      message: `${listing.title}${zone}: ${formatEur(event.oldPrice)} → ${formatEur(event.newPrice)}${percent}.`,
+      title: t(locale, 'alerts.priceDropTitle'),
+      message:
+        fillTemplate(locale, 'alerts.priceDropMessage', {
+          title: listing.title,
+          zone,
+          oldPrice: formatEur(event.oldPrice, locale),
+          newPrice: formatEur(event.newPrice, locale),
+          percent,
+        }) + note,
     }
   }
   return {
-    title: 'O proprietate a intrat în criteriile alertei tale',
-    message: `${listing.title}${zone} este acum ${formatEur(event.newPrice)}, în intervalul urmărit de tine.`,
+    title: t(locale, 'alerts.newMatchTitle'),
+    message:
+      fillTemplate(locale, 'alerts.newMatchMessage', {
+        title: listing.title,
+        zone,
+        price: formatEur(event.newPrice, locale),
+      }) + note,
   }
 }

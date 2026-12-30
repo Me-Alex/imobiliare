@@ -138,6 +138,15 @@ export interface PropertyTrustFields {
   /** Null = not published; true/false are both declared answers. */
   rentalPetsAllowed?: boolean | null
   rentalTermsNote?: string | null
+  /**
+   * New-buildings/projects (Phase 31): declared project / building /
+   * developer names, opt-in. Null = not declared; grouping in
+   * src/lib/projects.ts uses projectName only, never title/description.
+   * Columns arrive with migration 20261230010000 (15th queued).
+   */
+  projectName?: string | null
+  buildingName?: string | null
+  developerName?: string | null
   trustVerificationStatus?: TrustVerificationStatus | null
   /** Set only when trustVerificationStatus is VERIFIED. */
   verifiedAt?: string | null
@@ -173,6 +182,9 @@ export const TRUST_SELECT_COLUMNS = [
   'rental_available_from',
   'rental_pets_allowed',
   'rental_terms_note',
+  'project_name',
+  'building_name',
+  'developer_name',
   'trust_verification_status',
   'trust_verified_at',
   'trust_reviewed_at',
@@ -412,6 +424,26 @@ export function validateTrustFields(input: unknown): TrustValidationResult {
     errors.push('Nota despre condițiile de închiriere este prea lungă (maximum 500 de caractere).')
   }
 
+  // Project / building / developer (Phase 31): declared names only,
+  // opt-in. A building without its project cannot be grouped honestly,
+  // so it is rejected instead of stored as an orphan label; a developer
+  // may be declared on its own.
+  const projectName = asTrimmedString(source.projectName)?.replace(/\s+/g, ' ') ?? null
+  if (projectName && projectName.length > 120) {
+    errors.push('Numele proiectului este prea lung (maximum 120 de caractere).')
+  }
+  const buildingName = asTrimmedString(source.buildingName)?.replace(/\s+/g, ' ') ?? null
+  if (buildingName && buildingName.length > 80) {
+    errors.push('Numele clădirii este prea lung (maximum 80 de caractere).')
+  }
+  if (buildingName && !projectName) {
+    errors.push('Completează și numele proiectului sau lasă clădirea necompletată.')
+  }
+  const developerName = asTrimmedString(source.developerName)?.replace(/\s+/g, ' ') ?? null
+  if (developerName && developerName.length > 120) {
+    errors.push('Numele dezvoltatorului este prea lung (maximum 120 de caractere).')
+  }
+
   return {
     ok: errors.length === 0,
     errors,
@@ -442,6 +474,9 @@ export function validateTrustFields(input: unknown): TrustValidationResult {
       rentalAvailableFrom,
       rentalPetsAllowed,
       rentalTermsNote,
+      projectName,
+      buildingName: projectName ? buildingName : null,
+      developerName,
     },
   }
 }
@@ -477,6 +512,9 @@ export function trustFieldsToSupabaseRow(
     rental_available_from: fields.rentalAvailableFrom ?? null,
     rental_pets_allowed: fields.rentalPetsAllowed ?? null,
     rental_terms_note: fields.rentalTermsNote ?? null,
+    project_name: fields.projectName ?? null,
+    building_name: fields.buildingName ?? null,
+    developer_name: fields.developerName ?? null,
   }
 }
 
@@ -517,6 +555,9 @@ export function trustFieldsFromSupabaseRow(row: Record<string, unknown>): Proper
     rentalAvailableFrom: asTrimmedString(row.rental_available_from),
     rentalPetsAllowed: typeof row.rental_pets_allowed === 'boolean' ? row.rental_pets_allowed : null,
     rentalTermsNote: asTrimmedString(row.rental_terms_note),
+    projectName: asTrimmedString(row.project_name),
+    buildingName: asTrimmedString(row.building_name),
+    developerName: asTrimmedString(row.developer_name),
     trustVerificationStatus: status,
     verifiedAt: status === 'VERIFIED' ? asTrimmedString(row.trust_verified_at) : null,
     trustReviewedAt: asTrimmedString(row.trust_reviewed_at),
@@ -539,7 +580,9 @@ export function hasDeclaredTrustFields(fields: PropertyTrustFields): boolean {
     || fields.rentalUtilitiesStatus
     || fields.rentalFurnishedStatus
     || fields.rentalAvailableFrom
-    || fields.rentalPetsAllowed !== null && fields.rentalPetsAllowed !== undefined,
+    || fields.rentalPetsAllowed !== null && fields.rentalPetsAllowed !== undefined
+    || fields.projectName
+    || fields.developerName,
   )
 }
 
@@ -614,6 +657,10 @@ export function declaredTrustSummaryLines(fields: PropertyTrustFields): string[]
     lines.push(fields.rentalPetsAllowed ? 'Animale de companie: acceptate' : 'Animale de companie: neacceptate')
   }
   if (fields.rentalTermsNote) lines.push(`Condiții închiriere: ${fields.rentalTermsNote}`)
+  if (fields.projectName) {
+    lines.push(`Proiect declarat: ${fields.projectName}${fields.buildingName ? ` · clădirea ${fields.buildingName}` : ''}`)
+  }
+  if (fields.developerName) lines.push(`Dezvoltator declarat: ${fields.developerName}`)
   return lines
 }
 
@@ -649,6 +696,9 @@ export interface TrustFormFields {
   /** '' = not published, 'true' / 'false' = declared answer. */
   rentalPetsAllowed: string
   rentalTermsNote: string
+  projectName: string
+  buildingName: string
+  developerName: string
 }
 
 export function createEmptyTrustFormFields(): TrustFormFields {
@@ -679,6 +729,9 @@ export function createEmptyTrustFormFields(): TrustFormFields {
     rentalAvailableFrom: '',
     rentalPetsAllowed: '',
     rentalTermsNote: '',
+    projectName: '',
+    buildingName: '',
+    developerName: '',
   }
 }
 
@@ -711,5 +764,8 @@ export function trustFormFieldsFromProperty(fields: PropertyTrustFields): TrustF
     rentalAvailableFrom: fields.rentalAvailableFrom?.slice(0, 10) ?? '',
     rentalPetsAllowed: fields.rentalPetsAllowed == null ? '' : String(fields.rentalPetsAllowed),
     rentalTermsNote: fields.rentalTermsNote ?? '',
+    projectName: fields.projectName ?? '',
+    buildingName: fields.buildingName ?? '',
+    developerName: fields.developerName ?? '',
   }
 }

@@ -3,6 +3,10 @@
 Start with the root [`README.md`](../README.md) for setup, quality checks,
 authentication and deployment. The documents below are the durable
 references; if code and a document disagree, that is a bug in one of them.
+Every `docs/*.md` file is indexed below (verified in the Phase 40 sweep;
+Phases 31–39 added projects, price index, mortgage comparison, shortlist
+sharing, agent availability, listing import/export, notification center,
+alerts/digest i18n and the admin audit log).
 
 ## Canonical references
 
@@ -48,7 +52,33 @@ references; if code and a document disagree, that is a bug in one of them.
   expiry, counter chain over `property_offers` (Phase 25).
 - [`agent-crm.md`](agent-crm.md) — lead pipeline board + follow-up
   discipline over Supabase `leads`/`crm_follow_ups` (Phase 26).
-
+- [`projects.md`](projects.md) — declared project/building/developer
+  fields and `/proiecte` grouping of real listings (Phase 31).
+- [`price-index.md`](price-index.md) — zone price index over time from
+  recorded price changes only, n= per point, gaps stated (Phase 32).
+- [`mortgage-comparison.md`](mortgage-comparison.md) — side-by-side
+  user-entered mortgage scenarios, unknown fees stay unknown, deltas
+  only when both sides complete (Phase 33).
+- [`shortlist-sharing.md`](shortlist-sharing.md) — read-only shortlist
+  share link (ids + public title only, private notes never travel),
+  browser-local comments labelled as unsynced (Phase 34).
+- [`agent-availability.md`](agent-availability.md) — recurring
+  exceptions, buffer enforcement around bookings, explicit
+  Europe/Bucharest labels, token-guarded read-only .ics feed
+  (hash-only storage, revocable, pull not sync) (Phase 35).
+- [`listing-import-export.md`](listing-import-export.md) — own-listings
+  CSV export (demo-suspect labelled, formula-injection escaped) and
+  dry-run-first CSV import through the existing publish insert,
+  per-row results, duplicates skipped (Phase 36).
+- [`notification-center.md`](notification-center.md) — day/type
+  grouping, filters, verified mark-all-read, preference matrix wired
+  only to verified senders (Phase 37).
+- [`alerts-digest-i18n.md`](alerts-digest-i18n.md) — English
+  alert/digest UI + sender copy, account-stored locale, dictionary
+  parity, Romanian listing content labelled (Phase 38).
+- [`admin-audit-log.md`](admin-audit-log.md) — admin audit viewer over
+  the two real audit tables, exact-count pagination, injection-safe
+  CSV export, allowlisted details, coverage gaps stated (Phase 39).
 - [`account-single-entry.md`](account-single-entry.md),
   [`account-simplification.md`](account-simplification.md),
   [`account-process-reconstruction.md`](account-process-reconstruction.md) —

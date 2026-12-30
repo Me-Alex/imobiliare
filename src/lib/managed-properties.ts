@@ -12,6 +12,7 @@ import {
   type PropertyTrustFields,
 } from '@/lib/trust-fields'
 import { uploadListingImages } from '@/lib/virtual-tour-publishing'
+import type { ListingImportDraft } from '@/lib/listing-import-export'
 import {
   hasAnyBlur,
   isBlurSchemaMissingError,
@@ -357,4 +358,72 @@ export async function archiveManagedProperty(propertyId: string): Promise<void> 
 
   if (error) throw new Error(error.message)
   if (!data) throw new Error('Proprietatea nu a fost gasita sau nu poate fi arhivata.')
+}
+
+function generateImportedSlug(title: string): string {
+  const roMap: Record<string, string> = {
+    'ă': 'a', 'â': 'a', 'î': 'i', 'ș': 's', 'ț': 't',
+    'Ă': 'a', 'Â': 'a', 'Î': 'i', 'Ș': 's', 'Ț': 't',
+  }
+  const base = title
+    .toLowerCase()
+    .split('')
+    .map((char) => roMap[char] || char)
+    .join('')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `${base || 'proprietate'}-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`
+}
+
+/**
+ * Create one imported listing (Phase 36) through the same insert the
+ * publish form performs in adauga-proprietate: same payload fields,
+ * same owner/agent assignment the RLS insert policy expects, status
+ * PUBLISHED. Differences are stated, not hidden: no image upload
+ * (gallery is public http(s) URLs only, validated in the dry-run), no
+ * virtual tour, no trust fields, never featured. Throws with the
+ * database message on failure so the caller can report the row.
+ */
+export async function createImportedListing(params: {
+  userId: string
+  email: string | null
+  role: Extract<AccountRole, 'OWNER' | 'AGENT' | 'ADMIN'>
+  draft: ListingImportDraft
+}): Promise<{ id: string }> {
+  requireSupabaseConfiguration()
+  const propertyId = crypto.randomUUID()
+  const { draft } = params
+  const { error } = await supabase.from('properties').insert([{
+    id: propertyId,
+    title: draft.title,
+    slug: generateImportedSlug(draft.title),
+    description: draft.description,
+    price: draft.price,
+    currency: draft.currency,
+    type: toSupabasePropertyType(draft.type),
+    status: 'PUBLISHED',
+    city: draft.city,
+    address: draft.address,
+    zone: draft.zone,
+    sector: draft.sector,
+    lat: draft.lat,
+    lng: draft.lng,
+    area_sqm: draft.areaSqm,
+    rooms: draft.rooms,
+    bathrooms: draft.bathrooms,
+    featured: false,
+    agent_id: params.role === 'OWNER' ? null : params.userId,
+    agent_email: params.role === 'OWNER' ? null : params.email,
+    owner_id: params.role === 'OWNER' ? params.userId : null,
+    owner_email: params.role === 'OWNER' ? params.email : null,
+    floor: draft.floor,
+    total_floors: draft.totalFloors,
+    year_built: draft.yearBuilt,
+    cover_image_url: draft.coverUrl,
+    gallery_urls: draft.galleryUrls,
+    transaction_type: draft.transaction,
+    published_at: new Date().toISOString(),
+  }])
+  if (error) throw new Error(error.message)
+  return { id: propertyId }
 }

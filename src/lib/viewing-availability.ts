@@ -45,6 +45,32 @@ export interface AvailabilityException {
   bufferMinutes: number
 }
 
+/**
+ * A recurring exception (Phase 35): e.g. every Friday off, or an extra
+ * Saturday window every second week, between startDate and endDate
+ * (inclusive; endDate null = open-ended). Occurrences are anchorDate
+ * plus multiples of intervalWeeks — anchorDate must itself fall on
+ * `weekday`, otherwise the rule is invalid and expands to nothing
+ * (never guessed). A one-off exception for the same agent and date
+ * overrides the recurring rule for that date.
+ */
+export interface RecurringAvailabilityException {
+  agentId: string
+  /** ISO weekday: 1 = Monday … 7 = Sunday. */
+  weekday: number
+  /** 1 = weekly, 2 = every second week (max 4). */
+  intervalWeeks: number
+  /** Bucharest date "YYYY-MM-DD" of a reference occurrence. */
+  anchorDate: string
+  startDate: string
+  endDate: string | null
+  isOff: boolean
+  startTime: string | null
+  endTime: string | null
+  slotMinutes: number
+  bufferMinutes: number
+}
+
 export interface BusyRange {
   agentId: string
   startAt: string
@@ -69,6 +95,8 @@ export interface AvailabilityPayload {
   agents: ViewingAgent[]
   windows: AvailabilityWindow[]
   exceptions: AvailabilityException[]
+  /** Phase 35; absent pre-migration (old RPC) = none declared. */
+  recurringExceptions?: RecurringAvailabilityException[]
   busy: BusyRange[]
   preferredAgentId: string | null
 }
@@ -134,6 +162,34 @@ export function bucharestDateOf(instant: Date): string {
   return `${p.year}-${mm}-${dd}`
 }
 
+/** Bucharest wall date + "HH:mm" for an instant (feed/display use). */
+export function bucharestWallParts(instant: Date): { date: string; time: string } {
+  const p = zonedParts(instant)
+  const mm = String(p.month ?? 1).padStart(2, '0')
+  const dd = String(p.day ?? 1).padStart(2, '0')
+  const hh = String(p.hour ?? 0).padStart(2, '0')
+  const min = String(p.minute ?? 0).padStart(2, '0')
+  return { date: `${p.year}-${mm}-${dd}`, time: `${hh}:${min}` }
+}
+
+/**
+ * Explicit timezone label for a Bucharest calendar date, e.g.
+ * "Europe/Bucharest (EEST, UTC+3)" in summer, "(EET, UTC+2)" in
+ * winter. Sampled at local noon so DST transition days still resolve.
+ * Invalid dates fall back to the bare zone name — never a guessed offset.
+ */
+export function bucharestTimeZoneLabel(date: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return VIEWING_TIME_ZONE
+  const noon = bucharestWallToInstant(date, '12:00')
+  if (!noon) return VIEWING_TIME_ZONE
+  const offsetHours = Math.round(bucharestOffsetMs(noon) / 3600_000)
+  const abbreviation = offsetHours === 3 ? 'EEST' : offsetHours === 2 ? 'EET' : null
+  const sign = offsetHours >= 0 ? '+' : ''
+  return abbreviation
+    ? `${VIEWING_TIME_ZONE} (${abbreviation}, UTC${sign}${offsetHours})`
+    : `${VIEWING_TIME_ZONE} (UTC${sign}${offsetHours})`
+}
+
 export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split('-').map(Number)
   const next = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days))
@@ -145,6 +201,70 @@ export function isoWeekday(date: string): number {
   const [year, month, day] = date.split('-').map(Number)
   const jsDay = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1)).getUTCDay()
   return jsDay === 0 ? 7 : jsDay
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+function isRealCalendarDate(date: string): boolean {
+  if (!DATE_RE.test(date)) return false
+  const [year = 0, month = 0, day = 0] = date.split('-').map(Number)
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month - 1
+    && parsed.getUTCDate() === day
+}
+
+function daysBetween(from: string, to: string): number {
+  const [fy = 1970, fm = 1, fd = 1] = from.split('-').map(Number)
+  const [ty = 1970, tm = 1, td = 1] = to.split('-').map(Number)
+  return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000)
+}
+
+/**
+ * Expand recurring exceptions into dated exceptions inside
+ * [fromDate, toDate] (inclusive). Invalid rules (anchor not on the
+ * declared weekday, bad interval, end before start, extra window
+ * without times) expand to nothing. Bounded by the range, so an
+ * open-ended rule cannot loop forever.
+ */
+export function expandRecurringExceptions(
+  recurring: readonly RecurringAvailabilityException[],
+  fromDate: string,
+  toDate: string,
+): AvailabilityException[] {
+  if (!isRealCalendarDate(fromDate) || !isRealCalendarDate(toDate) || toDate < fromDate) return []
+  const expanded: AvailabilityException[] = []
+  for (const rule of recurring) {
+    if (!Number.isInteger(rule.weekday) || rule.weekday < 1 || rule.weekday > 7) continue
+    if (!Number.isInteger(rule.intervalWeeks) || rule.intervalWeeks < 1 || rule.intervalWeeks > 4) continue
+    if (!isRealCalendarDate(rule.anchorDate) || !isRealCalendarDate(rule.startDate)) continue
+    if (rule.endDate !== null && !isRealCalendarDate(rule.endDate)) continue
+    if (rule.endDate !== null && rule.endDate < rule.startDate) continue
+    if (isoWeekday(rule.anchorDate) !== rule.weekday) continue
+    if (!rule.isOff && (!rule.startTime || !rule.endTime)) continue
+
+    const rangeStart = fromDate > rule.startDate ? fromDate : rule.startDate
+    const rangeEnd = rule.endDate !== null && rule.endDate < toDate ? rule.endDate : toDate
+    if (rangeEnd < rangeStart) continue
+
+    // First occurrence on/after rangeStart: anchor + k * intervalWeeks.
+    const stepDays = 7 * rule.intervalWeeks
+    const offset = daysBetween(rule.anchorDate, rangeStart)
+    const firstK = Math.ceil(offset / stepDays)
+    for (let date = addDays(rule.anchorDate, firstK * stepDays); date <= rangeEnd; date = addDays(date, stepDays)) {
+      if (date < rangeStart) continue
+      expanded.push({
+        agentId: rule.agentId,
+        date,
+        isOff: rule.isOff,
+        startTime: rule.isOff ? null : rule.startTime,
+        endTime: rule.isOff ? null : rule.endTime,
+        slotMinutes: rule.slotMinutes,
+        bufferMinutes: rule.bufferMinutes,
+      })
+    }
+  }
+  return expanded.sort((a, b) => a.date.localeCompare(b.date) || a.agentId.localeCompare(b.agentId))
 }
 
 function minutesOf(time: string): number | null {
@@ -214,8 +334,14 @@ export function generateViewingSlots(
       if (!startInstant || !endInstant) continue
       if (startInstant.getTime() < earliest) continue
       const busy = busyByAgent.get(agentId) ?? []
+      // The buffer is a minimum gap around existing appointments too,
+      // not just grid spacing: a slot ending exactly when a booked
+      // viewing starts (or starting when one ends) is not offered
+      // when the agent declared a buffer. Phase 35.
+      const bufferMs = buffer * 60_000
       const conflicts = busy.some(
-        (range) => startInstant.getTime() < range.end && range.start < endInstant.getTime(),
+        (range) => startInstant.getTime() - bufferMs < range.end
+          && range.start < endInstant.getTime() + bufferMs,
       )
       if (conflicts) continue
       const id = `${agentId}:${startInstant.toISOString()}`
@@ -234,11 +360,24 @@ export function generateViewingSlots(
     }
   }
 
+  // Recurring rules expand inside the horizon only; a one-off
+  // exception for the same agent+date overrides the recurring rule
+  // that day (Phase 35).
+  const oneOffKeys = new Set(
+    payload.exceptions.map((exception) => `${exception.agentId}|${exception.date}`),
+  )
+  const exceptions: AvailabilityException[] = [
+    ...payload.exceptions,
+    ...expandRecurringExceptions(
+      payload.recurringExceptions ?? [], today, addDays(today, horizonDays),
+    ).filter((exception) => !oneOffKeys.has(`${exception.agentId}|${exception.date}`)),
+  ]
+
   for (let offset = 0; offset <= horizonDays; offset += 1) {
     const date = addDays(today, offset)
     const weekday = isoWeekday(date)
     const offAgents = new Set(
-      payload.exceptions
+      exceptions
         .filter((exception) => exception.date === date && exception.isOff)
         .map((exception) => exception.agentId),
     )
@@ -246,8 +385,10 @@ export function generateViewingSlots(
       if (window.weekday !== weekday || offAgents.has(window.agentId)) continue
       emitWindow(window.agentId, date, window.startTime, window.endTime, window.slotMinutes, window.bufferMinutes)
     }
-    for (const exception of payload.exceptions) {
+    for (const exception of exceptions) {
       if (exception.date !== date || exception.isOff) continue
+      // A day off wins over an extra window the same day.
+      if (offAgents.has(exception.agentId)) continue
       if (!exception.startTime || !exception.endTime) continue
       emitWindow(
         exception.agentId, date, exception.startTime, exception.endTime,
@@ -310,6 +451,6 @@ export function isAvailabilityMissingError(error: { code?: string; message?: str
   const message = error.message ?? ''
   return error.code === 'PGRST202'
     || error.code === '42P01'
-    || /viewing_availability|agent_availability/.test(message)
+    || /viewing_availability|agent_availability|agent_calendar_feed/.test(message)
     && /does not exist|not find|schema cache/i.test(message)
 }

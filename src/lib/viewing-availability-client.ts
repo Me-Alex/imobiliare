@@ -25,6 +25,12 @@ interface AvailabilityRpcRow {
     start_time: string | null; end_time: string | null
     slot_minutes: number; buffer_minutes: number
   }> | null
+  recurring_exceptions?: Array<{
+    agent_id: string; weekday: number; interval_weeks: number
+    anchor_date: string; start_date: string; end_date: string | null
+    is_off: boolean; start_time: string | null; end_time: string | null
+    slot_minutes: number; buffer_minutes: number
+  }> | null
   busy?: Array<{ agent_id: string; start_at: string; end_at: string }> | null
   preferred_agent_id?: string | null
 }
@@ -72,6 +78,20 @@ export async function loadViewingAvailability(
         endTime: exception.end_time,
         slotMinutes: exception.slot_minutes,
         bufferMinutes: exception.buffer_minutes,
+      })),
+      // Absent from the pre-Phase-35 RPC: honestly none, not an error.
+      recurringExceptions: (row.recurring_exceptions ?? []).map((rule) => ({
+        agentId: rule.agent_id,
+        weekday: rule.weekday,
+        intervalWeeks: rule.interval_weeks,
+        anchorDate: rule.anchor_date,
+        startDate: rule.start_date,
+        endDate: rule.end_date,
+        isOff: rule.is_off,
+        startTime: rule.start_time,
+        endTime: rule.end_time,
+        slotMinutes: rule.slot_minutes,
+        bufferMinutes: rule.buffer_minutes,
       })),
       busy: (row.busy ?? []).map((range) => ({
         agentId: range.agent_id,

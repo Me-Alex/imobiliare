@@ -7,6 +7,7 @@ import {
 import { normalizeAlertPreference } from '@/lib/saved-searches'
 import type { Property, SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 import { isValidPolygon, normalizePolygon } from '@/lib/map-area'
+import { fillTemplate, t, type Locale } from '@/lib/i18n'
 
 /**
  * Shortlist DB sync (Phase 5 slice 4) — pure logic, no I/O.
@@ -439,19 +440,45 @@ export function planSavedSearchMatches(input: {
   return { matches, alreadyNotified, deferredByCap, visitOnlySkipped }
 }
 
-export function savedSearchNotificationCopy(match: SavedSearchMatch): { title: string; message: string } {
-  const price = `${Math.round(match.event.newPrice).toLocaleString('ro-RO')} €`
+export function savedSearchNotificationCopy(
+  match: SavedSearchMatch,
+  locale: Locale = 'ro',
+): { title: string; message: string } {
+  const price = `${Math.round(match.event.newPrice).toLocaleString(locale === 'en' ? 'en-GB' : 'ro-RO')} €`
+  const zone = match.listing.zone ? ` (${match.listing.zone})` : ''
+  // Listing titles stay Romanian as published; English copy labels it.
+  const note = locale === 'en' ? ` ${t(locale, 'alerts.listingTitleNote')}` : ''
   if (match.kind === 'saved_search_new') {
     return {
-      title: `Potrivire nouă pentru „${match.search.name}”`,
-      message: `${match.listing.title} (${match.listing.zone}) — ${price} — se potrivește căutării tale salvate „${match.search.name}”.`,
+      title: fillTemplate(locale, 'alerts.savedNewTitle', { name: match.search.name }),
+      message:
+        fillTemplate(locale, 'alerts.savedNewMessage', {
+          title: match.listing.title,
+          zone,
+          price,
+          name: match.search.name,
+        }) + note,
     }
   }
   const from = match.event.oldPrice
-    ? `${Math.round(match.event.oldPrice).toLocaleString('ro-RO')} €`
+    ? `${Math.round(match.event.oldPrice).toLocaleString(locale === 'en' ? 'en-GB' : 'ro-RO')} €`
     : ''
   return {
-    title: `Preț scăzut pentru „${match.search.name}”`,
-    message: `${match.listing.title} (${match.listing.zone}) a scăzut${from ? ` de la ${from}` : ''} la ${price} și se potrivește căutării tale salvate „${match.search.name}”.`,
+    title: fillTemplate(locale, 'alerts.savedDropTitle', { name: match.search.name }),
+    message:
+      (from
+        ? fillTemplate(locale, 'alerts.savedDropMessageFrom', {
+            title: match.listing.title,
+            zone,
+            from,
+            price,
+            name: match.search.name,
+          })
+        : fillTemplate(locale, 'alerts.savedDropMessage', {
+            title: match.listing.title,
+            zone,
+            price,
+            name: match.search.name,
+          })) + note,
   }
 }
