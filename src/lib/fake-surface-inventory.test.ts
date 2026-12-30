@@ -56,7 +56,7 @@ describe('fake-surface inventory', () => {
 
   it('Math.random only for ids and sampled cleanup, never UI data', () => {
     expect(
-      offenders(/Math\.random/, ['lib/storage.ts', 'lib/global-rate-limit.ts']),
+      offenders(/Math\.random/, ['lib/storage.ts', 'lib/global-rate-limit.ts', 'lib/client-error-store.ts']),
     ).toEqual([])
   })
 
@@ -68,6 +68,14 @@ describe('fake-surface inventory', () => {
 
   it('no simulated network success outside dev previews', () => {
     expect(offenders(/simulate a \d+ ?ms|simulated success|fake success/i)).toEqual([])
+  })
+
+  it('no stub handlers pretending to do the work (Phase 30 sweep)', () => {
+    // The unreachable appointment-workspace feature shipped a
+    // console.log "simulate uploading" handler; deleted in Phase 30.
+    expect(existsSync(path.join(SRC, 'features/appointment-workspace'))).toBe(false)
+    expect(offenders(/simulate uploading|In a real app, this would/i)).toEqual([])
+    expect(offenders(/console\.log\(/)).toEqual([])
   })
 })
 

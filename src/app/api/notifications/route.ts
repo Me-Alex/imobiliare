@@ -39,10 +39,10 @@ export async function GET(request: NextRequest) {
       title: row.title,
       message: row.message,
       propertySlug: row.propertySlug,
-      // deal_message rows carry the deal id in alertId (slice 5); the
+      // deal_message/deal_offer rows carry the deal id in alertId; the
       // link opens the case file, not the listing.
       href:
-        row.kind === 'deal_message'
+        row.kind === 'deal_message' || row.kind === 'deal_offer'
           ? `/cont/tranzactii?deal=${row.alertId}`
           : row.kind === 'viewing_request'
             ? '/cont/vizionari'

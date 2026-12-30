@@ -23,7 +23,12 @@ import {
   type PlatformSettingRow,
 } from '@/lib/lead-sla'
 import { supabase } from '@/lib/supabase'
+import {
+  isOfferExpiredByClock, isOfferTermsSchemaMissingError, offerTermsSummaryLines,
+  validateOfferTerms, type OfferTerms,
+} from '@/lib/offer-workflow'
 import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
+import { PIPELINE_DEAL_LIMIT, type PipelineDeal } from '@/lib/crm-pipeline'
 import type { AccountRole } from '@/lib/account-roles'
 import type { DealRequirementInsertRow } from '@/lib/document-templates'
 import {
@@ -38,10 +43,7 @@ import {
   type WorkspaceProperty,
 } from './transaction-workspace-core'
 
-export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> {
-  const query = supabase
-    .from('deal_rooms')
-    .select(`
+const DEAL_ROOM_SELECT_BASE = `
       id, property_id, primary_client_id, owner_id, agent_id, lead_id, title,
       stage, status, next_step, next_step_owner_id, next_step_due_at, created_at, updated_at,
       properties!deal_rooms_property_id_fkey(id,title,slug,address,city,zone,type,transaction_type,status,price,currency,area_sqm,cover_image_url,agent_id,owner_id),
@@ -49,13 +51,27 @@ export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> 
       deal_appointments(appointment_id,appointments!deal_appointments_appointment_id_fkey(id,requested_at,start_at,end_at,status,checked_in_at,completed_at,rating,feedback,would_proceed,client_name,staff_name)),
       deal_document_requirements(id,document_id,document_type,label,responsible_role,assigned_to,status,due_at,notes,client_documents!deal_document_requirements_document_id_fkey(id,title,type,status,version,signed_at,signature_requirement,document_signers(id,user_id,signer_role,status,signed_at))),
       deal_events(id,actor_id,event_type,summary,metadata,created_at),
-      property_offers!property_offers_deal_id_fkey(id,user_id,parent_offer_id,created_by,offer_kind,offer_price,list_price,currency,status,notes,submitted_at,expires_at,created_at,updated_at)
-    `)
-    .order('updated_at', { ascending: false })
-  if (signal) query.abortSignal(signal)
-  const { data, error } = await query
-  if (error) throw error
-  return (data ?? []) as unknown as DealRoom[]
+      property_offers!property_offers_deal_id_fkey(id,user_id,parent_offer_id,created_by,offer_kind,offer_price,list_price,currency,status,notes,submitted_at,expires_at,created_at,updated_at__TERMS__)
+    `
+
+export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> {
+  const run = (termsColumns: string) => {
+    const query = supabase
+      .from('deal_rooms')
+      .select(DEAL_ROOM_SELECT_BASE.replace('__TERMS__', termsColumns))
+      .order('updated_at', { ascending: false })
+    if (signal) query.abortSignal(signal)
+    return query
+  }
+  // Phase 25 structured terms; pre-migration the extended select fails
+  // on the missing columns and we retry with the legacy shape — offers
+  // keep loading, terms are simply absent (never fabricated).
+  let result = await run(',deposit_amount,financing_type,closing_target_date,conditions')
+  if (result.error && isOfferTermsSchemaMissingError(result.error)) {
+    result = await run('')
+  }
+  if (result.error) throw result.error
+  return (result.data ?? []) as unknown as DealRoom[]
 }
 
 export async function updateDealNextStep(input: {
@@ -100,10 +116,16 @@ export async function submitDealOffer(input: {
   parentOfferId?: string | null
   actor?: string | null
   notes?: string
-}): Promise<{ parentTransitionPending: boolean }> {
+  /** Phase 25 structured terms; expiry is required by the form. */
+  terms?: OfferTerms
+}): Promise<{ parentTransitionPending: boolean; termsRecorded: boolean }> {
   const property = relationOne(input.room.properties)
   const parent = input.parentOfferId ? input.room.property_offers?.find(offer => offer.id === input.parentOfferId) : null
   if (input.parentOfferId && !parent) throw new Error('Oferta anterioară nu mai este disponibilă. Reîncarcă tranzacția.')
+  if (input.terms) {
+    const validation = validateOfferTerms(input.terms, input.amount)
+    if (!validation.ok) throw new Error(validation.error)
+  }
   const clientId = input.room.primary_client_id || parent?.user_id || (input.actor === 'CLIENT' ? input.userId : null)
   if (!clientId) throw new Error('Alege clientul tranzacției înainte de a trimite oferta.')
   const client = relationOne(input.room.deal_participants?.find(participant => participant.profile_id === clientId)?.profiles)
@@ -111,7 +133,7 @@ export async function submitDealOffer(input: {
   const currency = parent?.currency || property?.currency || 'EUR'
   const listPrice = Number(parent?.list_price ?? (parent?.currency && parent.currency !== property?.currency ? NaN : property?.price ?? input.amount))
   if (!Number.isFinite(listPrice) || listPrice <= 0) throw new Error('Prețul de referință în moneda ofertei nu este disponibil. Actualizează dosarul înainte de a continua.')
-  const { error } = await supabase.from('property_offers').insert({
+  const baseRow: Record<string, unknown> = {
     deal_id: input.room.id,
     property_id: input.room.property_id,
     property_title: property?.title || input.room.title,
@@ -126,11 +148,36 @@ export async function submitDealOffer(input: {
     parent_offer_id: input.parentOfferId || null,
     status: 'SUBMITTED',
     submitted_at: new Date().toISOString(),
+    // expires_at predates Phase 25, so expiry is recorded even before
+    // the terms migration is applied.
+    expires_at: input.terms?.expiresAt ?? null,
     notes: input.notes?.trim() || null,
-  })
+  }
+  let termsRecorded = true
+  let { error } = await supabase.from('property_offers').insert(input.terms ? {
+    ...baseRow,
+    deposit_amount: input.terms.depositAmount,
+    financing_type: input.terms.financingType,
+    closing_target_date: input.terms.closingTargetDate,
+    conditions: input.terms.conditions,
+  } : baseRow)
+  if (error && input.terms && isOfferTermsSchemaMissingError(error)) {
+    // Pre-migration grace: keep the offer (and its expiry), fold the
+    // structured terms into the note as text so nothing typed is lost,
+    // and report termsRecorded=false so the UI says they are text-only
+    // until the migration is applied.
+    const summary = offerTermsSummaryLines(input.terms, currency)
+    const notes = [baseRow.notes as string | null, summary.length ? summary.join('\n') : null]
+      .filter(Boolean).join('\n') || null
+    ;({ error } = await supabase.from('property_offers').insert({ ...baseRow, notes }))
+    termsRecorded = false
+  }
   if (error) throw error
 
-  if (input.parentOfferId && parent?.status !== 'COUNTERED') {
+  // An expired parent is not "countered" — it stays expired-pending
+  // until a participant records the expiry; the new offer still links
+  // to it so the chain stays readable.
+  if (input.parentOfferId && parent && parent.status !== 'COUNTERED' && !isOfferExpiredByClock(parent)) {
     try {
       await transitionDealOffer({
         offerId: input.parentOfferId,
@@ -143,10 +190,39 @@ export async function submitDealOffer(input: {
     } catch {
       // The new offer already exists. The caller must reconcile the room before
       // another submission, rather than treating this as an unsaved offer.
-      return { parentTransitionPending: true }
+      return { parentTransitionPending: true, termsRecorded }
     }
   }
-  return { parentTransitionPending: false }
+  return { parentTransitionPending: false, termsRecorded }
+}
+
+/**
+ * Ask the server to notify the other participants about an offer
+ * change (Phase 25). Best-effort like deal messages: the offer is
+ * already stored, a failure here never fails the submission, and the
+ * UI never claims a notification was delivered. Without `offerId`
+ * (fresh submission, id unknown client-side) the route resolves the
+ * caller's newest offer in the deal under their own RLS.
+ */
+export async function requestDealOfferNotifications(input: {
+  dealId: string
+  offerId?: string
+}): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) return
+    await fetch('/api/deals/offers/notify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ dealId: input.dealId, offerId: input.offerId }),
+    })
+  } catch {
+    // Notification fan-out is best-effort; the dossier is the record.
+  }
 }
 
 /**
@@ -232,6 +308,121 @@ export async function completeFollowUp(followUpId: string) {
     .update({ status: 'DONE', completed_at: new Date().toISOString() })
     .eq('id', followUpId)
   if (error) throw error
+}
+
+/**
+ * Phase 26 pipeline board deals: light projection only (the full
+ * fetchDealRooms shape is for the case file). RLS decides visibility
+ * (participant read; admin/agent scoping unchanged), newest first,
+ * bounded at PIPELINE_DEAL_LIMIT — board counts are of loaded rows.
+ * Deals are read-only here; stage moves stay in the case file through
+ * the guarded update_deal_next_step RPC.
+ */
+export async function fetchCrmDeals(): Promise<PipelineDeal[]> {
+  const { data, error } = await supabase
+    .from('deal_rooms')
+    .select('id,title,stage,status,agent_id,next_step,next_step_due_at,updated_at')
+    .order('updated_at', { ascending: false })
+    .limit(PIPELINE_DEAL_LIMIT)
+  if (error) throw error
+  return (data ?? []) as unknown as PipelineDeal[]
+}
+
+interface UpdatedIdRow { id: string }
+
+function updatedIds(rows: unknown): string[] {
+  return ((rows ?? []) as UpdatedIdRow[]).map((row) => row.id)
+}
+
+/**
+ * Bulk lead stage move (Phase 26). One update over the planned ids;
+ * RLS (admin all / agent own) may legitimately filter rows out, so the
+ * returned ids are the rows the database actually updated — callers
+ * report that n, never the requested count. Same last_contact_at stamp
+ * as the single-lead move. Undo is per-lead updateLeadStage back to the
+ * previous stage (the contact stamp itself is not rewound).
+ */
+export async function bulkUpdateLeadStage(
+  leadIds: readonly string[],
+  status: CrmStage,
+): Promise<string[]> {
+  if (!leadIds.length) return []
+  const { data, error } = await supabase
+    .from('leads')
+    .update({ status, last_contact_at: new Date().toISOString() })
+    .in('id', [...leadIds])
+    .select('id')
+  if (error) throw error
+  return updatedIds(data)
+}
+
+/**
+ * Bulk-complete OPEN follow-ups; returns actually-updated ids.
+ * Reversible via reopenFollowUps (status back to OPEN, completed_at
+ * cleared — the follow-up update RLS/trigger allow it for admin/assignee).
+ */
+export async function bulkCompleteFollowUps(ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const { data, error } = await supabase
+    .from('crm_follow_ups')
+    .update({ status: 'DONE', completed_at: new Date().toISOString() })
+    .in('id', [...ids])
+    .eq('status', 'OPEN')
+    .select('id')
+  if (error) throw error
+  return updatedIds(data)
+}
+
+export async function reopenFollowUps(ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return []
+  const { data, error } = await supabase
+    .from('crm_follow_ups')
+    .update({ status: 'OPEN', completed_at: null })
+    .in('id', [...ids])
+    .eq('status', 'DONE')
+    .select('id')
+  if (error) throw error
+  return updatedIds(data)
+}
+
+/**
+ * Snooze OPEN follow-ups to a new due date; returns actually-updated
+ * ids and mirrors the new date onto each lead's next_follow_up_at (the
+ * same mirror createFollowUp maintains). Undo restores each row's
+ * previous due_at via restoreFollowUpDue.
+ */
+export async function bulkSnoozeFollowUps(
+  items: readonly { id: string; lead_id: string }[],
+  dueAt: string,
+): Promise<string[]> {
+  if (!items.length) return []
+  const { data, error } = await supabase
+    .from('crm_follow_ups')
+    .update({ due_at: dueAt })
+    .in('id', items.map((item) => item.id))
+    .eq('status', 'OPEN')
+    .select('id')
+  if (error) throw error
+  const done = updatedIds(data)
+  const leadIds = items.filter((item) => done.includes(item.id)).map((item) => item.lead_id)
+  if (leadIds.length) {
+    await supabase.from('leads').update({ next_follow_up_at: dueAt }).in('id', leadIds)
+  }
+  return done
+}
+
+export async function restoreFollowUpDue(
+  id: string,
+  leadId: string,
+  dueAt: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from('crm_follow_ups')
+    .update({ due_at: dueAt })
+    .eq('id', id)
+    .eq('status', 'OPEN')
+  if (error) throw error
+  await supabase.from('leads').update({ next_follow_up_at: dueAt }).eq('id', leadId)
 }
 
 export interface LeadSlaSetting {

@@ -53,6 +53,12 @@ describe('guarded route handlers reject unauthenticated requests', () => {
     expect(response.status).toBe(401)
   })
 
+  it('POST /api/deals/offers/notify → 401', async () => {
+    const { POST } = await import('./deals/offers/notify/route')
+    const response = await POST(request('/api/deals/offers/notify', { method: 'POST', body: '{}' }))
+    expect(response.status).toBe(401)
+  })
+
   it('POST /api/alerts/run without secret or admin session → 401', async () => {
     delete process.env.ALERT_RUN_SECRET
     const { POST } = await import('./alerts/run/route')

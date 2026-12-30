@@ -11,6 +11,12 @@ import { PageBreadcrumb } from '@/components/layout/page-hero'
 import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
 import { toast } from 'sonner'
+import { buildFormErrorSummary } from '@/lib/accessibility'
+import { FormErrorSummary } from '@/components/ui/form-error-summary'
+import { isValidEmail } from '@/lib/validators'
+
+const LOGIN_FIELD_LABELS = { fullName: 'Nume complet', email: 'Email', password: 'Parola' } as const
+type LoginField = keyof typeof LOGIN_FIELD_LABELS
 
 export function LoginPage() {
   const [email, setEmail] = useState('')
@@ -22,6 +28,7 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<LoginField, string>>>({})
   const [googleError, setGoogleError] = useState<GoogleAuthError | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
   const { signIn, signUp, signInWithGoogle, user, loading, profileError, refreshProfile, signOut } = useAuth()
@@ -69,7 +76,16 @@ export function LoginPage() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (isLoading || googleLoading) return
-    if (!e.currentTarget.reportValidity()) return
+    // Phase 28: field errors + focusable summary instead of native
+    // validity bubbles, which screen readers announce inconsistently.
+    const errors: Partial<Record<LoginField, string>> = {}
+    if (!isLogin && fullName.trim().length < 2) errors.fullName = 'Introdu numele complet.'
+    if (!email.trim()) errors.email = 'Introdu adresa de email.'
+    else if (!isValidEmail(email.trim())) errors.email = 'Adresa de email nu este validă.'
+    if (!password) errors.password = 'Introdu parola.'
+    else if (!isLogin && password.length < 6) errors.password = 'Parola trebuie să aibă cel puțin 6 caractere.'
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
     setError('')
     setGoogleError(null)
     setIsLoading(true)
@@ -214,6 +230,10 @@ export function LoginPage() {
             </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <FormErrorSummary
+              entries={buildFormErrorSummary(fieldErrors, LOGIN_FIELD_LABELS)}
+              onSelectField={(field) => document.getElementById(field)?.focus()}
+            />
             {!isLogin && (
               <>
                 <fieldset className="space-y-2">
@@ -252,13 +272,16 @@ export function LoginPage() {
                       type="text"
                       placeholder="Ion Popescu"
                       value={fullName}
-                      onChange={(e) => { setFullName(e.target.value); if (error) setError('') }}
+                      onChange={(e) => { setFullName(e.target.value); if (error) setError(''); setFieldErrors((prev) => ({ ...prev, fullName: undefined })) }}
+                      aria-invalid={Boolean(fieldErrors.fullName)}
+                      aria-describedby={fieldErrors.fullName ? 'fullName-error' : undefined}
                       className="pl-10 h-11"
                       required={!isLogin}
                       disabled={isLoading || googleLoading}
                       autoComplete="name"
                     />
                   </div>
+                  {fieldErrors.fullName && <p id="fullName-error" className="text-sm text-destructive">{fieldErrors.fullName}</p>}
                 </div>
               </>
             )}
@@ -274,13 +297,16 @@ export function LoginPage() {
                   type="email"
                   placeholder="email@exemplu.ro"
                   value={email}
-                  onChange={(e) => { setEmail(e.target.value); if (error) setError('') }}
+                  onChange={(e) => { setEmail(e.target.value); if (error) setError(''); setFieldErrors((prev) => ({ ...prev, email: undefined })) }}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'email-error' : undefined}
                   className="pl-10 h-11"
                   required
                   disabled={isLoading || googleLoading}
                   autoComplete="email"
                 />
               </div>
+              {fieldErrors.email && <p id="email-error" className="text-sm text-destructive">{fieldErrors.email}</p>}
             </div>
 
             <div className="space-y-2">
@@ -294,7 +320,9 @@ export function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Minim 6 caractere"
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); if (error) setError('') }}
+                  onChange={(e) => { setPassword(e.target.value); if (error) setError(''); setFieldErrors((prev) => ({ ...prev, password: undefined })) }}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'password-error' : undefined}
                   className="pl-10 pr-10 h-11"
                   required
                   autoComplete={isLogin ? 'current-password' : 'new-password'}
@@ -307,9 +335,10 @@ export function LoginPage() {
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                   aria-label={showPassword ? 'Ascunde parola' : 'Arată parola'}
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                 </button>
               </div>
+              {fieldErrors.password && <p id="password-error" className="text-sm text-destructive">{fieldErrors.password}</p>}
             </div>
 
             {/* Error message */}
@@ -348,7 +377,7 @@ export function LoginPage() {
             <button
               type="button"
               disabled={isLoading || googleLoading}
-              onClick={() => { setIsLogin(!isLogin); setError(''); setGoogleError(null); setConfirmationEmail('') }}
+              onClick={() => { setIsLogin(!isLogin); setError(''); setFieldErrors({}); setGoogleError(null); setConfirmationEmail('') }}
               className="font-medium text-primary hover:underline"
             >
               {isLogin ? 'Înregistrează-te' : 'Autentifică-te'}

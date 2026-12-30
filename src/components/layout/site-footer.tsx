@@ -13,6 +13,7 @@ import { LS_KEYS } from '@/lib/constants'
 import { PUBLIC_NAVIGATION } from '@/lib/navigation-config'
 import { getPageDestination } from '@/lib/route-config'
 import { buildCatalogUrl } from '@/lib/catalog-url'
+import { ReducedDataToggle } from './reduced-data-toggle'
 
 const propertyTypes = ['Apartamente', 'Case', 'Vile', 'Terenuri', 'Spații comerciale', 'Apartamente 1+ cameră']
 
@@ -240,10 +241,12 @@ export function SiteFooter() {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
           <p>&copy; {new Date().getFullYear()} HQS Imobiliare. Toate drepturile rezervate.</p>
           <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 pr-16 sm:w-auto sm:justify-center sm:pr-0">
+            <a href="/ghiduri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Ghiduri</a>
             <a href="/agenti" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Agenți</a>
             <a href="/confidentialitate" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Politica de confidențialitate</a>
             <a href="/termeni" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Termeni și condiții</a>
             <button type="button" onClick={handleCookiePreferences} className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Preferințe cookies</button>
+            <ReducedDataToggle />
             <Separator orientation="vertical" className="hidden sm:block h-4" />
             <button
               type="button"

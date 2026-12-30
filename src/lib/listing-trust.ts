@@ -3,10 +3,14 @@ import {
   CADASTRE_STATUS_LABELS,
   COMMISSION_PAYER_LABELS,
   DOCUMENTS_STATUS_LABELS,
+  RENTAL_FURNISHED_LABELS,
+  RENTAL_UTILITIES_LABELS,
   RESPONSIBLE_ROLE_LABELS,
   type CadastreStatus,
   type CommissionPayer,
   type DocumentsStatus,
+  type RentalFurnishedStatus,
+  type RentalUtilitiesStatus,
   type ResponsibleRole,
 } from './trust-fields'
 import { transactionKind } from './zone-evidence'
@@ -115,7 +119,7 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       detail: 'Anunț demonstrativ — nu reprezintă o proprietate reală și nimic din el nu este verificat.',
       nextStep: 'Folosește-l doar ca exemplu de prezentare.',
     })
-    return [
+    const items = [
       demo('identitate', 'Proprietar / agent responsabil'),
       demo('comision', 'Comision de intermediere'),
       demo('costuri', 'Costuri lunare'),
@@ -123,6 +127,15 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       demo('cadastru', 'Cadastru / intabulare'),
       demo('documente', 'Documente de proprietate'),
     ]
+    if (transactionKind(property.transaction) === 'rent') {
+      items.push(
+        demo('garantie', 'Garanție și avans'),
+        demo('contract-inchiriere', 'Durată contract și disponibilitate'),
+        demo('utilitati', 'Utilități'),
+        demo('mobilare', 'Mobilare'),
+      )
+    }
+    return items
   }
 
   const e = ext(property)
@@ -184,6 +197,36 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
   const documents = documentsStatus && DOCUMENTS_STATUS_LABELS[documentsStatus]
     ? DOCUMENTS_STATUS_LABELS[documentsStatus]
     : strField(e, 'ownershipDocuments')
+  // Rental terms (Phase 21): declared only, never inferred from text.
+  const isRent = transactionKind(property.transaction) === 'rent'
+  const depositAmount = numField(e, 'rentalDepositAmount')
+  const depositCurrency = strField(e, 'rentalDepositCurrency') ?? property.currency
+  const advanceMonths = numField(e, 'rentalAdvanceMonths')
+  const depositText = depositAmount === null
+    ? null
+    : (depositAmount === 0
+        ? 'Fără garanție, declarat de publicator'
+        : `Garanție declarată: ${depositAmount} ${depositCurrency}`)
+      + (advanceMonths !== null
+        ? ` · chirie în avans: ${advanceMonths} ${advanceMonths === 1 ? 'lună' : 'luni'}`
+        : '')
+  const leaseTermMonths = numField(e, 'rentalLeaseTermMonths')
+  const availableFrom = strField(e, 'rentalAvailableFrom')
+  const petsAllowed = typeof e.rentalPetsAllowed === 'boolean' ? e.rentalPetsAllowed : null
+  const contractParts = [
+    leaseTermMonths !== null ? `Durată minimă declarată: ${leaseTermMonths} luni` : null,
+    availableFrom ? `disponibil de la ${formatDateRo(availableFrom) ?? availableFrom}` : null,
+    petsAllowed !== null ? (petsAllowed ? 'animale de companie acceptate' : 'animale de companie neacceptate') : null,
+    strField(e, 'rentalTermsNote'),
+  ].filter(Boolean)
+  const utilitiesStatus = strField(e, 'rentalUtilitiesStatus') as RentalUtilitiesStatus | null
+  const utilitiesText = utilitiesStatus && RENTAL_UTILITIES_LABELS[utilitiesStatus]
+    ? `${RENTAL_UTILITIES_LABELS[utilitiesStatus]}${strField(e, 'rentalUtilitiesNote') ? ` · ${strField(e, 'rentalUtilitiesNote')}` : ''}`
+    : null
+  const furnishedStatus = strField(e, 'rentalFurnishedStatus') as RentalFurnishedStatus | null
+  const furnishedText = furnishedStatus && RENTAL_FURNISHED_LABELS[furnishedStatus]
+    ? `Mobilare declarată: ${RENTAL_FURNISHED_LABELS[furnishedStatus].toLocaleLowerCase('ro-RO')}`
+    : null
   const updated = formatDateRo(property.updatedAt)
 
   const items: TrustItem[] = [
@@ -220,6 +263,54 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       verifiedAt,
       rejectedAt,
     ),
+    ...(isRent
+      ? [
+          fieldItem(
+            {
+              key: 'garantie',
+              label: 'Garanție și avans',
+              missingDetail: 'Garanția și chiria în avans nu sunt publicate în anunț.',
+              nextStep: 'Cere suma garanției, câte luni de chirie se plătesc în avans și termenul de restituire, în scris.',
+            },
+            depositText,
+            verifiedAt,
+            rejectedAt,
+          ),
+          fieldItem(
+            {
+              key: 'contract-inchiriere',
+              label: 'Durată contract și disponibilitate',
+              missingDetail: 'Durata minimă a contractului și data de disponibilitate nu sunt publicate în anunț.',
+              nextStep: 'Confirmă durata minimă, data de mutare și condițiile de reziliere înainte de vizionare.',
+            },
+            contractParts.length > 0 ? contractParts.join(' · ') : null,
+            verifiedAt,
+            rejectedAt,
+          ),
+          fieldItem(
+            {
+              key: 'utilitati',
+              label: 'Utilități',
+              missingDetail: 'Nu este publicat dacă utilitățile sunt incluse în chirie sau se plătesc separat.',
+              nextStep: 'Cere lista exactă: ce include chiria și ce se plătește separat, după consum.',
+            },
+            utilitiesText,
+            verifiedAt,
+            rejectedAt,
+          ),
+          fieldItem(
+            {
+              key: 'mobilare',
+              label: 'Mobilare',
+              missingDetail: 'Nivelul de mobilare nu este publicat structurat în anunț.',
+              nextStep: 'Confirmă inventarul de mobilier și electrocasnice la vizionare, în procesul-verbal de predare.',
+            },
+            furnishedText,
+            verifiedAt,
+            rejectedAt,
+          ),
+        ]
+      : []),
     fieldItem(
       {
         key: 'energie',
@@ -489,11 +580,65 @@ export function unknownPurchaseCosts(property: Property): string[] {
 export function unknownRentCosts(property: Property): string[] {
   if (property.isDemo) return [...UNKNOWN_RENT_COSTS]
   const costsKnown = property.monthlyCosts !== null && property.monthlyCosts !== undefined
+  const utilitiesIncluded = property.rentalUtilitiesStatus === 'INCLUDED'
+  const depositKnown = property.rentalDepositAmount !== null
+    && property.rentalDepositAmount !== undefined
   return UNKNOWN_RENT_COSTS.filter((item) => {
-    if (item.startsWith('Întreținere') || item.startsWith('Utilități')) return !costsKnown
+    if (item.startsWith('Întreținere')) return !costsKnown
+    if (item.startsWith('Utilități')) return !costsKnown && !utilitiesIncluded
+    if (item.startsWith('Garanție')) return !depositKnown
     if (item.startsWith('Comision')) return !property.commissionType
     return true
   })
+}
+
+export interface RentalUpfrontCash {
+  /** Sum of the declared lines only, in the listing currency. */
+  knownTotal: number | null
+  isPartial: boolean
+  lines: Array<{ label: string; amount: number | null }>
+  unknownLabels: string[]
+}
+
+/**
+ * Cash needed at signing for a rental, from declared data only:
+ * deposit + rent paid in advance + tenant commission when declared.
+ * Amounts in another currency stay unknown (no invented FX rate);
+ * demo listings declare nothing.
+ */
+export function rentalUpfrontCash(property: Property): RentalUpfrontCash {
+  const deposit = !property.isDemo
+    && property.rentalDepositAmount != null
+    && (property.rentalDepositCurrency ?? property.currency) === property.currency
+    ? property.rentalDepositAmount
+    : null
+  const advance = !property.isDemo && property.rentalAdvanceMonths != null && property.price > 0
+    ? property.rentalAdvanceMonths * property.price
+    : null
+  const commission = declaredCommissionAmount(property)
+  const tenantCommission = commission !== null
+    && property.commissionPayer !== 'LANDLORD'
+    && property.commissionPayer !== 'SHARED'
+    && commission.currency === property.currency
+    ? commission.amount
+    : null
+  const lines = [
+    { label: 'Garanție (depozit)', amount: deposit },
+    {
+      label: property.rentalAdvanceMonths != null && !property.isDemo
+        ? `Chirie în avans (${property.rentalAdvanceMonths} ${property.rentalAdvanceMonths === 1 ? 'lună' : 'luni'})`
+        : 'Chirie în avans',
+      amount: advance,
+    },
+    { label: 'Comision de intermediere (partea chiriașului)', amount: tenantCommission },
+  ]
+  const known = lines.filter((line) => line.amount !== null)
+  return {
+    knownTotal: known.length > 0 ? known.reduce((sum, line) => sum + (line.amount ?? 0), 0) : null,
+    isPartial: known.length < lines.length,
+    lines,
+    unknownLabels: lines.filter((line) => line.amount === null).map((line) => line.label),
+  }
 }
 
 /**

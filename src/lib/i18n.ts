@@ -11,9 +11,13 @@
  *   claims are made anywhere.
  * - The interactive app (search, account, deal room, documents, admin),
  *   legal pages, emails/notifications, and SEO copy beyond /en metadata.
+ * Editorial guides under /ghiduri and /en/guides ARE translated
+ * (Phase 27, src/lib/guides.ts) with the same structure both locales.
  * - The root <html lang="ro">: per-route lang needs a route-group root
  *   layout refactor; English pages wrap content in lang="en" instead.
  */
+
+import { GUIDE_ROUTE_PAIRS } from './guides'
 
 export const LOCALES = ['ro', 'en'] as const
 export type Locale = (typeof LOCALES)[number]
@@ -29,6 +33,7 @@ export const ro = {
   'nav.properties': 'Proprietăți',
   'nav.zones': 'Zone',
   'nav.calculator': 'Calculator',
+  'nav.guides': 'Ghiduri',
   'nav.romanianSite': 'Site-ul în română',
   'nav.englishSite': 'English version',
   'nav.mainLabel': 'Navigare principală',
@@ -105,6 +110,19 @@ export const ro = {
   'calculator.enterPrice': 'Introdu un preț pentru a vedea calculele.',
   'calculator.mortgageNeedsInputs':
     'Rata lunară apare după ce completezi avansul, perioada și dobânda din oferta băncii.',
+  'guides.eyebrow': 'Ghiduri editoriale',
+  'guides.title': 'Ghiduri imobiliare pentru București',
+  'guides.lead':
+    'Pașii generali ai cumpărării, închirierii și vânzării, categoriile de cost de bugetat și metoda de comparare a zonelor — informații generale, fără statistici, taxe sau termene inventate.',
+  'guides.readGuide': 'Citește ghidul',
+  'guides.backToGuides': 'Înapoi la ghiduri',
+  'guides.toolsTitle': 'Instrumente și pagini utile',
+  'guides.otherGuides': 'Alte ghiduri',
+  'guides.published': 'Publicat',
+  'guides.disclaimer':
+    'Acest ghid are caracter de informare generală și nu este consultanță juridică, fiscală sau financiară. Pașii, documentele și costurile exacte depind de cazul tău concret; verifică-le cu notarul, banca, avocatul sau contabilul, după caz, înainte să iei o decizie.',
+  'guides.faqNote': 'Ai o întrebare punctuală? Vezi și întrebările frecvente.',
+  'guides.faqLink': 'Întrebări frecvente',
   'footer.note':
     'Versiune în engleză, doar pentru citire: pagina principală, catalogul, zonele, calculatorul și detaliile de bază ale anunțurilor. Restul platformei este în română.',
   'footer.rights': 'HQS Imobiliare — București',
@@ -117,6 +135,7 @@ export const en: Record<ChromeKey, string> = {
   'nav.properties': 'Properties',
   'nav.zones': 'Zones',
   'nav.calculator': 'Calculator',
+  'nav.guides': 'Guides',
   'nav.romanianSite': 'Romanian site',
   'nav.englishSite': 'English version',
   'nav.mainLabel': 'Main navigation',
@@ -193,8 +212,21 @@ export const en: Record<ChromeKey, string> = {
   'calculator.enterPrice': 'Enter a price to see the calculations.',
   'calculator.mortgageNeedsInputs':
     'The monthly payment appears once you enter the down payment, term, and rate from your bank offer.',
+  'guides.eyebrow': 'Editorial guides',
+  'guides.title': 'Property guides for Bucharest',
+  'guides.lead':
+    'The general steps of buying, renting and selling, the cost categories to budget for, and how to compare zones — general information, with no invented statistics, fees or timelines.',
+  'guides.readGuide': 'Read the guide',
+  'guides.backToGuides': 'Back to the guides',
+  'guides.toolsTitle': 'Useful tools and pages',
+  'guides.otherGuides': 'Other guides',
+  'guides.published': 'Published',
+  'guides.disclaimer':
+    'This guide is general information only and is not legal, tax or financial advice. The exact steps, documents and costs depend on your specific case; verify them with the notary, bank, lawyer or accountant, as applicable, before making a decision.',
+  'guides.faqNote': 'Have a specific question? See also the frequently asked questions (Romanian).',
+  'guides.faqLink': 'Frequently asked questions',
   'footer.note':
-    'Read-only English version: home, catalog, zones, calculator, and basic listing details. The rest of the platform is in Romanian.',
+    'Read-only English version: home, catalog, zones, calculator, guides, and basic listing details. The rest of the platform is in Romanian.',
   'footer.rights': 'HQS Imobiliare — Bucharest',
 }
 
@@ -214,6 +246,8 @@ export const LOCALE_ROUTE_PAIRS: ReadonlyArray<{ ro: string; en: string }> = [
   { ro: '/proprietati', en: '/en/properties' },
   { ro: '/zone', en: '/en/zones' },
   { ro: '/calculator-ipotecar', en: '/en/calculator' },
+  // Editorial guides (Phase 27): hub + one pair per guide, slugs differ per locale.
+  ...GUIDE_ROUTE_PAIRS,
 ]
 
 export function counterpartPath(path: string, target: Locale): string {

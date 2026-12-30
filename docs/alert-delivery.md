@@ -89,6 +89,17 @@ then the status is `migration_pending`. The service-role key bypasses
 RLS: treat it like a database password, rotate if exposed, and never
 expose it as a `NEXT_PUBLIC_*` variable.
 
+Per-search alert mode (Phase 23): each saved search is `runner`
+(default, previous behaviour) or `visit-only` (runner skips it; the
+owner checks manually on the saved-searches page). There is no
+daily/weekly option because no such scheduler exists. The mode lives in
+`saved_searches.alert_preference` (migration
+`20261229080000_saved_search_alert_preference.sql`, 13th in the queue);
+until it is applied the runner retries without the column, treats every
+search as `runner`, and reports
+`savedSearchAlertPreferenceMigrationPending: true` plus
+`savedSearchVisitOnlySkipped`. Details: `docs/saved-search-sharing.md`.
+
 ## Weekly digest (Phase 12)
 
 `GET /api/notifications/digest` (authenticated, own account) computes a

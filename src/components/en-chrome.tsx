@@ -39,6 +39,9 @@ export function EnHeader({ path }: { path: string }) {
           <Link href="/en/calculator" className="hidden rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground md:block">
             {t('en', 'nav.calculator')}
           </Link>
+          <Link href="/en/guides" className="hidden rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground lg:block">
+            {t('en', 'nav.guides')}
+          </Link>
           <Link href="/" hrefLang="ro" className="hidden rounded-md px-2.5 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground sm:block">
             {t('en', 'nav.romanianSite')}
           </Link>

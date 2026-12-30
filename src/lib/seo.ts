@@ -139,6 +139,39 @@ export function itemListJsonLd(
   }
 }
 
+export interface ArticleJsonLdInput {
+  title: string
+  description: string
+  /** Locale-relative path, e.g. /ghiduri/proces-cumparare. */
+  path: string
+  locale: 'ro' | 'en'
+  /** Real first-publication date (ISO yyyy-mm-dd); never "now". */
+  publishedAt: string
+}
+
+/**
+ * Article JSON-LD for editorial guides (Phase 27). Only facts the
+ * guide itself carries: no image (none exists), no author person
+ * (the platform publishes it), no rating or review aggregate.
+ */
+export function articleJsonLd(input: ArticleJsonLdInput, base = siteUrl()): object {
+  const url = `${base}${input.path}`
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: input.title,
+    description: input.description,
+    url,
+    mainEntityOfPage: url,
+    inLanguage: input.locale === 'en' ? 'en-GB' : 'ro-RO',
+    datePublished: input.publishedAt,
+    dateModified: input.publishedAt,
+    author: { '@type': 'Organization', name: 'HQS Imobiliare', url: base },
+    publisher: { '@type': 'Organization', name: 'HQS Imobiliare', url: base },
+    isPartOf: { '@type': 'WebSite', name: 'HQS Imobiliare', url: base },
+  }
+}
+
 export interface SitemapEntry {
   url: string
   lastModified?: Date
@@ -162,6 +195,20 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/en/properties', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/en/zones', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/en/calculator', priority: 0.5, changeFrequency: 'monthly' },
+  // Editorial guides (Phase 27); guides.test.ts asserts this list
+  // stays in sync with src/lib/guides.ts.
+  { path: '/ghiduri', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/ghiduri/proces-cumparare', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/ghiduri/costuri-achizitie', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/ghiduri/alegerea-zonei', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/ghiduri/inchiriere', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/ghiduri/vanzare', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides/buying-process', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides/acquisition-costs', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides/choosing-a-zone', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides/renting', priority: 0.6, changeFrequency: 'monthly' },
+  { path: '/en/guides/selling', priority: 0.6, changeFrequency: 'monthly' },
 ]
 
 /**

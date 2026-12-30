@@ -40,6 +40,12 @@ export interface Vizionare {
   checkInOpensAt?: string
   noShowEligibleAt?: string
   bookingTermsAcceptedAt?: string
+  /** Recorded property location (Phase 24 planner); absent/null = not recorded, never guessed. */
+  propertyAddress?: string | null
+  propertyZone?: string | null
+  propertyCity?: string | null
+  propertyLat?: number | null
+  propertyLng?: number | null
 }
 
 // Uploaded Document
@@ -345,6 +351,15 @@ export interface PaginatedPropertiesResponse {
 }
 
 // Saved Search
+/**
+ * How a saved search may alert (Phase 23). Only two modes exist because
+ * only two mechanisms exist: the alert runner (invoked by an external
+ * scheduler or an admin — no built-in cadence is promised) and the
+ * visit-time check on the saved-searches page. There is deliberately no
+ * daily/weekly/instant value: nothing in the system could honour it.
+ */
+export type SavedSearchAlertPreference = 'runner' | 'visit-only'
+
 export interface SavedSearch {
   id: string
   name: string
@@ -364,6 +379,12 @@ export interface SavedSearch {
     /** Drawn polygon area (Phase 6); absent in older saved searches. */
     mapPolygon?: Array<{ lat: number; lng: number }>
   }
+  /**
+   * Alert mode (Phase 23); absent in older saved searches, which keep
+   * the previous behaviour ('runner' — included whenever the alert
+   * runner is invoked).
+   */
+  alertPreference?: SavedSearchAlertPreference
   createdAt: string
 }
 

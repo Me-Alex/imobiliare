@@ -177,3 +177,94 @@ describe('summaries and form shape', () => {
     expect(form.responsibleName).toBe('')
   })
 })
+
+describe('rental terms (Phase 21)', () => {
+  it('validates and normalizes a full declared rental set', () => {
+    const result = validateTrustFields({
+      rentalDepositAmount: '700',
+      rentalDepositCurrency: 'eur',
+      rentalAdvanceMonths: '1',
+      rentalLeaseTermMonths: 12,
+      rentalUtilitiesStatus: 'partially_included',
+      rentalUtilitiesNote: ' internet inclus ',
+      rentalFurnishedStatus: 'FURNISHED',
+      rentalAvailableFrom: '2027-01-15',
+      rentalPetsAllowed: 'false',
+      rentalTermsNote: 'Garanția se restituie în 15 zile.',
+    })
+    expect(result.ok).toBe(true)
+    expect(result.value.rentalDepositAmount).toBe(700)
+    expect(result.value.rentalDepositCurrency).toBe('EUR')
+    expect(result.value.rentalUtilitiesStatus).toBe('PARTIALLY_INCLUDED')
+    expect(result.value.rentalUtilitiesNote).toBe('internet inclus')
+    expect(result.value.rentalPetsAllowed).toBe(false)
+    expect(hasDeclaredTrustFields(result.value)).toBe(true)
+  })
+
+  it('deposit 0 is a declared answer; deposit without currency is an error', () => {
+    const zero = validateTrustFields({ rentalDepositAmount: 0, rentalDepositCurrency: 'EUR' })
+    expect(zero.ok).toBe(true)
+    expect(zero.value.rentalDepositAmount).toBe(0)
+    expect(hasDeclaredTrustFields(zero.value)).toBe(true)
+    expect(validateTrustFields({ rentalDepositAmount: 700 }).ok).toBe(false)
+    expect(validateTrustFields({ rentalDepositAmount: -1, rentalDepositCurrency: 'EUR' }).ok).toBe(false)
+    // Currency alone, without an amount, is not a declaration.
+    const currencyOnly = validateTrustFields({ rentalDepositCurrency: 'EUR' })
+    expect(currencyOnly.ok).toBe(true)
+    expect(currencyOnly.value.rentalDepositCurrency).toBeNull()
+  })
+
+  it('rejects out-of-range months, bad enums and bad dates', () => {
+    expect(validateTrustFields({ rentalAdvanceMonths: 13 }).ok).toBe(false)
+    expect(validateTrustFields({ rentalAdvanceMonths: 1.5 }).ok).toBe(false)
+    expect(validateTrustFields({ rentalLeaseTermMonths: 0 }).ok).toBe(false)
+    expect(validateTrustFields({ rentalUtilitiesStatus: 'SOMETIMES' }).ok).toBe(false)
+    expect(validateTrustFields({ rentalFurnishedStatus: 'LUXURY' }).ok).toBe(false)
+    expect(validateTrustFields({ rentalAvailableFrom: 'nu-e-data' }).ok).toBe(false)
+    expect(validateTrustFields({ rentalPetsAllowed: 'maybe' }).ok).toBe(false)
+  })
+
+  it('round-trips through the Supabase row shape', () => {
+    const { value } = validateTrustFields({
+      rentalDepositAmount: 700,
+      rentalDepositCurrency: 'EUR',
+      rentalLeaseTermMonths: 12,
+      rentalUtilitiesStatus: 'EXCLUDED',
+      rentalPetsAllowed: true,
+    })
+    const row = trustFieldsToSupabaseRow(value)
+    expect(row.rental_deposit_amount).toBe(700)
+    expect(row.rental_pets_allowed).toBe(true)
+    const back = trustFieldsFromSupabaseRow({ ...row, trust_verification_status: 'UNVERIFIED' })
+    expect(back.rentalDepositAmount).toBe(700)
+    expect(back.rentalLeaseTermMonths).toBe(12)
+    expect(back.rentalUtilitiesStatus).toBe('EXCLUDED')
+    expect(back.rentalPetsAllowed).toBe(true)
+    // Pre-migration row (no trust columns at all) stays honestly absent.
+    expect(trustFieldsFromSupabaseRow({ id: 'x' })).toEqual({})
+    // Missing-column errors name the rental columns too.
+    expect(isTrustSchemaMissingError({
+      code: 'PGRST204',
+      message: "Could not find the 'rental_deposit_amount' column of 'properties' in the schema cache",
+    })).toBe(true)
+    expect(stripTrustColumns({ ...row, title: 'x' })).toEqual({ title: 'x' })
+  })
+
+  it('summary lines and form shape carry rental terms', () => {
+    const lines = declaredTrustSummaryLines({
+      rentalDepositAmount: 0,
+      rentalDepositCurrency: 'EUR',
+      rentalAdvanceMonths: 1,
+      rentalLeaseTermMonths: 12,
+      rentalUtilitiesStatus: 'INCLUDED',
+      rentalPetsAllowed: false,
+    })
+    expect(lines.join('\n')).toContain('fără garanție')
+    expect(lines.join('\n')).toContain('Durată minimă contract: 12 luni')
+    expect(lines.join('\n')).toContain('incluse în chirie')
+    expect(lines.join('\n')).toContain('neacceptate')
+    const form = trustFormFieldsFromProperty({ rentalDepositAmount: 700, rentalPetsAllowed: true })
+    expect(form.rentalDepositAmount).toBe('700')
+    expect(form.rentalPetsAllowed).toBe('true')
+  })
+})

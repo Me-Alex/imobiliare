@@ -80,7 +80,11 @@ export function buildCaseTimeline(room: DealRoom): TimelineEntry[] {
     push({
       id: `offer-${offer.id}`, kind: 'oferta', at: offer.submitted_at || offer.created_at,
       title: `${offer.offer_kind === 'COUNTER_OFFER' ? 'Contraofertă' : 'Ofertă'}: ${amount}`,
-      detail: offer.notes || undefined,
+      detail: [
+        offer.expires_at ? `Valabilă până la ${new Date(offer.expires_at).toLocaleString('ro-RO')}` : null,
+        offer.conditions || null,
+        offer.notes || null,
+      ].filter(Boolean).join(' · ') || undefined,
     })
     if (offer.updated_at && offer.updated_at !== (offer.submitted_at || offer.created_at)
       && ['ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED', 'COUNTERED'].includes(offer.status)) {
@@ -167,7 +171,7 @@ export function buildCaseChecklist(room: DealRoom): ChecklistStep[] {
     },
     {
       key: 'offer', label: 'Ofertă și negociere', done: accepted,
-      detail: accepted ? 'O ofertă a fost acceptată.' : offers.length ? `${offers.length} ${offers.length === 1 ? 'ofertă înregistrată' : 'oferte înregistrate'}, niciuna acceptată încă.` : 'Nicio ofertă înregistrată încă.',
+      detail: accepted ? 'O ofertă a fost acceptată în dosar; contractul se încheie separat.' : offers.length ? `${offers.length} ${offers.length === 1 ? 'ofertă înregistrată' : 'oferte înregistrate'}, niciuna acceptată încă.` : 'Nicio ofertă înregistrată încă.',
     },
     {
       key: 'documents', label: 'Documente', done: summary.total > 0 && summary.complete === summary.total,

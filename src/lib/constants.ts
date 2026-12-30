@@ -150,6 +150,7 @@ export const LS_KEYS = {
   COINS_ACHIEVEMENTS: 'pm-coins-achievements',
   COINS_CHALLENGES: 'pm-coins-challenges',
   PREQUAL_PLAN: 'pm-prequal-plan',
+  REDUCED_DATA: 'pm-reduced-data',
 } as const
 
 // ─── Coin earn actions ──────────────────────────────────────────────────

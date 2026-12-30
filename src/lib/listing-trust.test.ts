@@ -6,6 +6,7 @@ import {
   documentsReadiness,
   mortgageEstimate,
   priceContext,
+  rentalUpfrontCash,
   unknownPurchaseCosts,
   unknownRentCosts,
 } from './listing-trust'
@@ -237,5 +238,91 @@ describe('Phase 5 declared trust fields', () => {
     expect(byKey.ownership_title?.status).toBe('declarat')
     expect(byKey.fiscal_certificate?.status).toBe('necompletat')
     expect(byKey.cadastral_plan?.status).toBe('necompletat')
+  })
+})
+
+
+describe('rental trust (Phase 21)', () => {
+  const rentProp = (overrides: Partial<Property> = {}) =>
+    prop({ transaction: 'Inchiriere', price: 700, ...overrides })
+
+  it('rental listings get rental checklist items, sale listings do not', () => {
+    const rentKeys = deriveTrustChecklist(rentProp()).map((i) => i.key)
+    expect(rentKeys).toContain('garantie')
+    expect(rentKeys).toContain('contract-inchiriere')
+    expect(rentKeys).toContain('utilitati')
+    expect(rentKeys).toContain('mobilare')
+    const saleKeys = deriveTrustChecklist(prop()).map((i) => i.key)
+    expect(saleKeys).not.toContain('garantie')
+    const missing = deriveTrustChecklist(rentProp()).find((i) => i.key === 'garantie')
+    expect(missing?.status).toBe('necompletat')
+  })
+
+  it('declared rental terms show as declarat; demo stays demo', () => {
+    const items = deriveTrustChecklist(rentProp({
+      rentalDepositAmount: 0,
+      rentalDepositCurrency: 'EUR',
+      rentalAdvanceMonths: 1,
+      rentalLeaseTermMonths: 12,
+      rentalUtilitiesStatus: 'INCLUDED',
+      rentalFurnishedStatus: 'FURNISHED',
+      rentalPetsAllowed: false,
+    }))
+    const byKey = Object.fromEntries(items.map((i) => [i.key, i]))
+    expect(byKey.garantie?.status).toBe('declarat')
+    expect(byKey.garantie?.detail).toContain('Fără garanție')
+    expect(byKey['contract-inchiriere']?.detail).toContain('12 luni')
+    expect(byKey['contract-inchiriere']?.detail).toContain('neacceptate')
+    expect(byKey.utilitati?.detail).toContain('incluse în chirie')
+    expect(byKey.mobilare?.status).toBe('declarat')
+    const demo = deriveTrustChecklist(rentProp({ isDemo: true, rentalDepositAmount: 700 }))
+    expect(demo.find((i) => i.key === 'garantie')?.status).toBe('demo')
+  })
+
+  it('unknown rent costs shrink with declared deposit/utilities', () => {
+    const known = unknownRentCosts(rentProp({
+      rentalDepositAmount: 700,
+      rentalDepositCurrency: 'EUR',
+      rentalUtilitiesStatus: 'INCLUDED',
+      commissionType: 'NONE',
+    }))
+    expect(known.join(' ')).not.toContain('Garanție')
+    expect(known.join(' ')).not.toContain('Utilități')
+    expect(known.join(' ')).not.toContain('Comision')
+    // Întreținerea is still unknown: utilities included says nothing about it.
+    expect(known.join(' ')).toContain('Întreținere')
+  })
+
+  it('upfront cash sums declared lines only and labels partial', () => {
+    const partial = rentalUpfrontCash(rentProp({
+      rentalDepositAmount: 700,
+      rentalDepositCurrency: 'EUR',
+    }))
+    expect(partial.knownTotal).toBe(700)
+    expect(partial.isPartial).toBe(true)
+    expect(partial.unknownLabels.join(' ')).toContain('avans')
+
+    const full = rentalUpfrontCash(rentProp({
+      rentalDepositAmount: 700,
+      rentalDepositCurrency: 'EUR',
+      rentalAdvanceMonths: 1,
+      commissionType: 'FIXED',
+      commissionAmount: 350,
+      commissionCurrency: 'EUR',
+      commissionPayer: 'TENANT',
+    }))
+    expect(full.knownTotal).toBe(700 + 700 + 350)
+    expect(full.isPartial).toBe(false)
+
+    // Shared/landlord commission and other-currency deposit stay unknown.
+    const shared = rentalUpfrontCash(rentProp({
+      rentalDepositAmount: 3500,
+      rentalDepositCurrency: 'RON',
+      commissionType: 'PERCENT',
+      commissionPercent: 50,
+      commissionPayer: 'SHARED',
+    }))
+    expect(shared.knownTotal).toBeNull()
+    expect(rentalUpfrontCash(rentProp({ isDemo: true, rentalDepositAmount: 700 })).knownTotal).toBeNull()
   })
 })

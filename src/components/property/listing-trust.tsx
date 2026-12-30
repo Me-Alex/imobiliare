@@ -22,6 +22,7 @@ import {
   documentsReadiness,
   mortgageEstimate,
   priceContext,
+  rentalUpfrontCash,
   TRUST_STATUS_LABELS,
   unknownPurchaseCosts,
   unknownRentCosts,
@@ -350,6 +351,48 @@ function KnownDeclaredCosts({ property }: { property: Property }) {
   )
 }
 
+/**
+ * Cash needed at signing for a rental (Phase 21), declared lines only:
+ * deposit + rent in advance + tenant commission. Partial totals are
+ * labelled and the unknown lines stay listed, never treated as 0.
+ */
+function RentalUpfrontCash({ property }: { property: Property }) {
+  const upfront = rentalUpfrontCash(property)
+  return (
+    <div className="mt-5 border-t border-border pt-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+        Numerar necesar la semnare{upfront.isPartial ? ' (parțial)' : ''}
+      </p>
+      <dl className="mt-2 space-y-2 text-sm">
+        {upfront.lines.map((line) => (
+          <div key={line.label} className="flex items-baseline justify-between gap-4">
+            <dt className="text-muted-foreground">{line.label}</dt>
+            <dd className="font-medium tabular-nums">
+              {line.amount === null
+                ? <span className="text-amber-700 dark:text-amber-400">necunoscut</span>
+                : formatPrice(line.amount, property.currency)}
+            </dd>
+          </div>
+        ))}
+        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-2">
+          <dt className="font-semibold">
+            {upfront.isPartial ? 'Total cunoscut la semnare' : 'Total la semnare'}
+          </dt>
+          <dd className="font-display text-lg font-medium tabular-nums">
+            {upfront.knownTotal === null ? '—' : formatPrice(upfront.knownTotal, property.currency)}
+          </dd>
+        </div>
+      </dl>
+      {upfront.isPartial ? (
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          Total parțial: nu include {upfront.unknownLabels.join(', ').toLowerCase()}. Confirmă
+          sumele în scris înainte de semnare.
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 export function AffordabilityBlock({ property }: { property: Property }) {
   const kind = transactionKind(property.transaction)
   const [downPct, setDownPct] = useState(20)
@@ -387,6 +430,7 @@ export function AffordabilityBlock({ property }: { property: Property }) {
           </p>
         </div>
         <KnownDeclaredCosts property={property} />
+        <RentalUpfrontCash property={property} />
         <UnknownCosts title="Costuri necunoscute, de confirmat" items={unknownRentCosts(property)} />
       </div>
     )

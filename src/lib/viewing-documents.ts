@@ -94,6 +94,12 @@ function mapViewing(row: Record<string, unknown>): Vizionare {
     bookingTermsAcceptedAt: row.booking_terms_accepted_at
       ? String(row.booking_terms_accepted_at)
       : undefined,
+    // Phase 24 day planner: recorded location only, absent stays absent.
+    propertyAddress: property?.address ? String(property.address) : null,
+    propertyZone: property?.zone ? String(property.zone) : null,
+    propertyCity: property?.city ? String(property.city) : null,
+    propertyLat: typeof property?.lat === 'number' && Number.isFinite(property.lat) ? property.lat : null,
+    propertyLng: typeof property?.lng === 'number' && Number.isFinite(property.lng) ? property.lng : null,
   }
 }
 
@@ -106,7 +112,7 @@ export async function listViewings(signal?: AbortSignal): Promise<Vizionare[]> {
       staff_name, created_at, updated_at, start_at, end_at, rating, feedback,
       would_proceed, checked_in_at, completed_at, cancellation_reason,
       no_show_marked_at, attendance_grace_minutes, booking_terms_accepted_at,
-      properties(title, address, owner_id)
+      properties(title, address, zone, city, lat, lng, owner_id)
     `)
     .order('start_at', { ascending: false, nullsFirst: false })
   if (signal) query.abortSignal(signal)
@@ -206,7 +212,7 @@ export async function createViewing(input: CreateViewingInput): Promise<Vizionar
       staff_name, created_at, updated_at, start_at, end_at, rating, feedback,
       would_proceed, checked_in_at, completed_at, cancellation_reason,
       no_show_marked_at, attendance_grace_minutes, booking_terms_accepted_at,
-      properties(title, address, owner_id)
+      properties(title, address, zone, city, lat, lng, owner_id)
     `)
     .single()
 

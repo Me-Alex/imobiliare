@@ -47,6 +47,7 @@ import {
   TrustChecklist,
 } from '@/components/property/listing-trust'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
+import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
 import { transactionKind } from '@/lib/zone-evidence'
 import { PropertyCard } from '@/components/property/property-card'
 import { FallbackImage } from '@/components/property/fallback-image'
@@ -312,6 +313,12 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
             {transactionKind(property.transaction) === 'sale' ? (
               <Section title="Ofertă și cost total de achiziție" icon={Scale}>
                 <OfferCostsCalculator property={property} candidates={candidateProperties} />
+              </Section>
+            ) : null}
+
+            {transactionKind(property.transaction) === 'rent' ? (
+              <Section title="Chirie sau cumpărare?" icon={Scale}>
+                <RentVsBuyCalculator property={property} candidates={candidateProperties} />
               </Section>
             ) : null}
 

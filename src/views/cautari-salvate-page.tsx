@@ -14,9 +14,10 @@ import {
   pushSavedSearchDelete,
   syncSavedSearches,
 } from '@/lib/shortlist-sync-client'
-import { buildCatalogUrl, type CatalogFilterState } from '@/lib/catalog-url'
-import { restorePriceRange } from '@/lib/property-price-range'
+import { buildCatalogUrl } from '@/lib/catalog-url'
+import { SavedSearchActions } from '@/components/saved-search-actions'
 import {
+  catalogStateFromSavedSearch,
   describeSavedSearch,
   readSavedSearches,
   SAVED_SEARCHES_UPDATED,
@@ -35,26 +36,6 @@ import {
 import type { Property, SavedSearch } from '@/lib/types'
 import { formatDateRO, formatPrice } from '@/lib/utils'
 import { useAppStore } from '@/store/use-app-store'
-
-function catalogStateFromSaved(search: SavedSearch): Partial<CatalogFilterState> {
-  const f = search.filters
-  return {
-    searchQuery: f.searchQuery ?? '',
-    selectedZone: f.selectedZone ?? '',
-    selectedType: f.selectedType ?? '',
-    transaction: f.transaction ?? '',
-    priceRange: restorePriceRange(f.priceRange, f.priceRangeVersion),
-    rooms: f.rooms ?? 0,
-    minArea: f.minArea ?? '',
-    maxArea: f.maxArea ?? '',
-    featuredOnly: f.featuredOnly ?? false,
-    virtualTourFilter: f.virtualTourFilter ?? 'all',
-    sort: f.sort ?? '',
-    mapPolygon: f.mapPolygon ?? null,
-      commuteDestination: null,
-      commuteMaxMinutes: null,
-  }
-}
 
 function useSavedSearches(): SavedSearch[] | null {
   const snapshot = useSyncExternalStore(
@@ -99,11 +80,15 @@ export function CautariSalvatePage() {
   const checks = useSavedSearchChecks()
   const { user } = useAuth()
   const [syncState, setSyncState] = useState<ShortlistSyncState | null>(null)
+  const [alertPreferencePending, setAlertPreferencePending] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     void syncSavedSearches(user?.id ?? null).then((result) => {
-      if (!cancelled) setSyncState(result.state)
+      if (!cancelled) {
+        setSyncState(result.state)
+        setAlertPreferencePending(result.alertPreferenceMigrationPending)
+      }
     })
     return () => { cancelled = true }
   }, [user?.id])
@@ -131,7 +116,7 @@ export function CautariSalvatePage() {
       toast.error(error)
       return
     }
-    window.location.assign(buildCatalogUrl(catalogStateFromSaved(search)))
+    window.location.assign(buildCatalogUrl(catalogStateFromSavedSearch(search)))
   }
 
   const deleteSearch = (id: string) => {
@@ -148,7 +133,7 @@ export function CautariSalvatePage() {
       <PageHero
         icon={Bookmark}
         title="Căutări salvate"
-        description="Criteriile tale salvate. Verificarea detaliată se face la vizită, aici; potrivirile noi pot apărea și ca notificări în cont."
+        description="Criteriile tale salvate. Verificarea detaliată se face la vizită, aici; fiecare căutare poate fi distribuită ca link cu filtrele ei, duplicată, redenumită și setată să alerteze doar la vizită sau și la verificarea programată."
         breadcrumb={[{ label: 'Cont', page: 'dashboard' }, { label: 'Căutări salvate' }]}
       />
       <PageContainer as="section" className="py-6 sm:py-8">
@@ -165,6 +150,13 @@ export function CautariSalvatePage() {
             {syncState && (
               <p className="mb-4 text-sm text-muted-foreground" aria-live="polite">
                 Căutări salvate: {SYNC_STATE_LABELS[syncState]}
+              </p>
+            )}
+            {alertPreferencePending && (
+              <p role="status" className="mb-4 rounded-lg border p-3 text-sm text-muted-foreground">
+                Preferințele de alertă sunt salvate în acest browser deocamdată: se aplică
+                verificării programate după activarea lor în baza de date. Până atunci,
+                verificarea se comportă ca înainte pentru toate căutările din cont.
               </p>
             )}
             {catalogueError && (
@@ -184,6 +176,7 @@ export function CautariSalvatePage() {
                   onDelete={() => deleteSearch(search.id)}
                   userId={user?.id ?? null}
                   onSyncState={setSyncState}
+                  onAlertPreferencePending={() => setAlertPreferencePending(true)}
                 />
               ))}
             </ul>
@@ -202,6 +195,7 @@ function SavedSearchCard({
   onDelete,
   userId,
   onSyncState,
+  onAlertPreferencePending,
 }: {
   search: SavedSearch
   catalogue: Property[] | null
@@ -210,6 +204,7 @@ function SavedSearchCard({
   onDelete: () => void
   userId: string | null
   onSyncState: (state: ShortlistSyncState) => void
+  onAlertPreferencePending: () => void
 }) {
   const matches = useMemo(() => {
     if (!catalogue) return null
@@ -348,6 +343,15 @@ function SavedSearchCard({
             {check ? 'Marchează ca verificat acum' : 'Salvează verificarea'}
           </Button>
         )}
+      </div>
+      <div className="mt-4 border-t pt-4">
+        <SavedSearchActions
+          search={search}
+          userId={userId}
+          onSyncState={onSyncState}
+          onAlertPreferencePending={onAlertPreferencePending}
+          showAlertPreference
+        />
       </div>
     </li>
   )

@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
 import { VizionareCard } from '@/components/features/vizionare-card'
+import { ViewingDayPlanner } from '@/components/viewing-day-planner'
 import { readAppointmentContext } from '@/lib/document-navigation'
 import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
 import { getTransactionProcess } from '@/lib/transaction-process'
@@ -253,6 +254,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     {loaded && !dealsLoaded && dealsLoading && <p role="status" className="mb-4 text-sm text-muted-foreground">Verificăm tranzacțiile asociate vizitelor…</p>}
     {!loaded && dataLoading && <PageState compact tone="loading" title="Încărcăm programările" />}
     {loaded && (appointmentId ? (focusedViewing ? renderViewing(focusedViewing) : <PageState compact title="Vizionarea nu este disponibilă" description="Poate aparține altui cont sau nu mai este disponibilă." action={<Button className="min-h-11" onClick={() => navigateTo('vizionarile-mele')}>Vezi toate vizionările</Button>} />) : <>
+      <ViewingDayPlanner viewings={vizionari} />
       <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ViewingGroup); setStatusFilter('all') }}>
         <TabsList aria-label="Etapele vizionărilor" className="mb-5 grid h-auto w-full grid-cols-3 gap-1 p-1">
           {GROUPS.map(group => <TabsTrigger key={group.value} value={group.value} className="min-h-12 min-w-0 flex-col gap-0.5 whitespace-normal px-1 text-xs sm:flex-row sm:gap-2 sm:text-sm">{group.label}<span className="text-xs tabular-nums text-muted-foreground">{groups[group.value].length}</span></TabsTrigger>)}
