@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { reportClientError } from '@/lib/client-error-report'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -18,6 +19,7 @@ export default function Error({
 }) {
   useEffect(() => {
     console.error('Eroare neașteptată:', error)
+    reportClientError({ kind: 'render', errorName: error.name, digest: error.digest })
   }, [error])
 
   return (

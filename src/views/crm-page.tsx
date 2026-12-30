@@ -13,10 +13,18 @@ import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import {
   CRM_STAGES, type CrmLead, type CrmStage, autoAssignLeads,
-  completeFollowUp, createFollowUp, fetchCrmSnapshot, fetchLeadSlaSetting,
-  markLeadResponded, normalizeCrmStage, relationOne, updateLeadStage,
+  bulkCompleteFollowUps, bulkSnoozeFollowUps, bulkUpdateLeadStage,
+  completeFollowUp, createFollowUp, fetchCrmDeals, fetchCrmSnapshot,
+  fetchLeadSlaSetting, markLeadResponded, normalizeCrmStage, relationOne,
+  reopenFollowUps, restoreFollowUpDue, updateLeadStage,
   type LeadSlaSetting,
 } from '@/lib/transaction-workspace'
+import {
+  buildPipelineBoard, buildStaleQueue, planBulkFollowUpAction,
+  planBulkLeadMove, snoozeDueAt, BULK_ACTION_LIMIT, PIPELINE_DEAL_LIMIT,
+  type BulkPlan, type PipelineDeal, type PipelineFollowUp, type PipelineLead,
+} from '@/lib/crm-pipeline'
+import { PipelineBoardView, StaleQueueView, PIPELINE_STAGE_LABELS } from '@/components/crm-pipeline'
 import { leadSlaStats } from '@/lib/lead-sla'
 import {
   formatWaiting,
@@ -30,6 +38,27 @@ const STAGE_META: Record<CrmStage, { label: string }> = {
   VIEWING: { label: 'Vizionare' }, OFFER: { label: 'Ofertă' }, CONTRACT: { label: 'Contract' },
 }
 const TERMINAL_LEAD_STATUSES = new Set(['WON', 'CLOSED', 'LOST'])
+
+type PendingBulk =
+  | { kind: 'lead-move'; target: CrmStage; plan: BulkPlan<PipelineLead> }
+  | { kind: 'followup-complete'; plan: BulkPlan<PipelineFollowUp> }
+  | { kind: 'followup-snooze'; days: number; dueAt: string; plan: BulkPlan<PipelineFollowUp> }
+
+interface UndoAction { label: string; run: () => Promise<void> }
+
+const SKIP_REASON_LABELS: Record<string, string> = {
+  not_found: 'nu mai există în listă', terminal: 'deja încheiați',
+  unknown_status: 'stare necunoscută', not_adjacent: 'etapa țintă nu e vecină cu etapa lor',
+  not_open: 'nu mai sunt deschise', over_limit: `peste limita de ${BULK_ACTION_LIMIT} per acțiune`,
+}
+
+function skipSummary(plan: BulkPlan<PipelineLead> | BulkPlan<PipelineFollowUp>) {
+  const byReason = new Map<string, number>()
+  for (const skip of plan.skipped) byReason.set(skip.reason, (byReason.get(skip.reason) ?? 0) + 1)
+  return [...byReason.entries()]
+    .map(([reason, count]) => `${count} săriți (${SKIP_REASON_LABELS[reason] ?? reason})`)
+    .join(' · ')
+}
 function isLeadTerminal(lead: CrmLead) { return TERMINAL_LEAD_STATUSES.has(lead.status) }
 function shortDate(value?: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Dată nespecificată'
@@ -51,6 +80,13 @@ export function CrmPage() {
   const [query, setQuery] = useState('')
   const [stageFilter, setStageFilter] = useState('active')
   const [slaSetting, setSlaSetting] = useState<LeadSlaSetting | null>(null)
+  const [deals, setDeals] = useState<PipelineDeal[]>([])
+  const [dealsError, setDealsError] = useState('')
+  const [selectedLeadIds, setSelectedLeadIds] = useState<ReadonlySet<string>>(new Set())
+  const [selectedFollowUpIds, setSelectedFollowUpIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkTarget, setBulkTarget] = useState<CrmStage>('QUALIFIED')
+  const [pendingBulk, setPendingBulk] = useState<PendingBulk | null>(null)
+  const [undo, setUndo] = useState<UndoAction | null>(null)
   const load = useCallback(async () => {
     if (!user || !profile || !['AGENT', 'ADMIN'].includes(profile.role)) { setLoading(false); return }
     setLoading(true)
@@ -60,6 +96,13 @@ export function CrmPage() {
       setLeads(snapshot.leads)
       setFollowUps(snapshot.followUps)
       setSlaSetting(setting)
+      try {
+        setDeals(await fetchCrmDeals())
+        setDealsError('')
+      } catch (cause) {
+        setDeals([])
+        setDealsError(cause instanceof Error ? cause.message : 'Tranzacțiile nu au putut fi încărcate.')
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Clienții nu au putut fi încărcați.')
     } finally { setLoading(false) }
@@ -81,26 +124,138 @@ export function CrmPage() {
   const slaSummary = useMemo(() => summarizeLeadSla(scopedLeads), [scopedLeads])
   const slaStats = useMemo(() => leadSlaStats(scopedLeads), [scopedLeads])
   const unassignedCount = leads.filter(lead => !isLeadTerminal(lead) && !lead.agent_id).length
+  const scopedDeals = useMemo(
+    () => deals.filter(deal => leadScope === 'all' || deal.agent_id === user?.id),
+    [deals, leadScope, user?.id],
+  )
+  const board = useMemo(() => buildPipelineBoard(scopedLeads, scopedDeals), [scopedLeads, scopedDeals])
+  const staleQueue = useMemo(() => {
+    const scopedLeadIds = new Set(scopedLeads.map(lead => lead.id))
+    const relevant = followUps.filter(item =>
+      leadScope === 'all' || item.assigned_to === user?.id || scopedLeadIds.has(item.lead_id))
+    return buildStaleQueue(scopedLeads, relevant)
+  }, [scopedLeads, followUps, leadScope, user?.id])
 
   if (authLoading || loading) return <div role="status" className="flex min-h-[50vh] items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> Se încarcă clienții…</div>
   if (!user || !profile) return <SimpleState icon={Users} title="Autentificare necesară" description="Autentifică-te pentru a vedea clienții." />
   if (!['AGENT', 'ADMIN'].includes(profile.role)) return <SimpleState icon={Target} title="Acces restricționat" description="Această pagină este disponibilă echipei agenției." />
   if (error) return <SimpleState icon={MessageCircleWarning} title="Clienți indisponibili" description={error} action={<Button onClick={() => void load()}>Reîncearcă</Button>} />
 
-  const handleAdvance = async (lead: CrmLead) => {
-    const current = CRM_STAGES.indexOf(normalizeCrmStage(lead.status))
-    if (current >= CRM_STAGES.length - 1) return
-    const next = CRM_STAGES[current + 1]
-    if (!next) return
+  const handleMoveLead = async (lead: PipelineLead, target: CrmStage) => {
     setWorkingId(lead.id)
     try {
-      await updateLeadStage(lead.id, next)
-      toast.success(`${lead.name} a trecut în etapa „${STAGE_META[next].label}”.`)
+      await updateLeadStage(lead.id, target)
+      toast.success(`${lead.name || 'Clientul'} a trecut în etapa „${STAGE_META[target].label}”.`)
       await load()
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Etapa nu a putut fi actualizată.')
     } finally {
       setWorkingId('')
+    }
+  }
+
+  const handleAdvance = async (lead: CrmLead) => {
+    const current = CRM_STAGES.indexOf(normalizeCrmStage(lead.status))
+    const next = CRM_STAGES[current + 1]
+    if (next) await handleMoveLead(lead, next)
+  }
+
+  const toggleSelected = (
+    setter: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>, id: string,
+  ) => setter(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+
+  const runUndo = async () => {
+    if (!undo) return
+    setWorkingId('undo')
+    try {
+      await undo.run()
+      toast.success('Acțiunea a fost anulată.')
+      setUndo(null)
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Anularea nu a reușit complet.')
+    } finally {
+      setWorkingId('')
+    }
+  }
+
+  // Bulk actions (Phase 26): plan first, confirm with eligible/skipped
+  // counts, execute, report the rows actually updated, offer undo.
+  // No bulk delete and no bulk send exist here.
+  const executeBulk = async () => {
+    if (!pendingBulk) return
+    setWorkingId('bulk')
+    try {
+      if (pendingBulk.kind === 'lead-move') {
+        const { target, plan } = pendingBulk
+        const previous = new Map(plan.eligible.map(lead => [lead.id, normalizeCrmStage(lead.status)]))
+        const updated = await bulkUpdateLeadStage(plan.eligible.map(lead => lead.id), target)
+        toast.success(`${updated.length} din ${plan.eligible.length} clienți mutați în etapa „${STAGE_META[target].label}”.`)
+        if (updated.length) {
+          setUndo({
+            label: `Anulează mutarea a ${updated.length} clienți`,
+            run: async () => {
+              for (const id of updated) {
+                const stage = previous.get(id)
+                if (stage) await updateLeadStage(id, stage)
+              }
+            },
+          })
+        }
+        setSelectedLeadIds(new Set())
+      } else if (pendingBulk.kind === 'followup-complete') {
+        const updated = await bulkCompleteFollowUps(pendingBulk.plan.eligible.map(item => item.id))
+        toast.success(`${updated.length} din ${pendingBulk.plan.eligible.length} contactări marcate finalizate.`)
+        if (updated.length) {
+          setUndo({
+            label: `Redeschide ${updated.length} contactări`,
+            run: async () => { await reopenFollowUps(updated) },
+          })
+        }
+        setSelectedFollowUpIds(new Set())
+      } else {
+        const { dueAt, plan } = pendingBulk
+        const previousDue = new Map(plan.eligible.map(item => [item.id, item]))
+        const updated = await bulkSnoozeFollowUps(plan.eligible, dueAt)
+        toast.success(`${updated.length} din ${plan.eligible.length} contactări amânate pentru ${shortDate(dueAt)}.`)
+        if (updated.length) {
+          setUndo({
+            label: `Anulează amânarea a ${updated.length} contactări`,
+            run: async () => {
+              for (const id of updated) {
+                const item = previousDue.get(id)
+                if (item) await restoreFollowUpDue(item.id, item.lead_id, item.due_at)
+              }
+            },
+          })
+        }
+        setSelectedFollowUpIds(new Set())
+      }
+      setPendingBulk(null)
+      await load()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Acțiunea în bloc nu a reușit.')
+    } finally {
+      setWorkingId('')
+    }
+  }
+
+  const prepareLeadBulk = () => {
+    const plan = planBulkLeadMove(scopedLeads, [...selectedLeadIds], bulkTarget)
+    setPendingBulk({ kind: 'lead-move', target: bulkTarget, plan })
+  }
+
+  const prepareFollowUpBulk = (action: 'complete' | number) => {
+    const plan = planBulkFollowUpAction(followUps, [...selectedFollowUpIds])
+    if (action === 'complete') {
+      setPendingBulk({ kind: 'followup-complete', plan })
+    } else {
+      const dueAt = snoozeDueAt(action)
+      if (dueAt) setPendingBulk({ kind: 'followup-snooze', days: action, dueAt, plan })
     }
   }
 
@@ -181,9 +336,40 @@ export function CrmPage() {
           </label>
           {profile.role === 'ADMIN' && unassignedCount > 0 && <Button variant="outline" onClick={() => void handleAutoAssign()} disabled={Boolean(workingId)}>Repartizează {unassignedCount} clienți fără agent</Button>}
         </div>
+        {undo && (
+          <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
+            <span>Ultima acțiune în bloc poate fi anulată.</span>
+            <Button variant="outline" size="sm" disabled={Boolean(workingId)} onClick={() => void runUndo()}>{undo.label}</Button>
+            <Button variant="ghost" size="sm" onClick={() => setUndo(null)}>Renunță</Button>
+          </div>
+        )}
+        {pendingBulk && (
+          <div role="alertdialog" aria-label="Confirmă acțiunea în bloc" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+            <p className="font-medium">
+              {pendingBulk.kind === 'lead-move' && `Muți ${pendingBulk.plan.eligible.length} clienți în etapa „${STAGE_META[pendingBulk.target].label}”?`}
+              {pendingBulk.kind === 'followup-complete' && `Marchezi ${pendingBulk.plan.eligible.length} contactări ca finalizate?`}
+              {pendingBulk.kind === 'followup-snooze' && `Amâni ${pendingBulk.plan.eligible.length} contactări cu ${pendingBulk.days} ${pendingBulk.days === 1 ? 'zi' : 'zile'} (până la ${shortDate(pendingBulk.dueAt)})?`}
+            </p>
+            <p className="mt-1 text-muted-foreground">
+              {pendingBulk.plan.skipped.length > 0
+                ? `${skipSummary(pendingBulk.plan)}. `
+                : ''}
+              Limita per acțiune este {BULK_ACTION_LIMIT}. Acțiunea poate fi anulată după executare
+              {pendingBulk.kind === 'lead-move' ? ' (clienții revin în etapa anterioară; momentul ultimului contact rămâne cel al mutării)' : ''}.
+              Nu se șterge și nu se trimite nimic.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button disabled={Boolean(workingId) || pendingBulk.plan.eligible.length === 0} onClick={() => void executeBulk()}>
+                Confirmă ({pendingBulk.plan.eligible.length})
+              </Button>
+              <Button variant="outline" disabled={Boolean(workingId)} onClick={() => setPendingBulk(null)}>Renunță</Button>
+            </div>
+          </div>
+        )}
         <Tabs defaultValue="clients">
           <TabsList aria-label="Activitate clienți" className="mb-4 h-auto w-full justify-start gap-2 bg-transparent p-0">
             <TabsTrigger value="clients" className="min-h-11 flex-none">Clienți</TabsTrigger>
+            <TabsTrigger value="pipeline" className="min-h-11 flex-none">Pipeline ({board.activeLeadCount})</TabsTrigger>
             <TabsTrigger value="contacts" className="min-h-11 flex-none">Contactări planificate ({scopedFollowUps.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="clients">
@@ -218,16 +404,70 @@ export function CrmPage() {
                 ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{slaStats.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calculul timpului de răspuns.</p>
                 : null}
           </section>
-          <p role="status" className="mb-3 text-sm text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>
+          <div className="mb-3 flex flex-wrap items-end gap-3 text-sm">
+            <p role="status" className="text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedLeadIds(new Set(visibleLeads.filter(lead => !isLeadTerminal(lead)).map(lead => lead.id)))}>
+              Selectează clienții activi afișați
+            </Button>
+            {selectedLeadIds.size > 0 && (
+              <>
+                <label className="grid gap-1 font-medium">Mută {selectedLeadIds.size} selectați în etapa
+                  <select className="h-10 rounded-md border bg-background px-2 font-normal" value={bulkTarget} onChange={e => setBulkTarget(e.target.value as CrmStage)}>
+                    {CRM_STAGES.map(stage => <option key={stage} value={stage}>{PIPELINE_STAGE_LABELS[stage]}</option>)}
+                  </select>
+                </label>
+                <Button variant="outline" disabled={Boolean(workingId)} onClick={prepareLeadBulk}>Pregătește mutarea</Button>
+                <Button variant="ghost" onClick={() => setSelectedLeadIds(new Set())}>Deselectează</Button>
+              </>
+            )}
+          </div>
+          <p className="mb-3 text-xs leading-5 text-muted-foreground">Mutarea în bloc acceptă doar clienți pentru care etapa țintă este vecină cu etapa lor actuală (o etapă odată); restul sunt raportați ca săriți la confirmare.</p>
           <div className="divide-y rounded-xl border">
-            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} onMarkResponded={() => void handleMarkResponded(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
+            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} selected={selectedLeadIds.has(lead.id)} onToggleSelected={() => toggleSelected(setSelectedLeadIds, lead.id)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} onMarkResponded={() => void handleMarkResponded(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
             {visibleLeads.length === 0 && <div className="p-8 text-center"><p>Nu există clienți pentru această selecție.</p>{(query || stageFilter !== 'active') && <Button variant="link" onClick={() => { setQuery(''); setStageFilter('active') }}>Resetează filtrele</Button>}</div>}
           </div>
+        </TabsContent><TabsContent value="pipeline">
+          {dealsError && <p role="alert" className="mb-4 rounded-xl border p-3 text-sm">Tranzacțiile nu au putut fi încărcate ({dealsError}); tabla arată doar clienții.</p>}
+          <PipelineBoardView
+            board={board}
+            dealsTruncated={deals.length >= PIPELINE_DEAL_LIMIT}
+            working={Boolean(workingId)}
+            selectedLeadIds={selectedLeadIds}
+            onToggleLead={id => toggleSelected(setSelectedLeadIds, id)}
+            onMoveLead={(lead, target) => void handleMoveLead(lead, target)}
+            onOpenDeals={() => navigateTo('deal-room')}
+          />
+          {selectedLeadIds.size > 0 && (
+            <div className="mt-4 flex flex-wrap items-end gap-3 text-sm">
+              <label className="grid gap-1 font-medium">Mută {selectedLeadIds.size} selectați în etapa
+                <select className="h-10 rounded-md border bg-background px-2 font-normal" value={bulkTarget} onChange={e => setBulkTarget(e.target.value as CrmStage)}>
+                  {CRM_STAGES.map(stage => <option key={stage} value={stage}>{PIPELINE_STAGE_LABELS[stage]}</option>)}
+                </select>
+              </label>
+              <Button variant="outline" disabled={Boolean(workingId)} onClick={prepareLeadBulk}>Pregătește mutarea</Button>
+              <Button variant="ghost" onClick={() => setSelectedLeadIds(new Set())}>Deselectează</Button>
+            </div>
+          )}
         </TabsContent><TabsContent value="contacts">
+          <StaleQueueView queue={staleQueue} />
           <p className="mb-4 text-sm text-muted-foreground">Contactările sunt ordonate după termen. Marchează-le finalizate după ce ai discutat cu clientul.</p>
+          {selectedFollowUpIds.size > 0 && (
+            <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+              <span>{selectedFollowUpIds.size} contactări selectate:</span>
+              <Button variant="outline" size="sm" disabled={Boolean(workingId)} onClick={() => prepareFollowUpBulk('complete')}>Marchează finalizate</Button>
+              {[1, 3, 7].map(days => (
+                <Button key={days} variant="outline" size="sm" disabled={Boolean(workingId)} onClick={() => prepareFollowUpBulk(days)}>
+                  Amână {days} {days === 1 ? 'zi' : 'zile'}
+                </Button>
+              ))}
+              <Button variant="ghost" size="sm" onClick={() => setSelectedFollowUpIds(new Set())}>Deselectează</Button>
+            </div>
+          )}
           <div className="divide-y rounded-xl border">
             {scopedFollowUps.map(item => <article key={item.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0"><h2 className="break-words font-medium">{item.title}</h2><p className="mt-1 text-sm text-muted-foreground">{shortDate(item.due_at)}{Date.parse(item.due_at) < Date.now() ? ' · Termen depășit' : ''}</p></div>
+              <div className="flex min-w-0 items-start gap-2">
+                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selectedFollowUpIds.has(item.id)} onChange={() => toggleSelected(setSelectedFollowUpIds, item.id)} aria-label={`Selectează contactarea ${item.title} pentru acțiune în bloc`} />
+                <div className="min-w-0"><h2 className="break-words font-medium">{item.title}</h2><p className="mt-1 text-sm text-muted-foreground">{shortDate(item.due_at)}{Date.parse(item.due_at) < Date.now() ? ' · Termen depășit' : ''}</p></div></div>
               <Button variant="outline" className="shrink-0" disabled={Boolean(workingId)} onClick={() => void handleComplete(item.id)}>Marchează finalizat</Button>
             </article>)}
             {scopedFollowUps.length === 0 && <p className="p-8 text-center text-muted-foreground">Nu ai contactări planificate. Le poți adăuga din lista de clienți.</p>}
@@ -238,14 +478,16 @@ export function CrmPage() {
   )
 }
 
-function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp, onMarkResponded }: { lead: CrmLead; isWorking: boolean; hasFollowUp: boolean; onAdvance: () => void; onFollowUp: () => void; onMarkResponded: () => void }) {
+function LeadRow({ lead, isWorking, hasFollowUp, selected, onToggleSelected, onAdvance, onFollowUp, onMarkResponded }: { lead: CrmLead; isWorking: boolean; hasFollowUp: boolean; selected: boolean; onToggleSelected: () => void; onAdvance: () => void; onFollowUp: () => void; onMarkResponded: () => void }) {
   const property = relationOne(lead.properties)
   const stage = normalizeCrmStage(lead.status)
   const closed = isLeadTerminal(lead)
   const next = CRM_STAGES[CRM_STAGES.indexOf(stage) + 1]
   return <article className="p-4 sm:p-5">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-start gap-2">
+        {!closed && <input type="checkbox" className="mt-1.5 h-4 w-4 shrink-0" checked={selected} onChange={onToggleSelected} aria-label={`Selectează ${lead.name} pentru acțiune în bloc`} />}
+        <div className="min-w-0">
         <h2 className="break-words font-semibold">{lead.name}</h2>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           {lead.phone && <a className="break-all text-primary underline-offset-4 hover:underline" href={`tel:${lead.phone}`}>{lead.phone}</a>}
@@ -253,6 +495,7 @@ function LeadRow({ lead, isWorking, hasFollowUp, onAdvance, onFollowUp, onMarkRe
           {!lead.phone && !lead.email && <span className="text-muted-foreground">Date de contact indisponibile</span>}
         </div>
         {property && <p className="mt-2 break-words text-sm text-muted-foreground">{property.title} · {property.zone || property.city || 'Zonă nespecificată'}</p>}
+        </div>
       </div>
       <Badge variant="secondary" className="shrink-0">{closed ? lead.status === 'WON' ? 'Câștigat' : lead.status === 'LOST' ? 'Pierdut' : 'Încheiat' : STAGE_META[stage].label}</Badge>
     </div>

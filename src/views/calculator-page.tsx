@@ -4,6 +4,7 @@ import { Calculator, Euro, Percent, Calendar, Info } from 'lucide-react'
 import { MortgageCalculator } from '@/components/features/mortgage-calculator'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
 import { PrequalificationPlanner } from '@/components/property/prequalification-planner'
+import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function CalculatorPage() {
@@ -77,8 +78,26 @@ export function CalculatorPage() {
         </div>
       </section>
 
+      {/* Rent vs buy (Phase 21): no default horizon, rate, rent growth
+          or appreciation — every assumption is the user's, totals are
+          partial until complete, verdict only when both sides are. */}
+      <section id="chirie-sau-cumparare" className="scroll-mt-24 py-16 bg-muted/30">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Chirie sau cumpărare</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Comparația pe orizontul tău, cu necunoscutele la vedere</h2>
+            <p className="text-muted-foreground mt-2">
+              Chirie, garanție, comision și costuri lunare, față de preț, avans, dobânda din
+              oferta băncii și costurile de proprietar — pe câți ani plănuiești să stai. Fără
+              valori implicite: concluzia apare doar când ambele părți sunt complete.
+            </p>
+          </div>
+          <RentVsBuyCalculator />
+        </div>
+      </section>
+
       {/* Extra info section below calculator */}
-      <section className="py-16 bg-muted/30">
+      <section className="py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Credit ipotecar</p>

@@ -1153,6 +1153,41 @@ export function AdminPage() {
                 <Badge variant="outline" className="gap-1.5 px-3 py-1.5"><span className={cn('h-2 w-2 rounded-full', data.health.d1 === 'online' ? 'bg-emerald-500' : 'bg-amber-500')} />Mesaje D1 {data.health.d1 === 'online' ? 'online' : 'fallback'}</Badge>
                 <Badge variant="outline" className="gap-1.5 px-3 py-1.5"><span className={cn('h-2 w-2 rounded-full', data.health.legalProfileReady ? 'bg-emerald-500' : 'bg-rose-500')} />Profil juridic {data.health.legalProfileReady ? 'configurat' : 'incomplet'}</Badge>
                 {data.health.warnings.length > 0 ? <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-300"><AlertTriangle className="mr-1.5 h-3.5 w-3.5" />{data.health.warnings.length} avertismente</Badge> : null}
+                <div className="w-full space-y-3 pt-2 text-xs text-muted-foreground">
+                  <p>
+                    Erori client (30 de zile):{' '}
+                    {data.health.clientErrors?.totalReports === null || data.health.clientErrors?.totalReports === undefined
+                      ? data.health.clientErrors?.state === 'unavailable'
+                        ? 'agregatul nu a putut fi citit din D1 — nu înseamnă zero erori.'
+                        : 'doar în logurile Worker-ului (fără D1 nu se stochează agregat) — nu înseamnă zero erori.'
+                      : `n=${data.health.clientErrors.totalReports} raportări, ${data.health.clientErrors.distinctFingerprints ?? 0} tipuri distincte.`}
+                  </p>
+                  {(data.health.clientErrors?.recent ?? []).length > 0 ? (
+                    <ul className="space-y-1">
+                      {data.health.clientErrors.recent.map((item) => (
+                        <li key={`${item.kind}-${item.route}-${item.digest ?? ''}`} className="flex flex-wrap gap-x-2 tabular-nums">
+                          <span className="font-medium text-foreground">{item.errorName}</span>
+                          <span>{item.route}</span>
+                          <span>n={item.count}</span>
+                          <span>ultima: {formatDate(new Date(item.lastSeenAt).toISOString())}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <details>
+                    <summary className="cursor-pointer font-medium text-foreground">Configurare (doar nume și stare, fără valori)</summary>
+                    <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                      {(data.health.config ?? []).map((check) => (
+                        <li key={check.name} className="flex items-center gap-2">
+                          <span className={cn('h-2 w-2 shrink-0 rounded-full', check.state === 'ok' ? 'bg-emerald-500' : check.required ? 'bg-rose-500' : 'bg-amber-500')} />
+                          <span className="font-mono text-[11px]">{check.name}</span>
+                          <span>{check.state}{check.required ? ' · obligatoriu' : ''}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p>Uptime-ul nu este măsurat în aplicație; necesită monitor extern pe <span className="font-mono">/api/health</span> (vezi docs/observability.md).</p>
+                </div>
               </CardContent>
             </Card>
           </AdminSectionContent>

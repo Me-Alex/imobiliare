@@ -5,6 +5,7 @@
  */
 import type { AccountRole } from '@/lib/account-roles'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
+import { isOfferExpiredByClock } from '@/lib/offer-workflow'
 
 export const DEAL_STAGES = ['NEW', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT', 'CLOSED_WON', 'CLOSED_LOST'] as const
 export const CRM_STAGES = ['NEW', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT'] as const
@@ -194,6 +195,11 @@ export interface DealOffer {
   notes?: string | null
   submitted_at?: string | null
   expires_at?: string | null
+  /** Phase 25 structured terms; absent pre-migration / when unspecified. */
+  deposit_amount?: number | string | null
+  financing_type?: string | null
+  closing_target_date?: string | null
+  conditions?: string | null
   created_at: string
   updated_at?: string | null
 }
@@ -271,7 +277,7 @@ export function relationOne<T>(value: T | T[] | null | undefined): T | null {
 }
 
 export const TERMINAL_OFFER_STATUSES = ['ACCEPTED', 'REJECTED', 'WITHDRAWN', 'EXPIRED'] as const
-export type DealOfferAction = 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN' | 'COUNTERED'
+export type DealOfferAction = 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN' | 'COUNTERED' | 'EXPIRED'
 
 const COMPLETE_REQUIREMENT_STATUSES = new Set(['APPROVED', 'WAIVED'])
 const RECEIVED_REQUIREMENT_STATUSES = new Set(['UPLOADED', 'UNDER_REVIEW', 'APPROVED', 'WAIVED'])
@@ -521,9 +527,12 @@ export function getDealRoomActionSummary(input: {
   }
 
   if (allowedOfferActions.length > 0 && activeOffer) {
+    const expiredOnly = allowedOfferActions.every(action => action === 'EXPIRED')
     return {
-      title: activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Raspunde la contraoferta' : 'Raspunde la oferta',
-      description: `Negocierea activa este la ${formatDealAmount(activeOffer.offer_price, activeOffer.currency)}. Accepta, respinge sau pregateste o contraoferta.`,
+      title: expiredOnly ? 'Oferta a expirat' : activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Raspunde la contraoferta' : 'Raspunde la oferta',
+      description: expiredOnly
+        ? 'Termenul de valabilitate a trecut, deci oferta nu mai poate fi acceptată. Marcheaz-o expirată în dosar sau pornește o ofertă nouă.'
+        : `Negocierea activa este la ${formatDealAmount(activeOffer.offer_price, activeOffer.currency)}. Accepta, respinge sau pregateste o contraoferta.`,
       state: 'current',
       priority: 'high',
       page: 'deal-room',
@@ -626,6 +635,12 @@ export function getAllowedDealOfferActions(
 ): DealOfferAction[] {
   if (!offer || !role || !userId || isTerminalDealOffer(offer)) return []
   const normalizedRole = room ? getDealActor(room, role, userId, offer.user_id) : role.toUpperCase()
+  // Phase 25: once expires_at passes, the offer can no longer be
+  // accepted/rejected/countered/withdrawn — any participant side may
+  // only record the expiry (the RPC enforces the same rule).
+  if (isOfferExpiredByClock(offer)) {
+    return ['CLIENT', 'OWNER', 'AGENT', 'ADMIN'].includes(normalizedRole) ? ['EXPIRED'] : []
+  }
   const isClient = normalizedRole === 'CLIENT'
   const isStaffSide = ['OWNER', 'AGENT', 'ADMIN'].includes(normalizedRole)
 
@@ -650,6 +665,9 @@ export function canSubmitDealOffer(
   activeOffer?: DealOffer | null,
 ): boolean {
   const normalizedRole = String(role || '').toUpperCase()
+  // An expired offer no longer blocks a fresh client offer, and the
+  // owner side cannot counter an offer that is already out of time.
+  if (activeOffer && isOfferExpiredByClock(activeOffer)) return normalizedRole === 'CLIENT'
   if (!activeOffer) return normalizedRole === 'CLIENT'
   if (activeOffer.status !== 'SUBMITTED') return normalizedRole === 'CLIENT'
   if (activeOffer.offer_kind === 'OFFER') return ['OWNER', 'AGENT', 'ADMIN'].includes(normalizedRole)

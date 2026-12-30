@@ -67,6 +67,13 @@ export interface AlertRunReport {
   savedSearchStatus: 'ok' | 'not_configured' | 'migration_pending' | 'error'
   savedSearchesConsidered: number
   savedSearchNotificationsCreated: number
+  /** Phase 23: searches skipped because the owner chose visit-only. */
+  savedSearchVisitOnlySkipped: number
+  /**
+   * Phase 23: true when the alert_preference column is not applied yet
+   * and every search was treated as 'runner' (previous behaviour).
+   */
+  savedSearchAlertPreferenceMigrationPending: boolean
   /** Matches suppressed by the recipient's profile toggles (slice 8). */
   optedOutSkipped: number
 }
@@ -75,6 +82,8 @@ const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
   savedSearchStatus: 'not_configured',
   savedSearchesConsidered: 0,
   savedSearchNotificationsCreated: 0,
+  savedSearchVisitOnlySkipped: 0,
+  savedSearchAlertPreferenceMigrationPending: false,
   optedOutSkipped: 0,
   alertsConsidered: 0,
   eventsConsidered: 0,
@@ -396,10 +405,28 @@ async function runSavedSearchMatching(
     return
   }
   try {
-    const { data: searchRows, error: searchError } = await service
+    const firstSearchRead = await service
       .from('saved_searches')
-      .select('id,user_id,name,filters,created_at')
+      .select('id,user_id,name,filters,alert_preference,created_at')
       .limit(1000)
+    // Widened: the legacy retry below returns rows without the column.
+    let searchRows: unknown = firstSearchRead.data
+    let searchError = firstSearchRead.error
+    if (searchError && isShortlistSchemaMissingError(searchError)) {
+      // Grace (Phase 23): table present, alert_preference column not yet.
+      // Retry legacy; every search keeps its previous 'runner' behaviour
+      // and the report says the preference is not enforced yet. If the
+      // table itself is missing this fails identically below.
+      const legacy = await service
+        .from('saved_searches')
+        .select('id,user_id,name,filters,created_at')
+        .limit(1000)
+      if (!legacy.error) {
+        report.savedSearchAlertPreferenceMigrationPending = true
+        searchRows = legacy.data
+        searchError = null
+      }
+    }
     if (searchError) {
       report.savedSearchStatus = isShortlistSchemaMissingError(searchError)
         ? 'migration_pending'
@@ -415,6 +442,7 @@ async function runSavedSearchMatching(
       user_id: string
       name: string
       filters: unknown
+      alert_preference?: string | null
       created_at: string
     }
     const rows = (searchRows ?? []) as SavedSearchRunnerRow[]
@@ -453,6 +481,7 @@ async function runSavedSearchMatching(
         email,
         name: row.name,
         filters,
+        alertPreference: row.alert_preference === 'visit-only' ? 'visit-only' : 'runner',
         createdAt: row.created_at,
       })
     }
@@ -531,6 +560,7 @@ async function runSavedSearchMatching(
     })
     report.alreadyNotified += plan.alreadyNotified
     report.deferredByCap += plan.deferredByCap
+    report.savedSearchVisitOnlySkipped += plan.visitOnlySkipped
 
     for (const match of plan.matches) {
       if (

@@ -1,5 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { describeSavedSearch, readSavedSearches, restoreDeletedSearches, savedSearchFilterError, updateSavedSearches } from './saved-searches'
+import {
+  ALERT_PREFERENCE_OPTIONS,
+  buildSavedSearchShareUrl,
+  describeSavedSearch,
+  duplicateSavedSearch,
+  normalizeAlertPreference,
+  readSavedSearches,
+  renameSavedSearch,
+  restoreDeletedSearches,
+  savedSearchFilterError,
+  savedSearchNameError,
+  savedSearchShareError,
+  setSavedSearchAlertPreference,
+  updateSavedSearches,
+} from './saved-searches'
+import { parseCatalogParams } from './catalog-url'
 import type { SavedSearch } from './types'
 
 const search = (id: string): SavedSearch => ({ id, name: id, filters: {}, createdAt: '2026-09-10T00:00:00Z' })
@@ -61,5 +76,159 @@ describe('saved search persistence and recovery', () => {
     restoreDeletedSearches([search('a'), search('b')])
     expect(readSavedSearches()).toEqual([search('a'), { ...search('b'), name: 'edited elsewhere' }, search('c')])
     expect(notify).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('shareable saved-search link (Phase 23)', () => {
+  const full: SavedSearch = {
+    id: 'private-id-123',
+    name: 'Numele meu privat',
+    alertPreference: 'visit-only',
+    createdAt: '2026-12-01T00:00:00Z',
+    filters: {
+      transaction: 'RENT', selectedType: 'APARTMENT', selectedZone: 'Dorobanți',
+      searchQuery: 'curte', rooms: 3, priceRange: [500, 1200], priceRangeVersion: 2,
+      minArea: '50', maxArea: '120', featuredOnly: true,
+      virtualTourFilter: 'with', sort: 'priceAsc',
+    },
+  }
+
+  it('carries filters only — never name, id, preference or dates', () => {
+    const url = buildSavedSearchShareUrl(full, 'https://hqsimobiliare.ro')
+    expect(url).not.toBeNull()
+    expect(url).not.toContain('privat')
+    expect(url).not.toContain('private-id-123')
+    expect(url).not.toContain('visit-only')
+    expect(url).not.toContain('2026-12-01')
+    const parsed = parseCatalogParams(new URL(url as string).searchParams)
+    expect(parsed).toMatchObject({
+      transaction: 'RENT', selectedType: 'APARTMENT', selectedZone: 'Dorobanți',
+      searchQuery: 'curte', rooms: 3, priceRange: [500, 1200],
+      minArea: '50', maxArea: '120', featuredOnly: true,
+      virtualTourFilter: 'with', sort: 'priceAsc',
+    })
+  })
+
+  it('includes a valid drawn polygon and round-trips it', () => {
+    const polygon = [
+      { lat: 44.44, lng: 26.09 }, { lat: 44.44, lng: 26.11 },
+      { lat: 44.46, lng: 26.11 }, { lat: 44.46, lng: 26.09 },
+    ]
+    const url = buildSavedSearchShareUrl({ filters: { mapPolygon: polygon } })
+    expect(url).toContain('poligon=')
+    const parsed = parseCatalogParams(new URLSearchParams((url as string).split('?')[1]))
+    expect(parsed.mapPolygon).toEqual(polygon)
+  })
+
+  it('empty filters share as the plain catalog', () => {
+    expect(buildSavedSearchShareUrl({ filters: {} })).toBe('/proprietati')
+  })
+
+  it('refuses filters the catalog URL would silently change', () => {
+    const cases: SavedSearch['filters'][] = [
+      { sort: 'commuteAsc' },
+      { selectedType: 'CASTLE' },
+      { transaction: 'LEASE' },
+      { priceRange: [100.5, 200], priceRangeVersion: 2 },
+      { minArea: '50.5' },
+      { rooms: 21 },
+      { searchQuery: 'x'.repeat(201) },
+      { selectedZone: 'z'.repeat(121) },
+      { mapPolygon: [{ lat: 44.44, lng: 26.09 }, { lat: 44.45, lng: 26.1 }] },
+      { priceRange: [300, 200], priceRangeVersion: 2 },
+    ]
+    for (const filters of cases) {
+      expect(savedSearchShareError(filters)).not.toBeNull()
+      expect(buildSavedSearchShareUrl({ filters })).toBeNull()
+    }
+  })
+
+  it('reduces origins to scheme+host and ignores unsafe ones', () => {
+    expect(buildSavedSearchShareUrl({ filters: { rooms: 2 } }, 'https://example.ro/un/path?q=1'))
+      .toBe('https://example.ro/proprietati?camere=2')
+    expect(buildSavedSearchShareUrl({ filters: { rooms: 2 } }, 'javascript:alert(1)'))
+      .toBe('/proprietati?camere=2')
+    expect(buildSavedSearchShareUrl({ filters: { rooms: 2 } }, 'not a url'))
+      .toBe('/proprietati?camere=2')
+  })
+})
+
+describe('duplicate and rename (Phase 23)', () => {
+  const base: SavedSearch = {
+    id: 'a', name: 'Dorobanți', alertPreference: 'visit-only',
+    createdAt: '2026-12-01T00:00:00Z',
+    filters: { rooms: 3, priceRange: [0, 200000], priceRangeVersion: 2, mapPolygon: [
+      { lat: 44.44, lng: 26.09 }, { lat: 44.44, lng: 26.11 }, { lat: 44.46, lng: 26.11 },
+    ] },
+  }
+
+  it('duplicate gets fresh identity, unique copy name, deep-copied filters', () => {
+    const copy = duplicateSavedSearch(base, [base], 'b', '2026-12-29T00:00:00Z')
+    expect(copy).toMatchObject({ id: 'b', name: 'Dorobanți (copie)', alertPreference: 'visit-only', createdAt: '2026-12-29T00:00:00Z' })
+    const second = duplicateSavedSearch(base, [base, copy], 'c', '2026-12-29T00:00:00Z')
+    expect(second.name).toBe('Dorobanți (copie 2)')
+    copy.filters.rooms = 9
+    if (copy.filters.priceRange) copy.filters.priceRange[1] = 1
+    if (copy.filters.mapPolygon?.[0]) copy.filters.mapPolygon[0].lat = 0
+    expect(base.filters.rooms).toBe(3)
+    expect(base.filters.priceRange?.[1]).toBe(200000)
+    expect(base.filters.mapPolygon?.[0]?.lat).toBe(44.44)
+  })
+
+  it('copy names stay within the 50-character limit', () => {
+    const long = { ...base, name: 'x'.repeat(50) }
+    const copy = duplicateSavedSearch(long, [long], 'b', '2026-12-29T00:00:00Z')
+    expect(copy.name.length).toBeLessThanOrEqual(50)
+    expect(copy.name.endsWith('(copie)')).toBe(true)
+  })
+
+  it('rename validates presence, length and uniqueness (own name allowed)', () => {
+    const list = [base, { ...base, id: 'b', name: 'Militari' }]
+    expect(renameSavedSearch(list, 'a', '  Aviatorilor ')?.[0]?.name).toBe('Aviatorilor')
+    expect(renameSavedSearch(list, 'a', 'Dorobanți')).not.toBeNull()
+    expect(renameSavedSearch(list, 'a', 'militari')).toBeNull()
+    expect(renameSavedSearch(list, 'a', '   ')).toBeNull()
+    expect(renameSavedSearch(list, 'a', 'x'.repeat(51))).toBeNull()
+    expect(renameSavedSearch(list, 'missing', 'Nou')).toBeNull()
+    expect(savedSearchNameError('', list)).toContain('nume')
+  })
+})
+
+describe('alert preference honesty (Phase 23)', () => {
+  it('legacy and unknown values keep runner behaviour', () => {
+    expect(normalizeAlertPreference(undefined)).toBe('runner')
+    expect(normalizeAlertPreference(null)).toBe('runner')
+    expect(normalizeAlertPreference('daily')).toBe('runner')
+    expect(normalizeAlertPreference('visit-only')).toBe('visit-only')
+  })
+
+  it('offers exactly the two modes that exist, with no cadence promise', () => {
+    expect(ALERT_PREFERENCE_OPTIONS.map((option) => option.value)).toEqual(['runner', 'visit-only'])
+    const runner = ALERT_PREFERENCE_OPTIONS[0]
+    expect(runner?.description).toContain('fără cadență garantată')
+    expect(runner?.description).toContain('nu promitem zilnic sau săptămânal')
+    for (const option of ALERT_PREFERENCE_OPTIONS) {
+      expect(option.label.toLowerCase()).not.toMatch(/zilnic|săptămânal|instant/)
+    }
+  })
+
+  it('sets the preference in a list and rejects unknown ids', () => {
+    const list = [search('a'), search('b')]
+    const next = setSavedSearchAlertPreference(list, 'b', 'visit-only')
+    expect(next?.[1]?.alertPreference).toBe('visit-only')
+    expect(next?.[0]?.alertPreference).toBeUndefined()
+    expect(setSavedSearchAlertPreference(list, 'missing', 'visit-only')).toBeNull()
+  })
+
+  it('stored preferences are validated on read', () => {
+    let raw: string | null = JSON.stringify([{ ...search('a'), alertPreference: 'visit-only' }])
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => raw, setItem: () => undefined },
+      dispatchEvent: () => undefined,
+    })
+    expect(readSavedSearches()[0]?.alertPreference).toBe('visit-only')
+    raw = JSON.stringify([{ ...search('a'), alertPreference: 'daily' }])
+    expect(() => readSavedSearches()).toThrow()
+    vi.unstubAllGlobals()
   })
 })

@@ -201,3 +201,61 @@ describe('planSavedSearchMatches', () => {
     expect(plan.matches).toHaveLength(0)
   })
 })
+
+describe('alert preference in sync + runner (Phase 23)', () => {
+  const rowBase = {
+    id: 'srv-1', user_id: 'u1', name: 'X', filters: { rooms: 2 },
+    last_checked_at: null, check_snapshot: null,
+    created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
+  }
+
+  it('row preference maps visit-only, defaults legacy/garbage to runner', () => {
+    expect(savedSearchFromRow({ ...rowBase, alert_preference: 'visit-only' })?.alertPreference).toBe('visit-only')
+    expect(savedSearchFromRow(rowBase)?.alertPreference).toBe('runner')
+    expect(savedSearchFromRow({ ...rowBase, alert_preference: null })?.alertPreference).toBe('runner')
+    expect(savedSearchFromRow({ ...rowBase, alert_preference: 'weekly' })?.alertPreference).toBe('runner')
+  })
+
+  it('identity ignores the preference, so changing it cannot duplicate on sync', () => {
+    const server = [{ ...search({ id: 'srv-1' }), alertPreference: 'runner' as const }]
+    const local = [{ ...search({}), alertPreference: 'visit-only' as const }]
+    const result = mergeSavedSearches(server, local)
+    expect(result.upload).toHaveLength(0)
+    expect(result.merged).toHaveLength(1)
+  })
+
+  it('missing alert_preference column is a schema-grace error', () => {
+    expect(isShortlistSchemaMissingError({
+      code: '42703',
+      message: 'column saved_searches.alert_preference does not exist',
+    })).toBe(true)
+    expect(isShortlistSchemaMissingError({
+      code: 'PGRST204',
+      message: "Could not find the 'alert_preference' column of 'saved_searches' in the schema cache",
+    })).toBe(true)
+  })
+
+  it('runner plan skips visit-only searches and counts them', () => {
+    const input = {
+      listingsById: new Map([['p1', listing({})]]),
+      events: [event({})],
+      existingDedupeKeys: new Set<string>(),
+    }
+    const visitOnly = planSavedSearchMatches({
+      ...input,
+      searches: [{ ...runnerSearch, alertPreference: 'visit-only' as const }],
+    })
+    expect(visitOnly.matches).toHaveLength(0)
+    expect(visitOnly.visitOnlySkipped).toBe(1)
+
+    const runner = planSavedSearchMatches({
+      ...input,
+      searches: [
+        { ...runnerSearch, alertPreference: 'runner' as const },
+        { ...runnerSearch, id: 'srv-2', alertPreference: 'visit-only' as const },
+      ],
+    })
+    expect(runner.matches).toHaveLength(1)
+    expect(runner.visitOnlySkipped).toBe(1)
+  })
+})

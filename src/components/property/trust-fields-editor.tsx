@@ -13,6 +13,10 @@ import {
   DOCUMENTS_STATUS_LABELS,
   DOCUMENTS_STATUSES,
   ENERGY_CLASSES,
+  RENTAL_FURNISHED_LABELS,
+  RENTAL_FURNISHED_STATUSES,
+  RENTAL_UTILITIES_LABELS,
+  RENTAL_UTILITIES_STATUSES,
   type TrustFormFields,
 } from '@/lib/trust-fields'
 
@@ -27,10 +31,13 @@ export function TrustFieldsEditor({
   value,
   onChange,
   idPrefix = 'trust',
+  showRentalTerms = false,
 }: {
   value: TrustFormFields
   onChange: (value: TrustFormFields) => void
   idPrefix?: string
+  /** Rental listings also declare deposit / lease / utilities terms. */
+  showRentalTerms?: boolean
 }) {
   const set = (key: keyof TrustFormFields, next: string) => onChange({ ...value, [key]: next })
   const selectClassName = 'h-11 w-full rounded-md border border-input bg-background px-3 text-sm'
@@ -271,6 +278,143 @@ export function TrustFieldsEditor({
           automat și anunțul revine la „Declarat” până la o nouă verificare.
         </p>
       </div>
+
+      {showRentalTerms ? (
+        <div className="space-y-5 border-t border-dashed border-border pt-5">
+          <div>
+            <h4 className="text-sm font-semibold">Condiții de închiriere</h4>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+              Garanția, durata contractului și utilitățile sunt primele întrebări ale unui
+              chiriaș. Ce lași gol apare explicit ca „Necompletat” în anunț; garanția 0 înseamnă
+              declarat „fără garanție”.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+              <div className="space-y-2">
+                <Label htmlFor={`${idPrefix}-rental-deposit`}>Garanție (depozit)</Label>
+                <Input
+                  id={`${idPrefix}-rental-deposit`}
+                  inputMode="decimal"
+                  placeholder="ex. 700 · 0 = fără garanție"
+                  value={value.rentalDepositAmount}
+                  onChange={(event) => set('rentalDepositAmount', event.target.value)}
+                  className="h-11 tabular-nums"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={`${idPrefix}-rental-deposit-currency`}>Monedă</Label>
+                <select
+                  id={`${idPrefix}-rental-deposit-currency`}
+                  value={value.rentalDepositCurrency}
+                  onChange={(event) => set('rentalDepositCurrency', event.target.value)}
+                  className={selectClassName}
+                >
+                  <option value="EUR">EUR</option>
+                  <option value="RON">RON</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-advance`}>Chirie în avans (luni)</Label>
+              <Input
+                id={`${idPrefix}-rental-advance`}
+                inputMode="numeric"
+                placeholder="ex. 1 · 0 = fără avans"
+                value={value.rentalAdvanceMonths}
+                onChange={(event) => set('rentalAdvanceMonths', event.target.value)}
+                className="h-11 tabular-nums"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-lease-term`}>Durată minimă contract (luni)</Label>
+              <Input
+                id={`${idPrefix}-rental-lease-term`}
+                inputMode="numeric"
+                placeholder="ex. 12"
+                value={value.rentalLeaseTermMonths}
+                onChange={(event) => set('rentalLeaseTermMonths', event.target.value)}
+                className="h-11 tabular-nums"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-available-from`}>Disponibil de la</Label>
+              <Input
+                id={`${idPrefix}-rental-available-from`}
+                type="date"
+                value={value.rentalAvailableFrom}
+                onChange={(event) => set('rentalAvailableFrom', event.target.value)}
+                className="h-11 tabular-nums"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-utilities`}>Utilități</Label>
+              <select
+                id={`${idPrefix}-rental-utilities`}
+                value={value.rentalUtilitiesStatus}
+                onChange={(event) => set('rentalUtilitiesStatus', event.target.value)}
+                className={selectClassName}
+              >
+                <option value="">Nepublicat în anunț</option>
+                {RENTAL_UTILITIES_STATUSES.map((status) => (
+                  <option key={status} value={status}>{RENTAL_UTILITIES_LABELS[status]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-furnished`}>Mobilare</Label>
+              <select
+                id={`${idPrefix}-rental-furnished`}
+                value={value.rentalFurnishedStatus}
+                onChange={(event) => set('rentalFurnishedStatus', event.target.value)}
+                className={selectClassName}
+              >
+                <option value="">Nepublicat în anunț</option>
+                {RENTAL_FURNISHED_STATUSES.map((status) => (
+                  <option key={status} value={status}>{RENTAL_FURNISHED_LABELS[status]}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-pets`}>Animale de companie</Label>
+              <select
+                id={`${idPrefix}-rental-pets`}
+                value={value.rentalPetsAllowed}
+                onChange={(event) => set('rentalPetsAllowed', event.target.value)}
+                className={selectClassName}
+              >
+                <option value="">Nepublicat în anunț</option>
+                <option value="true">Acceptate</option>
+                <option value="false">Neacceptate</option>
+              </select>
+            </div>
+          </div>
+          {value.rentalUtilitiesStatus ? (
+            <div className="space-y-2">
+              <Label htmlFor={`${idPrefix}-rental-utilities-note`}>Ce include / ce se plătește separat (opțional)</Label>
+              <Textarea
+                id={`${idPrefix}-rental-utilities-note`}
+                placeholder="ex. internet și TV incluse; curentul și gazul se plătesc separat, după consum"
+                value={value.rentalUtilitiesNote}
+                onChange={(event) => set('rentalUtilitiesNote', event.target.value)}
+                maxLength={500}
+                rows={2}
+              />
+            </div>
+          ) : null}
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-rental-terms-note`}>Alte condiții de închiriere (opțional)</Label>
+            <Textarea
+              id={`${idPrefix}-rental-terms-note`}
+              placeholder="ex. garanția se restituie în 15 zile de la predare, dacă nu există datorii sau deteriorări"
+              value={value.rentalTermsNote}
+              onChange={(event) => set('rentalTermsNote', event.target.value)}
+              maxLength={500}
+              rows={2}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

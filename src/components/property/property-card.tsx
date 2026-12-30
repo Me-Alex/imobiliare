@@ -17,6 +17,7 @@ import { getPropertyImages, parseGalleryUrls } from '@/lib/property-details'
 import { blurForImageUrl } from '@/lib/gallery-blur'
 import { FALLBACK_IMAGE_SRC, fallbackSrcFor } from '@/lib/image-processing'
 import { recordFavoriteSnapshot } from '@/lib/shortlist'
+import { useReducedData } from '@/hooks/use-reduced-data'
 
 interface PropertyCardProps {
   property: Property
@@ -61,6 +62,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
   const { onFavorite, onUnfavorite } = useCoinActions()
   const [authOpen, setAuthOpen] = useState(false)
   const [failedCover, setFailedCover] = useState<string | null>(null)
+  const reducedData = useReducedData()
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
   const coverImage = getPropertyImages(property)[0]
@@ -111,6 +113,12 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
         <span className="sr-only">Vezi detaliile proprietății {property.title}</span>
       </a>
       <div className={`relative shrink-0 overflow-hidden bg-muted ${isList ? 'h-56 md:h-auto md:min-h-72 md:w-64' : 'aspect-[4/3]'}`}>
+        {reducedData.ready && reducedData.enabled ? (
+          <div role="img" aria-label={`Fotografie neîncărcată în modul date reduse: ${property.title}`}
+            className="flex h-full w-full items-center justify-center bg-muted px-4 text-center text-xs text-muted-foreground">
+            Fotografie neîncărcată — mod date reduse
+          </div>
+        ) : (
         <Image src={failedCover === coverImage ? FALLBACK_IMAGE_SRC : coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
           {...(coverBlur && failedCover !== coverImage
             ? { placeholder: 'blur' as const, blurDataURL: coverBlur }
@@ -119,6 +127,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
           fetchPriority={priorityImage ? 'high' : 'auto'}
           sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}
           className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />
+        )}
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
           <Badge className="border-border bg-card text-foreground">{transactionLabels[property.transaction] || property.transaction}</Badge>
           {Boolean(property.featured) && <Badge className="border-0 bg-primary text-primary-foreground">Evidențiat</Badge>}

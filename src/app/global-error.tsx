@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import { reportClientError } from '@/lib/client-error-report'
 
 /**
  * Last-resort boundary: replaces the root layout when it fails, so it must
@@ -15,6 +16,7 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error('Eroare critică:', error)
+    reportClientError({ kind: 'global', errorName: error.name, digest: error.digest })
   }, [error])
 
   return (

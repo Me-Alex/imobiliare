@@ -278,6 +278,23 @@ export interface AdminDashboardData {
     d1: 'online' | 'fallback'
     legalProfileReady: boolean
     warnings: string[]
+    /** Config variable names/states only — never values (Phase 29). */
+    config: Array<{ name: string; state: 'ok' | 'missing' | 'invalid'; required: boolean }>
+    /** Client-error aggregate (30d); null counts = not stored, not zero. */
+    clientErrors: {
+      state: 'd1' | 'log-only' | 'unavailable'
+      windowDays: 30
+      totalReports: number | null
+      distinctFingerprints: number | null
+      recent: Array<{
+        kind: string
+        errorName: string
+        route: string
+        digest: string | null
+        count: number
+        lastSeenAt: number
+      }>
+    }
   }
 }
 

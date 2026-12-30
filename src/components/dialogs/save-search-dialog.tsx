@@ -9,10 +9,10 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/auth-context'
 import { syncSavedSearches } from '@/lib/shortlist-sync-client'
 import { useAppStore } from '@/store/use-app-store'
-import { describeSavedSearch, savedSearchFilterError, updateSavedSearches } from '@/lib/saved-searches'
+import { ALERT_PREFERENCE_OPTIONS, describeSavedSearch, readSavedSearches, savedSearchFilterError, savedSearchNameError, updateSavedSearches } from '@/lib/saved-searches'
 import { toast } from 'sonner'
 import { v4 as uuidv4 } from 'uuid'
-import type { SavedSearch } from '@/lib/types'
+import type { SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 
 interface SaveSearchDialogProps {
   open: boolean
@@ -36,6 +36,7 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState(false)
+  const [alertPreference, setAlertPreference] = useState<SavedSearchAlertPreference>('runner')
   const { user } = useAuth()
   const { selectedType, selectedZone, priceRange, rooms, transaction, featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter, mapPolygon } = useAppStore()
   const filters: SavedSearch['filters'] = {
@@ -48,21 +49,26 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
 
   function handleSave(event: FormEvent) {
     event.preventDefault()
-    if (!name.trim()) {
+    let existing: SavedSearch[] = []
+    try { existing = readSavedSearches() } catch { existing = [] }
+    const duplicateNameError = savedSearchNameError(name, existing)
+    if (duplicateNameError) {
       setNameError(true)
-      setError('Scrie un nume pentru căutare.')
+      setError(duplicateNameError)
       document.getElementById(id)?.focus()
       return
     }
     if (filterError) return
     try {
-      const search: SavedSearch = { id: uuidv4(), name: name.trim(), filters, createdAt: new Date().toISOString() }
+      const search: SavedSearch = { id: uuidv4(), name: name.trim(), filters, alertPreference, createdAt: new Date().toISOString() }
       updateSavedSearches(current => [search, ...current])
       if (user) {
         void syncSavedSearches(user.id).then((result) => {
           toast.success(
             result.state === 'synced'
-              ? 'Căutare salvată în contul tău.'
+              ? result.alertPreferenceMigrationPending
+                ? 'Căutare salvată în cont. Preferința de alertă se aplică după activarea ei în baza de date.'
+                : 'Căutare salvată în contul tău.'
               : 'Căutare salvată în acest browser.',
           )
         })
@@ -86,6 +92,22 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
         <Input id={id} className="min-h-11" placeholder="Ex.: Apartament în Dorobanți" value={name} maxLength={50} autoFocus aria-invalid={nameError} aria-describedby={error ? `${id}-error` : undefined}
           onChange={event => { setName(event.target.value); setNameError(false); setError('') }} />
         <p className="text-xs text-muted-foreground">Alege un nume ușor de recunoscut. Maximum 50 de caractere.</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`${id}-alert`}>Alertă pentru această căutare</Label>
+        <select
+          id={`${id}-alert`}
+          className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
+          value={alertPreference}
+          onChange={event => setAlertPreference(event.target.value as SavedSearchAlertPreference)}
+        >
+          {ALERT_PREFERENCE_OPTIONS.map(option => (
+            <option key={option.value} value={option.value}>{option.label}</option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">
+          {ALERT_PREFERENCE_OPTIONS.find(option => option.value === alertPreference)?.description}
+        </p>
       </div>
       <div>
         <p className="mb-2 text-sm font-medium">Ce se salvează</p>

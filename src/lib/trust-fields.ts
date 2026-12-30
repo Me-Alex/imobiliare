@@ -41,6 +41,21 @@ export type TrustVerificationStatus = (typeof TRUST_VERIFICATION_STATUSES)[numbe
 export const TRUST_CURRENCIES = ['EUR', 'RON'] as const
 export type TrustCurrency = (typeof TRUST_CURRENCIES)[number]
 
+/**
+ * Rental terms (Phase 21) — declared conditions of a rental listing:
+ * deposit, rent paid in advance, minimum lease term, whether utilities
+ * are included in the rent, furnishing, availability and pets. Same
+ * honesty model as the rest of this module: null = not published, a
+ * declared 0 deposit means "fără garanție", and nothing is inferred
+ * from the description text. Columns arrive with migration
+ * 20261229070000_rental_trust_fields.sql (12th in the apply queue).
+ */
+export const RENTAL_UTILITIES_STATUSES = ['INCLUDED', 'PARTIALLY_INCLUDED', 'EXCLUDED'] as const
+export type RentalUtilitiesStatus = (typeof RENTAL_UTILITIES_STATUSES)[number]
+
+export const RENTAL_FURNISHED_STATUSES = ['FURNISHED', 'PARTIALLY_FURNISHED', 'UNFURNISHED'] as const
+export type RentalFurnishedStatus = (typeof RENTAL_FURNISHED_STATUSES)[number]
+
 export const RESPONSIBLE_ROLE_LABELS: Record<ResponsibleRole, string> = {
   OWNER: 'proprietar',
   AGENT: 'agent',
@@ -72,6 +87,18 @@ export const DOCUMENTS_STATUS_LABELS: Record<DocumentsStatus, string> = {
   NOT_AVAILABLE: 'Documentele nu sunt încă disponibile',
 }
 
+export const RENTAL_UTILITIES_LABELS: Record<RentalUtilitiesStatus, string> = {
+  INCLUDED: 'Utilitățile sunt incluse în chirie',
+  PARTIALLY_INCLUDED: 'O parte din utilități sunt incluse în chirie',
+  EXCLUDED: 'Utilitățile se plătesc separat de chirie',
+}
+
+export const RENTAL_FURNISHED_LABELS: Record<RentalFurnishedStatus, string> = {
+  FURNISHED: 'Mobilat',
+  PARTIALLY_FURNISHED: 'Parțial mobilat',
+  UNFURNISHED: 'Nemobilat',
+}
+
 export const TRUST_VERIFICATION_LABELS: Record<TrustVerificationStatus, string> = {
   UNVERIFIED: 'Neverificat administrativ',
   VERIFIED: 'Verificat administrativ',
@@ -96,6 +123,21 @@ export interface PropertyTrustFields {
   cadastreStatus?: CadastreStatus | null
   cadastralNumber?: string | null
   documentsStatus?: DocumentsStatus | null
+  /** Rental terms (Phase 21); meaningful on rental listings only. */
+  rentalDepositAmount?: number | null
+  rentalDepositCurrency?: TrustCurrency | null
+  /** Months of rent asked in advance at signing (0 = none declared). */
+  rentalAdvanceMonths?: number | null
+  /** Minimum lease term the landlord asks for, in months. */
+  rentalLeaseTermMonths?: number | null
+  rentalUtilitiesStatus?: RentalUtilitiesStatus | null
+  rentalUtilitiesNote?: string | null
+  rentalFurnishedStatus?: RentalFurnishedStatus | null
+  /** ISO date the home is declared available from. */
+  rentalAvailableFrom?: string | null
+  /** Null = not published; true/false are both declared answers. */
+  rentalPetsAllowed?: boolean | null
+  rentalTermsNote?: string | null
   trustVerificationStatus?: TrustVerificationStatus | null
   /** Set only when trustVerificationStatus is VERIFIED. */
   verifiedAt?: string | null
@@ -121,6 +163,16 @@ export const TRUST_SELECT_COLUMNS = [
   'cadastre_status',
   'cadastral_number',
   'documents_status',
+  'rental_deposit_amount',
+  'rental_deposit_currency',
+  'rental_advance_months',
+  'rental_lease_term_months',
+  'rental_utilities_status',
+  'rental_utilities_note',
+  'rental_furnished_status',
+  'rental_available_from',
+  'rental_pets_allowed',
+  'rental_terms_note',
   'trust_verification_status',
   'trust_verified_at',
   'trust_reviewed_at',
@@ -293,6 +345,73 @@ export function validateTrustFields(input: unknown): TrustValidationResult {
     errors.push('Disponibilitatea documentelor este invalidă.')
   }
 
+  // Rental terms (Phase 21). A declared deposit of 0 is a real answer
+  // ("fără garanție"); its currency must be explicit, never assumed.
+  const rentalDepositAmount = asNumber(source.rentalDepositAmount)
+  if (source.rentalDepositAmount !== undefined && source.rentalDepositAmount !== null
+    && source.rentalDepositAmount !== '' && rentalDepositAmount === null) {
+    errors.push('Garanția trebuie să fie un număr.')
+  }
+  if (rentalDepositAmount !== null && (rentalDepositAmount < 0 || rentalDepositAmount > 1_000_000)) {
+    errors.push('Garanția trebuie să fie între 0 și 1.000.000.')
+  }
+  let rentalDepositCurrency = asEnum(source.rentalDepositCurrency, TRUST_CURRENCIES)
+  if (rentalDepositAmount === null) {
+    rentalDepositCurrency = null
+  } else if (!rentalDepositCurrency) {
+    errors.push('Alege moneda garanției (EUR sau RON).')
+  }
+
+  const rentalAdvanceMonths = asNumber(source.rentalAdvanceMonths)
+  if (rentalAdvanceMonths !== null
+    && (!Number.isInteger(rentalAdvanceMonths) || rentalAdvanceMonths < 0 || rentalAdvanceMonths > 12)) {
+    errors.push('Chiria în avans trebuie să fie un număr întreg de luni, între 0 și 12.')
+  }
+  const rentalLeaseTermMonths = asNumber(source.rentalLeaseTermMonths)
+  if (rentalLeaseTermMonths !== null
+    && (!Number.isInteger(rentalLeaseTermMonths) || rentalLeaseTermMonths < 1 || rentalLeaseTermMonths > 120)) {
+    errors.push('Durata minimă a contractului trebuie să fie între 1 și 120 de luni.')
+  }
+
+  const rentalUtilitiesStatus = asEnum(source.rentalUtilitiesStatus, RENTAL_UTILITIES_STATUSES)
+  if (source.rentalUtilitiesStatus && !rentalUtilitiesStatus) {
+    errors.push('Situația utilităților este invalidă.')
+  }
+  const rentalUtilitiesNote = asTrimmedString(source.rentalUtilitiesNote)
+  if (rentalUtilitiesNote && rentalUtilitiesNote.length > 500) {
+    errors.push('Nota despre utilități este prea lungă (maximum 500 de caractere).')
+  }
+  const rentalFurnishedStatus = asEnum(source.rentalFurnishedStatus, RENTAL_FURNISHED_STATUSES)
+  if (source.rentalFurnishedStatus && !rentalFurnishedStatus) {
+    errors.push('Situația mobilării este invalidă.')
+  }
+
+  let rentalAvailableFrom = asTrimmedString(source.rentalAvailableFrom)
+  if (rentalAvailableFrom) {
+    const parsed = new Date(rentalAvailableFrom)
+    if (Number.isNaN(parsed.getTime()) || parsed.getFullYear() < 2000 || parsed.getFullYear() > 2100) {
+      errors.push('Data de disponibilitate este invalidă.')
+      rentalAvailableFrom = null
+    } else {
+      rentalAvailableFrom = parsed.toISOString().slice(0, 10)
+    }
+  }
+
+  let rentalPetsAllowed: boolean | null = null
+  if (source.rentalPetsAllowed === true || source.rentalPetsAllowed === 'true') {
+    rentalPetsAllowed = true
+  } else if (source.rentalPetsAllowed === false || source.rentalPetsAllowed === 'false') {
+    rentalPetsAllowed = false
+  } else if (source.rentalPetsAllowed !== undefined && source.rentalPetsAllowed !== null
+    && source.rentalPetsAllowed !== '') {
+    errors.push('Opțiunea pentru animale de companie este invalidă.')
+  }
+
+  const rentalTermsNote = asTrimmedString(source.rentalTermsNote)
+  if (rentalTermsNote && rentalTermsNote.length > 500) {
+    errors.push('Nota despre condițiile de închiriere este prea lungă (maximum 500 de caractere).')
+  }
+
   return {
     ok: errors.length === 0,
     errors,
@@ -313,6 +432,16 @@ export function validateTrustFields(input: unknown): TrustValidationResult {
       cadastreStatus,
       cadastralNumber,
       documentsStatus,
+      rentalDepositAmount,
+      rentalDepositCurrency,
+      rentalAdvanceMonths,
+      rentalLeaseTermMonths,
+      rentalUtilitiesStatus,
+      rentalUtilitiesNote,
+      rentalFurnishedStatus,
+      rentalAvailableFrom,
+      rentalPetsAllowed,
+      rentalTermsNote,
     },
   }
 }
@@ -320,7 +449,7 @@ export function validateTrustFields(input: unknown): TrustValidationResult {
 /** Declared fields → Supabase row fragment (never verification columns). */
 export function trustFieldsToSupabaseRow(
   fields: PropertyTrustFields,
-): Record<string, string | number | null> {
+): Record<string, string | number | boolean | null> {
   return {
     responsible_name: fields.responsibleName ?? null,
     responsible_role: fields.responsibleRole ?? null,
@@ -338,6 +467,16 @@ export function trustFieldsToSupabaseRow(
     cadastre_status: fields.cadastreStatus ?? null,
     cadastral_number: fields.cadastralNumber ?? null,
     documents_status: fields.documentsStatus ?? null,
+    rental_deposit_amount: fields.rentalDepositAmount ?? null,
+    rental_deposit_currency: fields.rentalDepositCurrency ?? null,
+    rental_advance_months: fields.rentalAdvanceMonths ?? null,
+    rental_lease_term_months: fields.rentalLeaseTermMonths ?? null,
+    rental_utilities_status: fields.rentalUtilitiesStatus ?? null,
+    rental_utilities_note: fields.rentalUtilitiesNote ?? null,
+    rental_furnished_status: fields.rentalFurnishedStatus ?? null,
+    rental_available_from: fields.rentalAvailableFrom ?? null,
+    rental_pets_allowed: fields.rentalPetsAllowed ?? null,
+    rental_terms_note: fields.rentalTermsNote ?? null,
   }
 }
 
@@ -368,6 +507,16 @@ export function trustFieldsFromSupabaseRow(row: Record<string, unknown>): Proper
     cadastreStatus: asEnum(row.cadastre_status, CADASTRE_STATUSES),
     cadastralNumber: asTrimmedString(row.cadastral_number),
     documentsStatus: asEnum(row.documents_status, DOCUMENTS_STATUSES),
+    rentalDepositAmount: asNumber(row.rental_deposit_amount),
+    rentalDepositCurrency: asEnum(row.rental_deposit_currency, TRUST_CURRENCIES),
+    rentalAdvanceMonths: asNumber(row.rental_advance_months),
+    rentalLeaseTermMonths: asNumber(row.rental_lease_term_months),
+    rentalUtilitiesStatus: asEnum(row.rental_utilities_status, RENTAL_UTILITIES_STATUSES),
+    rentalUtilitiesNote: asTrimmedString(row.rental_utilities_note),
+    rentalFurnishedStatus: asEnum(row.rental_furnished_status, RENTAL_FURNISHED_STATUSES),
+    rentalAvailableFrom: asTrimmedString(row.rental_available_from),
+    rentalPetsAllowed: typeof row.rental_pets_allowed === 'boolean' ? row.rental_pets_allowed : null,
+    rentalTermsNote: asTrimmedString(row.rental_terms_note),
     trustVerificationStatus: status,
     verifiedAt: status === 'VERIFIED' ? asTrimmedString(row.trust_verified_at) : null,
     trustReviewedAt: asTrimmedString(row.trust_reviewed_at),
@@ -383,7 +532,14 @@ export function hasDeclaredTrustFields(fields: PropertyTrustFields): boolean {
     || fields.energyClass
     || fields.cadastreStatus
     || fields.cadastralNumber
-    || fields.documentsStatus,
+    || fields.documentsStatus
+    || fields.rentalDepositAmount !== null && fields.rentalDepositAmount !== undefined
+    || fields.rentalAdvanceMonths !== null && fields.rentalAdvanceMonths !== undefined
+    || fields.rentalLeaseTermMonths !== null && fields.rentalLeaseTermMonths !== undefined
+    || fields.rentalUtilitiesStatus
+    || fields.rentalFurnishedStatus
+    || fields.rentalAvailableFrom
+    || fields.rentalPetsAllowed !== null && fields.rentalPetsAllowed !== undefined,
   )
 }
 
@@ -438,6 +594,26 @@ export function declaredTrustSummaryLines(fields: PropertyTrustFields): string[]
     lines.push(`Număr cadastral: ${fields.cadastralNumber}`)
   }
   if (fields.documentsStatus) lines.push(DOCUMENTS_STATUS_LABELS[fields.documentsStatus])
+  if (fields.rentalDepositAmount != null) {
+    lines.push(fields.rentalDepositAmount === 0
+      ? 'Garanție: fără garanție, declarată'
+      : `Garanție: ${fields.rentalDepositAmount} ${fields.rentalDepositCurrency ?? ''}`.trim())
+  }
+  if (fields.rentalAdvanceMonths != null) {
+    lines.push(`Chirie în avans: ${fields.rentalAdvanceMonths} ${fields.rentalAdvanceMonths === 1 ? 'lună' : 'luni'}`)
+  }
+  if (fields.rentalLeaseTermMonths != null) {
+    lines.push(`Durată minimă contract: ${fields.rentalLeaseTermMonths} luni`)
+  }
+  if (fields.rentalUtilitiesStatus) {
+    lines.push(`${RENTAL_UTILITIES_LABELS[fields.rentalUtilitiesStatus]}${fields.rentalUtilitiesNote ? ` · ${fields.rentalUtilitiesNote}` : ''}`)
+  }
+  if (fields.rentalFurnishedStatus) lines.push(`Mobilare: ${RENTAL_FURNISHED_LABELS[fields.rentalFurnishedStatus]}`)
+  if (fields.rentalAvailableFrom) lines.push(`Disponibil de la: ${fields.rentalAvailableFrom.slice(0, 10)}`)
+  if (fields.rentalPetsAllowed != null) {
+    lines.push(fields.rentalPetsAllowed ? 'Animale de companie: acceptate' : 'Animale de companie: neacceptate')
+  }
+  if (fields.rentalTermsNote) lines.push(`Condiții închiriere: ${fields.rentalTermsNote}`)
   return lines
 }
 
@@ -462,6 +638,17 @@ export interface TrustFormFields {
   cadastreStatus: string
   cadastralNumber: string
   documentsStatus: string
+  rentalDepositAmount: string
+  rentalDepositCurrency: string
+  rentalAdvanceMonths: string
+  rentalLeaseTermMonths: string
+  rentalUtilitiesStatus: string
+  rentalUtilitiesNote: string
+  rentalFurnishedStatus: string
+  rentalAvailableFrom: string
+  /** '' = not published, 'true' / 'false' = declared answer. */
+  rentalPetsAllowed: string
+  rentalTermsNote: string
 }
 
 export function createEmptyTrustFormFields(): TrustFormFields {
@@ -482,6 +669,16 @@ export function createEmptyTrustFormFields(): TrustFormFields {
     cadastreStatus: '',
     cadastralNumber: '',
     documentsStatus: '',
+    rentalDepositAmount: '',
+    rentalDepositCurrency: 'EUR',
+    rentalAdvanceMonths: '',
+    rentalLeaseTermMonths: '',
+    rentalUtilitiesStatus: '',
+    rentalUtilitiesNote: '',
+    rentalFurnishedStatus: '',
+    rentalAvailableFrom: '',
+    rentalPetsAllowed: '',
+    rentalTermsNote: '',
   }
 }
 
@@ -504,5 +701,15 @@ export function trustFormFieldsFromProperty(fields: PropertyTrustFields): TrustF
     cadastreStatus: fields.cadastreStatus ?? '',
     cadastralNumber: fields.cadastralNumber ?? '',
     documentsStatus: fields.documentsStatus ?? '',
+    rentalDepositAmount: fields.rentalDepositAmount != null ? String(fields.rentalDepositAmount) : '',
+    rentalDepositCurrency: fields.rentalDepositCurrency ?? empty.rentalDepositCurrency,
+    rentalAdvanceMonths: fields.rentalAdvanceMonths != null ? String(fields.rentalAdvanceMonths) : '',
+    rentalLeaseTermMonths: fields.rentalLeaseTermMonths != null ? String(fields.rentalLeaseTermMonths) : '',
+    rentalUtilitiesStatus: fields.rentalUtilitiesStatus ?? '',
+    rentalUtilitiesNote: fields.rentalUtilitiesNote ?? '',
+    rentalFurnishedStatus: fields.rentalFurnishedStatus ?? '',
+    rentalAvailableFrom: fields.rentalAvailableFrom?.slice(0, 10) ?? '',
+    rentalPetsAllowed: fields.rentalPetsAllowed == null ? '' : String(fields.rentalPetsAllowed),
+    rentalTermsNote: fields.rentalTermsNote ?? '',
   }
 }

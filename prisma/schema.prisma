@@ -75,6 +75,18 @@ model Property {
   cadastreStatus             String?
   cadastralNumber            String?
   documentsStatus            String?
+  // Rental terms (Phase 21) — mirror of the Supabase rental_* columns
+  // (migration 20261229070000); validated in src/lib/trust-fields.ts.
+  rentalDepositAmount        Float?
+  rentalDepositCurrency      String?
+  rentalAdvanceMonths        Int?
+  rentalLeaseTermMonths      Int?
+  rentalUtilitiesStatus      String?
+  rentalUtilitiesNote        String?
+  rentalFurnishedStatus      String?
+  rentalAvailableFrom        DateTime?
+  rentalPetsAllowed          Boolean?
+  rentalTermsNote            String?
   trustVerificationStatus    String    @default("UNVERIFIED")
   verifiedAt                 DateTime?
   trustReviewedAt            DateTime?

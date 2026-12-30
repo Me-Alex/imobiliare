@@ -83,7 +83,7 @@ export async function PATCH(request: NextRequest) {
   if (error && isTrustSchemaMissingError(error)) {
     return NextResponse.json(
       {
-        error: 'Datele de transparență nu pot fi salvate încă: migrarea Phase 5 nu este aplicată în Supabase.',
+        error: 'Datele de transparență nu pot fi salvate încă: migrările de transparență (Phase 5 + Phase 21) nu sunt aplicate în Supabase.',
         code: 'trust_schema_unavailable',
       },
       { status: 503 },

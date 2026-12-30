@@ -66,6 +66,10 @@ export interface DataQualityProperty {
   cadastre_status?: string | null
   cadastral_number?: string | null
   documents_status?: string | null
+  // Rental terms (Phase 21, absent pre-migration).
+  rental_deposit_amount?: number | string | null
+  rental_lease_term_months?: number | string | null
+  rental_utilities_status?: string | null
   trust_verification_status?: string | null
 }
 
@@ -505,7 +509,7 @@ export function addDismissal(
 /* ------------------------------------------------------------------ */
 
 export interface TrustCompletenessGroup {
-  id: 'responsible' | 'commission' | 'monthlyCosts' | 'energy' | 'cadastre' | 'documents'
+  id: 'responsible' | 'commission' | 'monthlyCosts' | 'energy' | 'cadastre' | 'documents' | 'rentalDeposit' | 'rentalTerms'
   label: string
   present: boolean
 }
@@ -539,6 +543,24 @@ export function trustCompleteness(row: DataQualityProperty): TrustCompleteness {
     },
     { id: 'documents', label: 'Starea documentelor', present: Boolean(row.documents_status?.trim()) },
   ]
+  // Rental listings are also scored on their declared rental terms
+  // (Phase 21); sale listings are not penalized for rental fields.
+  const transaction = (row.transaction_type ?? '').trim().toUpperCase()
+  if (transaction === 'INCHIRIERE' || transaction === 'RENT') {
+    groups.push(
+      {
+        id: 'rentalDeposit',
+        label: 'Garanție închiriere',
+        present: asNumber(row.rental_deposit_amount) !== null,
+      },
+      {
+        id: 'rentalTerms',
+        label: 'Condiții închiriere (durată / utilități)',
+        present: asNumber(row.rental_lease_term_months) !== null
+          || Boolean(row.rental_utilities_status?.trim()),
+      },
+    )
+  }
   const present = groups.filter((group) => group.present).length
   return {
     groups,

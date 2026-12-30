@@ -9,7 +9,8 @@ import { pushSavedSearchDelete, syncSavedSearches } from '@/lib/shortlist-sync-c
 import { useAppStore } from '@/store/use-app-store'
 import { restorePriceRange } from '@/lib/property-price-range'
 import { buildCatalogUrl } from '@/lib/catalog-url'
-import { describeSavedSearch, readSavedSearches, restoreDeletedSearches, savedSearchFilterError, SAVED_SEARCHES_UPDATED, updateSavedSearches } from '@/lib/saved-searches'
+import { catalogStateFromSavedSearch, describeSavedSearch, readSavedSearches, restoreDeletedSearches, savedSearchFilterError, SAVED_SEARCHES_UPDATED, updateSavedSearches } from '@/lib/saved-searches'
+import { SavedSearchActions } from '@/components/saved-search-actions'
 import { LS_KEYS } from '@/lib/constants'
 import { formatRelativeTime } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -37,13 +38,16 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
       if (event.key === LS_KEYS.SAVED_SEARCHES || event.key === null) reload()
     }
     reload()
+    // Sync on open (Phase 23): canonical server ids make rename and
+    // alert-preference pushes hit the right account row.
+    if (open && user) void syncSavedSearches(user.id)
     window.addEventListener('storage', onStorage)
     window.addEventListener(SAVED_SEARCHES_UPDATED, reload)
     return () => {
       window.removeEventListener('storage', onStorage)
       window.removeEventListener(SAVED_SEARCHES_UPDATED, reload)
     }
-  }, [open])
+  }, [open, user])
 
   function handleLoad(search: SavedSearch) {
     const filterError = savedSearchFilterError(search.filters)
@@ -63,22 +67,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
     if (f.searchQuery !== undefined) store.setSearchQuery(f.searchQuery || '')
     store.setVirtualTourFilter(f.virtualTourFilter ?? 'all')
     store.setMapPolygon(f.mapPolygon ?? null)
-    const catalogUrl = buildCatalogUrl({
-      searchQuery: f.searchQuery || '',
-      selectedZone: f.selectedZone || '',
-      selectedType: f.selectedType || '',
-      transaction: f.transaction || '',
-      priceRange: restorePriceRange(f.priceRange, f.priceRangeVersion),
-      rooms: f.rooms || 0,
-      minArea: f.minArea || '',
-      maxArea: f.maxArea || '',
-      featuredOnly: f.featuredOnly || false,
-      virtualTourFilter: f.virtualTourFilter ?? 'all',
-      sort: f.sort || '',
-      mapPolygon: f.mapPolygon ?? null,
-      commuteDestination: null,
-      commuteMaxMinutes: null,
-    })
+    const catalogUrl = buildCatalogUrl(catalogStateFromSavedSearch(search))
     window.history.pushState(null, '', catalogUrl)
     useAppStore.setState({ currentPage: 'proprietati' })
     window.scrollTo({ top: 0 })
@@ -121,7 +110,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
       <SheetContent side="right" className="flex h-dvh w-full min-w-0 flex-col gap-0 p-0 sm:max-w-md" closeLabel="Închide căutările salvate" closeButtonClassName="right-2 top-2 flex size-11 items-center justify-center rounded-lg">
         <SheetHeader className="shrink-0 border-b px-5 py-5 pr-14 text-left">
           <SheetTitle className="text-xl">Căutări salvate</SheetTitle>
-          <SheetDescription>Doar în acest browser, pe acest dispozitiv.</SheetDescription>
+          <SheetDescription>{user ? 'Sincronizate în contul tău când sincronizarea e activă; altfel rămân în acest browser.' : 'Doar în acest browser, pe acest dispozitiv. Autentifică-te pentru sincronizare în cont.'}</SheetDescription>
         </SheetHeader>
         <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5" aria-label="Lista căutărilor salvate">
           {error && <p role="alert" className="my-4 text-sm text-destructive">{error}</p>}
@@ -134,7 +123,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
             </div>
           ) : (
             <ul className="divide-y" aria-label="Căutări">
-              {savedSearches.map(search => <SavedSearchItem key={search.id} search={search} onLoad={() => handleLoad(search)} onDelete={() => handleDelete(search.id)} />)}
+              {savedSearches.map(search => <SavedSearchItem key={search.id} search={search} userId={user?.id ?? null} onLoad={() => handleLoad(search)} onDelete={() => handleDelete(search.id)} />)}
             </ul>
           )}
         </div>
@@ -153,7 +142,7 @@ export function SavedSearchesPanel({ open, onOpenChange }: SavedSearchesPanelPro
   )
 }
 
-function SavedSearchItem({ search, onLoad, onDelete }: { search: SavedSearch; onLoad: () => void; onDelete: () => void }) {
+function SavedSearchItem({ search, userId, onLoad, onDelete }: { search: SavedSearch; userId: string | null; onLoad: () => void; onDelete: () => void }) {
   return (
     <li className="py-5">
       <div className="mb-3 flex items-start gap-2">
@@ -167,6 +156,9 @@ function SavedSearchItem({ search, onLoad, onDelete }: { search: SavedSearch; on
         {describeSavedSearch(search.filters).map((label, index) => <li key={index} className="[overflow-wrap:anywhere]">{label}</li>)}
       </ul>
       <Button variant="outline" className="min-h-11 w-full justify-between" onClick={onLoad} aria-label={`Vezi proprietățile: ${search.name}`}>Vezi proprietățile<ArrowRight className="size-4" /></Button>
+      <div className="mt-3">
+        <SavedSearchActions search={search} userId={userId} />
+      </div>
     </li>
   )
 }

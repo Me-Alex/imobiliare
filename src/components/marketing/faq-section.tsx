@@ -63,6 +63,13 @@ export function FaqSection() {
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
               Răspunsuri la cele mai comune întrebări despre piața imobiliară din București.
             </p>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              Pentru pașii generali ai cumpărării, închirierii și vânzării, vezi{' '}
+              <a href="/ghiduri" className="font-medium text-primary underline-offset-4 hover:underline">
+                ghidurile editoriale
+              </a>
+              .
+            </p>
           </div>
 
           <Accordion type="single" collapsible className="w-full border-t border-border">

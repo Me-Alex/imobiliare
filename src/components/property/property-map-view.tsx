@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Leaflet from 'leaflet'
-import { Car, CircleDashed, Loader2, MapPinOff, Pentagon, Search, Undo2, X } from 'lucide-react'
+import { Car, CircleDashed, Flame, Loader2, MapPinOff, Pentagon, Search, Target, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   boundsEqual,
@@ -20,6 +20,15 @@ import {
   type MapRadius,
 } from '@/lib/map-area'
 import { clusterPoints } from '@/lib/map-clustering'
+import {
+  heatIntensity,
+  heatSummary,
+  radiusBandSummary,
+  type HeatMode,
+} from '@/lib/map-depth'
+import { HeatLegend, RadiusBandsLegend } from './map-depth-legend'
+import { MapListAlternative } from './map-list-alternative'
+import { useReducedData } from '@/hooks/use-reduced-data'
 import { normalizeCommutePoint, type CommutePoint } from '@/lib/commute'
 import { formatPrice } from '@/lib/utils'
 import type { Property } from '@/lib/types'
@@ -40,6 +49,9 @@ interface PropertyMapViewProps {
   onPolygonChange?: (polygon: MapPolygon | null) => void
   commuteDestination?: CommutePoint | null
   onCommuteDestinationChange?: (d: CommutePoint | null) => void
+  /** Catalog zone filter for the keyboard list alternative (Phase 28). */
+  zoneFilter?: string
+  onZoneFilterChange?: (zone: string) => void
   /** Tailwind height classes for the map frame. */
   className?: string
 }
@@ -103,6 +115,8 @@ export function PropertyMapView({
   onPolygonChange,
   commuteDestination = null,
   onCommuteDestinationChange,
+  zoneFilter = '',
+  onZoneFilterChange,
   className = 'h-[520px]',
 }: PropertyMapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -125,8 +139,26 @@ export function PropertyMapView({
   const [radiusMode, setRadiusMode] = useState(false)
   const [destinationMode, setDestinationMode] = useState(false)
   const destinationMarkerRef = useRef<Leaflet.CircleMarker | null>(null)
+  const bandLayerRef = useRef<Leaflet.LayerGroup | null>(null)
+  const heatLayerRef = useRef<Leaflet.LayerGroup | null>(null)
+  const [bandsOn, setBandsOn] = useState(false)
+  const [heatOn, setHeatOn] = useState(false)
+  const [heatMode, setHeatMode] = useState<HeatMode>('density')
+  // Phase 28 reduced data: background tiles are not requested until
+  // the user asks for them in this view; pins/list keep working.
+  const reducedData = useReducedData()
+  const [tilesOptIn, setTilesOptIn] = useState(false)
+  const tileLayerRef = useRef<Leaflet.TileLayer | null>(null)
 
   const located = useMemo(() => properties.filter(hasCoordinates), [properties])
+  // Phase 22: bands anchor on the radius centre, else the commute
+  // destination (settable by keyboard via coordinate input in the
+  // commute panel). No anchor => no bands; we never invent a centre.
+  const bandSummary = useMemo(
+    () => (bandsOn ? radiusBandSummary(properties, radius ?? commuteDestination) : null),
+    [bandsOn, properties, radius, commuteDestination],
+  )
+  const heat = useMemo(() => (heatOn ? heatSummary(properties) : null), [heatOn, properties])
   const withoutCoordinates = useMemo(() => countWithoutCoordinates(properties), [properties])
 
   const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange })
@@ -172,17 +204,8 @@ export function PropertyMapView({
         })
         mapRef.current = map
         L.control.zoom({ position: 'topright' }).addTo(map)
-        const tiles = L.tileLayer(
-          process.env.NEXT_PUBLIC_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          {
-            maxZoom: 19,
-            attribution:
-              '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
-          },
-        )
-        tiles.on('tileerror', () => setTileError(true))
-        tiles.on('load', () => setTileError(false))
-        tiles.addTo(map)
+        // Background tiles are added by the reduced-data effect below,
+        // so Save-Data / the manual toggle can keep them unrequested.
 
         map.on('zoomend', () => setZoom(map.getZoom()))
         map.on('moveend', () => {
@@ -242,6 +265,9 @@ export function PropertyMapView({
       markers.clear()
       clusterMarkers.clear()
       circleRef.current = null
+      tileLayerRef.current = null
+      bandLayerRef.current = null
+      heatLayerRef.current = null
       polygonLayerRef.current = null
       draftLayerRef.current = null
       mapRef.current?.remove()
@@ -250,6 +276,32 @@ export function PropertyMapView({
       fittedRef.current = false
     }
   }, [])
+
+  // ── Background tiles (Phase 28: skipped in reduced-data mode) ──
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !reducedData.ready || !L || !map) return
+    const wantTiles = !reducedData.enabled || tilesOptIn
+    if (wantTiles && !tileLayerRef.current) {
+      const tiles = L.tileLayer(
+        process.env.NEXT_PUBLIC_MAP_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+        },
+      )
+      tiles.on('tileerror', () => setTileError(true))
+      tiles.on('load', () => setTileError(false))
+      tiles.addTo(map)
+      tileLayerRef.current = tiles
+    } else if (!wantTiles && tileLayerRef.current) {
+      tileLayerRef.current.remove()
+      tileLayerRef.current = null
+      setTileError(false)
+    }
+  }, [mapReady, reducedData.ready, reducedData.enabled, tilesOptIn])
 
   // ── Markers (clustered below zoom 15; highlighted pin never clusters) ──
   useEffect(() => {
@@ -439,6 +491,85 @@ export function PropertyMapView({
     ).bindTooltip('Destinație (timp de drum cu mașina)', { direction: 'top' }).addTo(map)
   }, [mapReady, commuteDestination])
 
+  // ── Straight-line radius bands (Phase 22; NOT travel time) ──
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !L || !map) return
+    bandLayerRef.current?.remove()
+    bandLayerRef.current = null
+    if (!bandsOn || !bandSummary) return
+    const group = L.layerGroup()
+    const drawable = bandSummary.bands.filter((band) => band.maxKm !== null)
+    // Outermost first so inner bands stay visible/clickable on top.
+    ;[...drawable].reverse().forEach((band, reverseIndex) => {
+      const index = drawable.length - 1 - reverseIndex
+      L.circle([bandSummary.center.lat, bandSummary.center.lng], {
+        radius: (band.maxKm ?? 0) * 1000,
+        color: '#7c2d12',
+        weight: 1,
+        dashArray: '4 4',
+        fillColor: '#b45309',
+        fillOpacity: 0.04 + index * 0.015,
+      })
+        .bindTooltip(
+          `${escapeHtml(band.label)} în linie dreaptă — n=${band.count} anunțuri reale (nu timp de drum)`,
+          { direction: 'top' },
+        )
+        .addTo(group)
+    })
+    group.addTo(map)
+    bandLayerRef.current = group
+  }, [mapReady, bandsOn, bandSummary])
+
+  // ── Heat cells (Phase 22; real listings only, demo excluded) ──
+  useEffect(() => {
+    const L = leafletRef.current
+    const map = mapRef.current
+    if (!mapReady || !L || !map) return
+    heatLayerRef.current?.remove()
+    heatLayerRef.current = null
+    if (!heatOn || !heat || !heat.sufficient) return
+    const group = L.layerGroup()
+    for (const cell of heat.cells) {
+      let fillColor = '#78716c'
+      let fillOpacity = 0.12
+      let dashArray: string | undefined = '3 3'
+      if (heatMode === 'density') {
+        fillColor = '#145c3f'
+        fillOpacity = 0.1 + 0.45 * heatIntensity(cell.count, 0, heat.maxCount)
+        dashArray = undefined
+      } else if (cell.medianPricePerSqm !== null) {
+        const intensity = heatIntensity(
+          cell.medianPricePerSqm,
+          heat.minMedianPricePerSqm ?? cell.medianPricePerSqm,
+          heat.maxMedianPricePerSqm ?? cell.medianPricePerSqm,
+        )
+        fillColor = `hsl(${Math.round(45 - 45 * intensity)} 80% 45%)`
+        fillOpacity = 0.18 + 0.4 * intensity
+        dashArray = undefined
+      }
+      const medianLabel =
+        cell.medianPricePerSqm !== null
+          ? `mediană vânzare ${Math.round(cell.medianPricePerSqm).toLocaleString('ro-RO')} €/m² (n=${cell.priceSample})`
+          : `eșantion insuficient pentru mediană (n=${cell.priceSample})`
+      L.rectangle(
+        [
+          [cell.bounds.south, cell.bounds.west],
+          [cell.bounds.north, cell.bounds.east],
+        ],
+        { color: fillColor, weight: 1, dashArray, fillColor, fillOpacity },
+      )
+        .bindTooltip(
+          `Celulă ~1,1 km: n=${cell.count} anunțuri reale${cell.demoCount > 0 ? ` (+${cell.demoCount} Demo excluse)` : ''} · ${medianLabel}`,
+          { direction: 'top' },
+        )
+        .addTo(group)
+    }
+    group.addTo(map)
+    heatLayerRef.current = group
+  }, [mapReady, heatOn, heatMode, heat])
+
   const closeShape = () => {
     const candidate = normalizePolygon(draft)
     if (candidate.length < 3) {
@@ -473,7 +604,7 @@ export function PropertyMapView({
         <div
           ref={containerRef}
           role="application"
-          aria-label="Hartă cu proprietățile din catalog. Desenarea unei zone se face cu mouse-ul sau atingerea; de la tastatură folosește căutarea în zona vizibilă sau raza, iar lista rămâne navigabilă complet."
+          aria-label="Hartă cu proprietățile din catalog. Desenarea unei zone se face cu mouse-ul sau atingerea; de la tastatură folosește alternativa text de sub hartă (filtrare după zonă, căutare, selecție, rază centrată pe o proprietate), căutarea în zona vizibilă sau coordonatele destinației din panoul de sub filtre. Benzile de distanță și harta termică au cifrele repetate în text sub hartă."
           className={`w-full ${className}`}
         />
 
@@ -552,6 +683,58 @@ export function PropertyMapView({
                   <Car className="h-3.5 w-3.5" aria-hidden="true" />
                   Destinație
                 </Button>
+              )}
+              <Button
+                size="sm"
+                variant={bandsOn ? 'default' : 'outline'}
+                className="bg-card shadow-sm"
+                aria-pressed={bandsOn}
+                aria-label="Benzi de distanță în linie dreaptă în jurul centrului razei sau al destinației. Nu sunt timp de drum. Cifrele sunt listate în text sub hartă."
+                onClick={() => setBandsOn((value) => !value)}
+              >
+                <Target className="h-3.5 w-3.5" aria-hidden="true" />
+                Benzi distanță
+              </Button>
+              <Button
+                size="sm"
+                variant={heatOn ? 'default' : 'outline'}
+                className="bg-card shadow-sm"
+                aria-pressed={heatOn}
+                aria-label="Hartă termică din anunțurile reale încărcate, Demo excluse. Cifrele pe celule sunt listate în text sub hartă."
+                onClick={() => setHeatOn((value) => !value)}
+              >
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                Hartă termică
+              </Button>
+              {heatOn && (
+                <>
+                  <Button
+                    size="sm"
+                    variant={heatMode === 'density' ? 'default' : 'outline'}
+                    className="bg-card shadow-sm"
+                    aria-pressed={heatMode === 'density'}
+                    onClick={() => setHeatMode('density')}
+                  >
+                    Densitate
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={heatMode === 'price' ? 'default' : 'outline'}
+                    className="bg-card shadow-sm"
+                    aria-pressed={heatMode === 'price'}
+                    aria-label="Hartă termică după mediana prețului de vânzare pe metru pătrat"
+                    onClick={() => setHeatMode('price')}
+                  >
+                    Preț €/m²
+                  </Button>
+                </>
+              )}
+              {bandsOn && !bandSummary && (
+                <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
+                  Alege mai întâi centrul razei sau destinația (de la tastatură: coordonate în
+                  panoul de destinație de sub filtre). Benzile sunt distanță în linie dreaptă,
+                  nu timp de drum.
+                </span>
               )}
               {destinationMode && (
                 <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
@@ -648,6 +831,18 @@ export function PropertyMapView({
               </div>
             )}
 
+            {reducedData.enabled && !tilesOptIn && (
+              <div className="absolute right-3 top-14 z-[500] max-w-64 rounded-md border bg-card px-2.5 py-2 text-xs text-muted-foreground shadow-sm" role="status">
+                <p>
+                  Mod date reduse{reducedData.source === 'save-data' ? ' (Save-Data)' : ''}:
+                  fundalul hărții nu este încărcat. Pinii și lista rămân disponibile.
+                </p>
+                <Button size="sm" variant="outline" className="mt-1.5" onClick={() => setTilesOptIn(true)}>
+                  Încarcă fundalul hărții
+                </Button>
+              </div>
+            )}
+
             {tileError && (
               <div className="absolute right-3 top-14 z-[500] max-w-56 rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
                 Fundalul hărții nu s-a încărcat complet. Pinii și lista rămân funcționale.
@@ -656,6 +851,19 @@ export function PropertyMapView({
           </>
         )}
       </div>
+
+      {bandsOn && bandSummary && <RadiusBandsLegend summary={bandSummary} />}
+      {heatOn && heat && <HeatLegend summary={heat} mode={heatMode} />}
+
+      <MapListAlternative
+        properties={properties}
+        highlightedId={highlightedId}
+        onSelect={onPinSelect}
+        zoneFilter={zoneFilter}
+        onZoneFilterChange={onZoneFilterChange}
+        radius={radius}
+        onRadiusChange={onRadiusChange}
+      />
 
       {withoutCoordinates > 0 && (
         <p className="border-t px-3 py-2 text-xs text-muted-foreground">

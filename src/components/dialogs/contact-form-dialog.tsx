@@ -24,6 +24,16 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { toast } from 'sonner'
+import { buildFormErrorSummary, type FormErrorEntry } from '@/lib/accessibility'
+import { FormErrorSummary } from '@/components/ui/form-error-summary'
+
+const CONTACT_FIELD_LABELS: Record<keyof ContactFormValues, string> = {
+  name: 'Nume',
+  email: 'Email',
+  phone: 'Telefon',
+  message: 'Mesaj',
+  privacyAccepted: 'Confirmarea informării privind datele',
+}
 
 const contactSchema = z.object({
   name: z.string().min(2, 'Numele trebuie să aibă cel puțin 2 caractere.'),
@@ -65,9 +75,13 @@ function ContactFormDialog({
 }: ContactFormDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
+  const [errorSummary, setErrorSummary] = useState<FormErrorEntry[]>([])
 
   const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactSchema),
+    // Phase 28: focus goes to the error summary, not silently to the
+    // first invalid field; summary entries focus fields on demand.
+    shouldFocusError: false,
     defaultValues: {
       name: initialName,
       email: initialEmail,
@@ -102,6 +116,7 @@ function ContactFormDialog({
   }
 
   async function onSubmit(data: ContactFormValues) {
+    setErrorSummary([])
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/contact', {
@@ -135,7 +150,7 @@ function ContactFormDialog({
           {isSuccess ? (
             <div key="success" className="animate-scale-in py-12 text-center">
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                <CheckCircle2 className="h-8 w-8 text-primary" />
+                <CheckCircle2 className="h-8 w-8 text-primary" aria-hidden="true" />
               </div>
               <h3 className="text-lg font-semibold mb-2">Mesaj trimis!</h3>
               <p className="text-sm text-muted-foreground mb-6">
@@ -165,7 +180,17 @@ function ContactFormDialog({
               </DialogHeader>
 
               <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 mt-4">
+                <form
+                  onSubmit={form.handleSubmit(onSubmit, (errors) =>
+                    setErrorSummary(buildFormErrorSummary(errors, CONTACT_FIELD_LABELS)),
+                  )}
+                  noValidate
+                  className="space-y-4 mt-4"
+                >
+                  <FormErrorSummary
+                    entries={errorSummary}
+                    onSelectField={(field) => form.setFocus(field as keyof ContactFormValues)}
+                  />
                   <FormField
                     control={form.control}
                     name="name"
@@ -241,6 +266,7 @@ function ContactFormDialog({
                               checked={field.value}
                               onChange={(event) => field.onChange(event.target.checked)}
                               className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                              aria-label="Confirm informarea privind prelucrarea datelor"
                               aria-describedby="contact-privacy-description"
                             />
                           </FormControl>
@@ -263,12 +289,12 @@ function ContactFormDialog({
                     <Button type="submit" disabled={isSubmitting} className="gap-2 min-w-[140px]">
                       {isSubmitting ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                           Se trimite...
                         </>
                       ) : (
                         <>
-                          <Send className="h-4 w-4" />
+                          <Send className="h-4 w-4" aria-hidden="true" />
                           Trimite mesajul
                         </>
                       )}

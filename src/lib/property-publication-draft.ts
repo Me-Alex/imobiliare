@@ -139,6 +139,16 @@ function sanitizeTrustFormFields(value: unknown): TrustFormFields {
     cadastreStatus: asString(value.cadastreStatus),
     cadastralNumber: asString(value.cadastralNumber),
     documentsStatus: asString(value.documentsStatus),
+    rentalDepositAmount: asString(value.rentalDepositAmount),
+    rentalDepositCurrency: asString(value.rentalDepositCurrency, empty.rentalDepositCurrency),
+    rentalAdvanceMonths: asString(value.rentalAdvanceMonths),
+    rentalLeaseTermMonths: asString(value.rentalLeaseTermMonths),
+    rentalUtilitiesStatus: asString(value.rentalUtilitiesStatus),
+    rentalUtilitiesNote: asString(value.rentalUtilitiesNote),
+    rentalFurnishedStatus: asString(value.rentalFurnishedStatus),
+    rentalAvailableFrom: asString(value.rentalAvailableFrom),
+    rentalPetsAllowed: asString(value.rentalPetsAllowed),
+    rentalTermsNote: asString(value.rentalTermsNote),
   }
 }
 

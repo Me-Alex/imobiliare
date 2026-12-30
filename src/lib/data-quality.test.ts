@@ -228,6 +228,20 @@ describe('trustCompleteness / missingTrustQueue', () => {
     expect(full.verificationStatus).toBe('VERIFIED')
   })
 
+  it('rental rows are also scored on declared rental terms, sale rows are not', () => {
+    const rent = trustCompleteness(row({ transaction_type: 'INCHIRIERE' }))
+    expect(rent.total).toBe(8)
+    expect(rent.missingLabels).toContain('Garanție închiriere')
+    const rentDeclared = trustCompleteness(row({
+      transaction_type: 'RENT',
+      rental_deposit_amount: 0,
+      rental_utilities_status: 'INCLUDED',
+    }))
+    expect(rentDeclared.groups.find((g) => g.id === 'rentalDeposit')?.present).toBe(true)
+    expect(rentDeclared.groups.find((g) => g.id === 'rentalTerms')?.present).toBe(true)
+    expect(trustCompleteness(row({})).total).toBe(6)
+  })
+
   it('queue sorts least complete first, published before draft, demo separated', () => {
     const queue = missingTrustQueue([
       row({ id: 'full', responsible_name: 'Ana', commission_type: 'NONE', monthly_costs: 1, energy_class: 'A', cadastre_status: 'REGISTERED', documents_status: 'AVAILABLE' }),

@@ -12,9 +12,14 @@ import { formatTransactionMoney, getRoleLabel, getStatusLabel, getStatusTone } f
 import { getTransactionProcess } from '@/lib/transaction-process'
 import {
   DEAL_STAGES, addDealDocumentRequirements, canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor,
-  getDealRequirementState, getDealStageGate, relationOne, submitDealOffer,
+  getDealRequirementState, getDealStageGate, relationOne, requestDealOfferNotifications, submitDealOffer,
   transitionDealOffer, updateDealNextStep, type DealOfferAction, type DealRoom, type DealStage,
 } from '@/lib/transaction-workspace'
+import {
+  OFFER_ACCEPTANCE_NOTE, OFFER_EXPIRY_PRESETS, OFFER_FINANCING_LABELS, OFFER_FINANCING_TYPES,
+  isOfferExpiredByClock, validateOfferTerms,
+} from '@/lib/offer-workflow'
+import { OfferChain } from './offer-chain'
 import {
   canAddTemplateRequirements, planTemplateAdditions, suggestedTemplateKind,
   type DocumentTemplateKind,
@@ -40,6 +45,12 @@ interface NextStepValues {
 export interface TransactionDraft {
   offerAmount?: string
   offerNotes?: string
+  /** Phase 25 structured terms (local datetime input for expiry). */
+  offerExpiresAt?: string
+  offerDeposit?: string
+  offerFinancing?: string
+  offerClosingDate?: string
+  offerConditions?: string
   decisionNote?: string
   next?: { values: NextStepValues; base: NextStepValues; committed?: boolean }
 }
@@ -80,6 +91,10 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     () => suggestedTemplateKind(relationOne(room.properties)?.transaction_type),
   )
   const [messagesOpen, setMessagesOpen] = useState(false)
+  // Visible 72h default validity, fixed at mount so re-renders never
+  // move the deadline the user is looking at.
+  const [defaultExpiry] = useState(() =>
+    formatLocalDateTimeInput(new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString()))
   const [messageSummary, setMessageSummary] = useState<DealMessageSummary | null>(null)
   const errorFor = (kind: TransactionMutationKind) => validationError?.kind === kind ? validationError.message : actionError?.kind === kind ? actionError.message : ''
   const offerError = errorFor('offer')
@@ -133,33 +148,60 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   const changeNext = (changes: Partial<NextStepValues>) => onDraftChange({ next: { values: { ...next, ...changes }, base: current } })
   const selectedVisit = relationOne(appointments.find(link => link.appointment_id === appointmentId)?.appointments)
 
+  const offerExpiresAt = draft.offerExpiresAt || defaultExpiry
+
   const handleOffer = async () => {
     if (disabled || !canSendOffer) return
     const amount = Number(draft.offerAmount)
     if (!Number.isFinite(amount) || amount <= 0) { setValidationError({ kind: 'offer', message: 'Introdu o sumă mai mare decât zero.' }); return }
+    let expiresAt: string | null
+    try {
+      expiresAt = parseLocalDateTimeInput(offerExpiresAt)
+    } catch (cause) {
+      setValidationError({ kind: 'offer', message: cause instanceof Error ? cause.message : 'Verifică data de valabilitate.' })
+      return
+    }
+    const validation = validateOfferTerms({
+      expiresAt,
+      depositAmount: draft.offerDeposit || null,
+      financingType: draft.offerFinancing || null,
+      closingTargetDate: draft.offerClosingDate || null,
+      conditions: draft.offerConditions || null,
+    }, amount)
+    if (!validation.ok) { setValidationError({ kind: 'offer', message: validation.error }); return }
     setValidationError(null)
     await onMutation('offer', async () => {
       const result = await submitDealOffer({
         room, userId, userName: profile.fullName, userEmail, amount, kind: offerKind,
-        parentOfferId: activeOffer?.id, actor, notes: draft.offerNotes,
+        parentOfferId: activeOffer?.id, actor, notes: draft.offerNotes, terms: validation.terms,
       })
+      void requestDealOfferNotifications({ dealId: room.id })
       if (result.parentTransitionPending) return {
         warning: 'Oferta nouă este salvată, dar starea ofertei anterioare nu a putut fi actualizată. Verifică ofertele înainte de a continua.',
         pendingParentOfferId: activeOffer?.id,
       }
+      if (!result.termsRecorded) return {
+        warning: 'Oferta este salvată cu suma și valabilitatea, dar termenii structurați (avans, finanțare, condiții) sunt înregistrați doar ca text în notă până la aplicarea migrării bazei de date.',
+      }
     }, offerKind === 'COUNTER_OFFER' ? 'Contraoferta a fost înregistrată.' : 'Oferta a fost înregistrată.',
-    () => onDraftChange({ offerAmount: '', offerNotes: '' }))
+    () => onDraftChange({
+      offerAmount: '', offerNotes: '', offerExpiresAt: '', offerDeposit: '',
+      offerFinancing: '', offerClosingDate: '', offerConditions: '',
+    }))
   }
 
   const handleDecision = async (status: Exclude<DealOfferAction, 'COUNTERED'>) => {
     if (disabled || !activeOffer || !decisionActions.includes(status)) return
     setValidationError(null)
     const labels: Record<DealOfferAction, string> = {
-      ACCEPTED: 'Oferta a fost acceptată.', REJECTED: 'Oferta a fost respinsă.',
+      ACCEPTED: 'Oferta a fost acceptată în dosar.', REJECTED: 'Oferta a fost respinsă.',
       WITHDRAWN: 'Oferta a fost retrasă.', COUNTERED: 'Contraoferta a fost înregistrată.',
+      EXPIRED: 'Expirarea ofertei a fost înregistrată.',
     }
-    await onMutation('decision', () => transitionDealOffer({ offerId: activeOffer.id, nextStatus: status, actor, note: draft.decisionNote }),
-      labels[status], () => onDraftChange({ decisionNote: '' }))
+    await onMutation('decision', async () => {
+      await transitionDealOffer({ offerId: activeOffer.id, nextStatus: status, actor, note: draft.decisionNote })
+      void requestDealOfferNotifications({ dealId: room.id, offerId: activeOffer.id })
+    }, labels[status], () => onDraftChange({ decisionNote: '' }))
   }
 
   const handleNextStep = async () => {
@@ -191,32 +233,62 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     }, rows.length === 1 ? 'Elementul a fost adăugat în dosar.' : `${rows.length} elemente au fost adăugate în dosar.`, () => {})
   }
 
+  const offerCurrency = activeOffer?.currency || property?.currency || 'EUR'
   const offerForm = canSendOffer ? <form aria-label="Propune o ofertă" aria-describedby={offerError ? 'transaction-offer-error' : undefined} noValidate className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void handleOffer() }}>
-    <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({activeOffer?.currency || property?.currency || 'EUR'})</Label>
+    <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({offerCurrency})</Label>
       <Input id="deal-offer" className="mt-1 min-h-11" type="number" min="0" step="any" required aria-invalid={validationError?.kind === 'offer'} aria-describedby={validationError?.kind === 'offer' ? 'transaction-offer-error' : undefined} value={draft.offerAmount || ''} onChange={event => onDraftChange({ offerAmount: event.target.value })} placeholder="Ex. 145000" disabled={Boolean(busy)} /></div>
-    <div><Label htmlFor="offer-conditions">Condițiile ofertei (opțional)</Label><Textarea id="offer-conditions" className="mt-1" value={draft.offerNotes || ''} onChange={event => onDraftChange({ offerNotes: event.target.value })} placeholder="Avans, termen sau alte condiții" rows={3} disabled={Boolean(busy)} /></div>
+    <div>
+      <Label htmlFor="offer-expires">Valabilă până la (ora locală)</Label>
+      <Input id="offer-expires" className="mt-1 min-h-11 min-w-0 max-w-full" type="datetime-local" required value={offerExpiresAt} onChange={event => onDraftChange({ offerExpiresAt: event.target.value })} disabled={Boolean(busy)} />
+      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Termene rapide de valabilitate">
+        {OFFER_EXPIRY_PRESETS.map(preset => (
+          <Button key={preset.hours} type="button" variant="outline" className={CONTROL} disabled={Boolean(busy)}
+            onClick={() => onDraftChange({ offerExpiresAt: formatLocalDateTimeInput(new Date(Date.now() + preset.hours * 60 * 60 * 1000).toISOString()) })}>
+            {preset.label}
+          </Button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">După acest moment oferta nu mai poate fi acceptată. Expirarea se înregistrează în dosar de către un participant; nu există un proces automat care să o marcheze.</p>
+    </div>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div><Label htmlFor="offer-deposit">Avans propus ({offerCurrency}, opțional)</Label>
+        <Input id="offer-deposit" className="mt-1 min-h-11" type="number" min="0" step="any" value={draft.offerDeposit || ''} onChange={event => onDraftChange({ offerDeposit: event.target.value })} placeholder="Ex. 10000" disabled={Boolean(busy)} /></div>
+      <div><Label htmlFor="offer-financing">Finanțare (opțional)</Label>
+        <select id="offer-financing" className="mt-1 min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={draft.offerFinancing || ''} onChange={event => onDraftChange({ offerFinancing: event.target.value })} disabled={Boolean(busy)}>
+          <option value="">Nespecificată</option>
+          {OFFER_FINANCING_TYPES.map(type => <option key={type} value={type}>{OFFER_FINANCING_LABELS[type]}</option>)}
+        </select></div>
+      <div><Label htmlFor="offer-closing">Finalizare propusă (opțional)</Label>
+        <Input id="offer-closing" className="mt-1 min-h-11 min-w-0 max-w-full" type="date" value={draft.offerClosingDate || ''} onChange={event => onDraftChange({ offerClosingDate: event.target.value })} disabled={Boolean(busy)} /></div>
+    </div>
+    <div><Label htmlFor="offer-conditions">Condiții (opțional)</Label><Textarea id="offer-conditions" className="mt-1" value={draft.offerConditions || ''} onChange={event => onDraftChange({ offerConditions: event.target.value })} placeholder="Ex. sub rezerva aprobării creditului, predare liberă la semnare" rows={3} maxLength={1000} disabled={Boolean(busy)} /></div>
+    <div><Label htmlFor="offer-notes">Mesaj pentru cealaltă parte (opțional)</Label><Textarea id="offer-notes" className="mt-1" value={draft.offerNotes || ''} onChange={event => onDraftChange({ offerNotes: event.target.value })} placeholder="Orice altceva trebuie să știe cealaltă parte" rows={2} disabled={Boolean(busy)} /></div>
     {offerError && <FormError id="transaction-offer-error" message={offerError} />}
     <Button type="submit" className={CONTROL} disabled={disabled} aria-busy={busy === 'offer'} aria-describedby={offerError ? 'transaction-offer-error' : undefined}>{busy === 'offer' ? 'Se trimite…' : offerButtonLabel}</Button>
   </form> : null
 
+  const activeExpired = Boolean(activeOffer && isOfferExpiredByClock(activeOffer))
   const offerSection = <section id="dosar-oferta" aria-label="Oferta tranzacției" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     {activeOffer ? <div>
-      <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatTransactionMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeOffer.status} /></div>
+      <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatTransactionMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeExpired ? 'EXPIRED' : activeOffer.status} /></div>
       <p className="mt-1 text-sm text-muted-foreground">{activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Contraoferta curentă' : 'Oferta curentă'}</p>
+      {activeExpired && <p role="status" className="mt-3 rounded-lg border border-amber-300 p-3 text-sm">Termenul de valabilitate a trecut{activeOffer.expires_at ? <> la {formatTransactionDate(activeOffer.expires_at)}</> : null}, deci oferta nu mai poate fi acceptată, respinsă sau contraofertată. Marcheaz-o expirată sau trimite o ofertă nouă.</p>}
       {activeOffer.notes && <p className="mt-3 whitespace-pre-wrap text-sm">{activeOffer.notes}</p>}
       {decisionActions.length > 0 && <div role="group" aria-label="Răspunde la ofertă" aria-describedby={decisionError ? 'transaction-decision-error' : undefined} className="mt-4">
         <details><summary className={`${SUMMARY} text-sm text-muted-foreground`}>Adaugă o notă la răspuns</summary><Textarea className="mt-2" value={draft.decisionNote || ''} onChange={event => onDraftChange({ decisionNote: event.target.value })} aria-label="Notă pentru răspuns (opțional)" rows={2} disabled={Boolean(busy)} /></details>
         {decisionError && <FormError id="transaction-decision-error" message={decisionError} />}
+        {decisionActions.includes('ACCEPTED') && <p className="mt-3 text-sm text-muted-foreground">{OFFER_ACCEPTANCE_NOTE}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
-          {decisionActions.includes('ACCEPTED') && <Button className={CONTROL} disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('ACCEPTED')}>Acceptă oferta</Button>}
+          {decisionActions.includes('ACCEPTED') && <Button className={CONTROL} disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('ACCEPTED')}>Acceptă oferta în dosar</Button>}
           {decisionActions.includes('REJECTED') && <Button className={CONTROL} variant="outline" disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('REJECTED')}>Respinge</Button>}
           {decisionActions.includes('WITHDRAWN') && <Button className={CONTROL} variant="outline" disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('WITHDRAWN')}>Retrage oferta</Button>}
+          {decisionActions.includes('EXPIRED') && <Button className={CONTROL} variant="outline" disabled={disabled} aria-describedby={decisionError ? 'transaction-decision-error' : undefined} onClick={() => void handleDecision('EXPIRED')}>Marchează expirată</Button>}
         </div>
         {busy === 'decision' && <p role="status" className="mt-2 text-sm">Se înregistrează răspunsul…</p>}
       </div>}
     </div> : offers.length === 0 ? <p className="text-sm text-muted-foreground">Nu există încă o ofertă.</p> : null}
-    {offerForm && (activeOffer ? <details className="border-t pt-3"><summary className={SUMMARY}>Propune o altă ofertă</summary>{offerForm}</details> : offerForm)}
-    {offers.some(offer => offer.id !== activeOffer?.id) && <details className="border-t pt-3"><summary className={`${SUMMARY} text-sm`}>Ofertele anterioare</summary><div className="divide-y">{offers.filter(offer => offer.id !== activeOffer?.id).map(offer => <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-medium">{formatTransactionMoney(offer.offer_price, offer.currency)}</p><p className="text-xs text-muted-foreground">{formatTransactionDate(offer.submitted_at || offer.created_at)}</p>{offer.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{offer.notes}</p>}</div><StatusBadge status={offer.status} /></div>)}</div></details>}
+    {offerForm && (activeOffer && !activeExpired ? <details className="border-t pt-3"><summary className={SUMMARY}>Propune o altă ofertă</summary>{offerForm}</details> : offerForm)}
+    {offers.length > 0 && <OfferChain offers={offers} />}
   </section>
 
   const documentSection = <section id="dosar-documente" aria-label="Documentele tranzacției">

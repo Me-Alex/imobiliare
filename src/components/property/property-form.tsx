@@ -718,6 +718,7 @@ export function PropertyForm({
             <TrustFieldsEditor
               value={form.trust}
               onChange={(trust) => updateField('trust', trust)}
+              showRentalTerms={form.transaction === 'INCHIRIERE'}
             />
           </ListingSection>
         </div>

@@ -548,6 +548,7 @@ export function EditPropertyDialog({
                   idPrefix="edit-trust"
                   value={form.trust}
                   onChange={(trust) => updateField('trust', trust)}
+                  showRentalTerms={['INCHIRIERE', 'RENT', 'Inchiriere'].includes(form.transaction)}
                 />
               </section>
             </div>

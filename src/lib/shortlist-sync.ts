@@ -4,7 +4,8 @@ import {
   type FavoriteMeta,
   type SavedSearchCheck,
 } from '@/lib/shortlist'
-import type { Property, SavedSearch } from '@/lib/types'
+import { normalizeAlertPreference } from '@/lib/saved-searches'
+import type { Property, SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 import { isValidPolygon, normalizePolygon } from '@/lib/map-area'
 
 /**
@@ -56,6 +57,7 @@ export function isShortlistSchemaMissingError(error: unknown): boolean {
   if (['42P01', '42703', 'PGRST204', 'PGRST205'].includes(code)) return true
   return (
     message.includes('saved_searches') ||
+    message.includes('alert_preference') ||
     message.includes('shortlist_status') ||
     message.includes('shortlist_note') ||
     message.includes('meta_updated_at')
@@ -153,6 +155,8 @@ export interface SavedSearchRow {
   user_id: string
   name: string
   filters: unknown
+  /** Phase 23 column; absent/null in pre-migration rows (→ 'runner'). */
+  alert_preference?: string | null
   last_checked_at: string | null
   check_snapshot: unknown
   created_at: string
@@ -230,6 +234,7 @@ export function savedSearchFromRow(row: SavedSearchRow): SavedSearch | null {
     id: row.id,
     name: row.name.slice(0, 120),
     filters,
+    alertPreference: normalizeAlertPreference(row.alert_preference),
     createdAt: row.created_at,
   }
 }
@@ -285,6 +290,8 @@ export interface SavedSearchForRunner {
   email: string
   name: string
   filters: SavedSearch['filters']
+  /** Phase 23: 'visit-only' searches are never matched by the runner. */
+  alertPreference?: SavedSearchAlertPreference
   createdAt: string
 }
 
@@ -377,14 +384,25 @@ export function planSavedSearchMatches(input: {
   listingsById: Map<string, SavedSearchListing>
   events: SavedSearchPriceEvent[]
   existingDedupeKeys: Set<string>
-}): { matches: SavedSearchMatch[]; alreadyNotified: number; deferredByCap: number } {
+}): {
+  matches: SavedSearchMatch[]
+  alreadyNotified: number
+  deferredByCap: number
+  /** Searches skipped because their owner chose visit-only alerts. */
+  visitOnlySkipped: number
+} {
   const matches: SavedSearchMatch[] = []
   let alreadyNotified = 0
   let deferredByCap = 0
+  let visitOnlySkipped = 0
   const perUser = new Map<string, number>()
   const sortedEvents = [...input.events].sort((a, b) => a.changedAt.localeCompare(b.changedAt))
 
   for (const search of input.searches) {
+    if (normalizeAlertPreference(search.alertPreference) === 'visit-only') {
+      visitOnlySkipped += 1
+      continue
+    }
     for (const event of sortedEvents) {
       const listing = input.listingsById.get(event.propertyId)
       if (!listing || listing.isDemo || listing.status !== 'PUBLISHED') continue
@@ -418,7 +436,7 @@ export function planSavedSearchMatches(input: {
       matches.push({ search, listing, event, kind, dedupeKey })
     }
   }
-  return { matches, alreadyNotified, deferredByCap }
+  return { matches, alreadyNotified, deferredByCap, visitOnlySkipped }
 }
 
 export function savedSearchNotificationCopy(match: SavedSearchMatch): { title: string; message: string } {

@@ -54,7 +54,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     mapPolygon,
     setMapPolygon,
     selectedType,
-    selectedZone,
+    selectedZone, setSelectedZone,
     searchQuery,
     priceRange,
     rooms,
@@ -161,6 +161,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         onPolygonChange={setMapPolygon}
         commuteDestination={commuteDestination}
         onCommuteDestinationChange={setCommuteDestination}
+        zoneFilter={selectedZone}
+        onZoneFilterChange={setSelectedZone}
         className={className}
       />
     )

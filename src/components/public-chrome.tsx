@@ -20,6 +20,7 @@ export function PublicHeader() {
           {[
             { href: '/proprietati', label: 'Proprietăți' },
             { href: '/zone', label: 'Zone' },
+            { href: '/ghiduri', label: 'Ghiduri' },
             { href: '/agenti', label: 'Agenți' },
             { href: '/contact', label: 'Contact' },
           ].map((item) => (

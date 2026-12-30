@@ -17,6 +17,8 @@ import {
   type PlatformSettingRow,
 } from '@/lib/lead-sla'
 import { requireAdmin } from '@/lib/server-admin-auth'
+import { checkEnvironment } from '@/lib/env'
+import { readClientErrorSummary } from '@/lib/client-error-store'
 import {
   hasDeclaredTrustFields,
   isTrustSchemaMissingError,
@@ -295,6 +297,8 @@ export async function GET(request: NextRequest) {
     health: {
       supabase: warnings.some((item) => item.startsWith('Supabase')) ? 'degraded' : 'online',
       d1: db ? 'online' : 'fallback',
+      config: checkEnvironment(process.env),
+      clientErrors: await readClientErrorSummary(),
       legalProfileReady: Boolean(
         legalProfile
         && legalProfile.status === 'ACTIVE'
@@ -469,7 +473,7 @@ export async function PATCH(request: NextRequest) {
       .maybeSingle()
     if (propertyError && isTrustSchemaMissingError(propertyError)) {
       return NextResponse.json(
-        { error: 'Câmpurile de transparență nu sunt încă disponibile. Aplică migrarea Phase 5 în Supabase.' },
+        { error: 'Câmpurile de transparență nu sunt încă disponibile. Aplică migrările de transparență (Phase 5 + Phase 21) în Supabase.' },
         { status: 503 },
       )
     }
