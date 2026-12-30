@@ -19,6 +19,8 @@ type Classification =
   | 'staff'
   | 'authenticated'
   | 'role:OWNER,AGENT,ADMIN'
+  | 'role:AGENT,ADMIN'
+  | 'api-key'
   | 'secret-or-admin'
   | 'webhook-secret'
   | 'public-read'
@@ -32,6 +34,17 @@ const CLASSIFICATION: Record<string, Classification> = {
   'admin/dashboard/route.ts': 'admin',
   'admin/virtual-tours/route.ts': 'admin',
   'agent-reviews/route.ts': 'authenticated',
+  // Agent API (Phase 48): session-authenticated key/webhook
+  // management for AGENT/ADMIN; v1 reads authenticate with the
+  // hashed, scoped, expiring API key itself (requireAgentApiKey).
+  'agent-api/keys/[id]/route.ts': 'role:AGENT,ADMIN',
+  'agent-api/keys/route.ts': 'role:AGENT,ADMIN',
+  'agent-api/v1/me/route.ts': 'api-key',
+  'agent-api/v1/properties/route.ts': 'api-key',
+  'agent-api/v1/viewings/route.ts': 'api-key',
+  'agent-api/webhooks/[id]/route.ts': 'role:AGENT,ADMIN',
+  'agent-api/webhooks/[id]/test/route.ts': 'role:AGENT,ADMIN',
+  'agent-api/webhooks/route.ts': 'role:AGENT,ADMIN',
   'ai-chat/route.ts': 'public-rate-limited',
   'ai-listing-description/route.ts': 'role:OWNER,AGENT,ADMIN',
   // Bearer-token .ics feed (Phase 35): token is the credential,
@@ -82,6 +95,8 @@ const GUARD_BY_CLASS: Partial<Record<Classification, RegExp>> = {
   staff: /requireStaff\(/,
   authenticated: /requireAuthenticatedAccount\(|requireStaff\(/,
   'role:OWNER,AGENT,ADMIN': /requireAccountRole\(/,
+  'role:AGENT,ADMIN': /requireAccountRole\(/,
+  'api-key': /requireAgentApiKey\(/,
   'secret-or-admin': /secretMatches\(/,
   'webhook-secret': /verifySigningWebhook\(/,
 }
@@ -109,7 +124,9 @@ describe('API route authorization inventory', () => {
     const guard = GUARD_BY_CLASS[classification]
     if (guard) {
       expect(source).toMatch(guard)
-      if (classification !== 'webhook-secret') {
+      if (classification === 'api-key') {
+        expect(source).toContain("from '@/lib/agent-api-server'")
+      } else if (classification !== 'webhook-secret') {
         expect(source).toContain("from '@/lib/server-admin-auth'")
       }
     }

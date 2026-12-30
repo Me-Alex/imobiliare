@@ -32,6 +32,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
 import { savePropertyTrustFields, updateManagedProperty } from '@/lib/managed-properties'
 import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
+import { parseAmenitiesInput, type CoachEditTarget } from '@/lib/listing-quality-coach'
 import { validateTrustFields } from '@/lib/trust-fields'
 import { ImageEditor, emptyForm, propertyToForm, type EditFormData } from './edit-property-dialog-parts'
 
@@ -40,6 +41,8 @@ export interface EditPropertyDialogProps {
   onOpenChange: (open: boolean) => void
   property: UserProperty | null
   onSaved: () => void
+  /** Phase 43 coach deep link: section to scroll to, field to focus. */
+  focusTarget?: CoachEditTarget | null
 }
 
 export function EditPropertyDialog({
@@ -47,6 +50,7 @@ export function EditPropertyDialog({
   onOpenChange,
   property,
   onSaved,
+  focusTarget = null,
 }: EditPropertyDialogProps) {
   const { user, session } = useAuth()
   const [form, setForm] = useState<EditFormData>(emptyForm)
@@ -66,6 +70,20 @@ export function EditPropertyDialog({
     })
     return () => cancelAnimationFrame(frame)
   }, [open, property])
+
+  // Phase 43: coach "Repară acum" lands on the exact section/field.
+  useEffect(() => {
+    if (!open || !initialized || !focusTarget?.sectionId) return
+    const frame = requestAnimationFrame(() => {
+      document
+        .getElementById(focusTarget.sectionId as string)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (focusTarget.fieldId) {
+        document.getElementById(focusTarget.fieldId)?.focus({ preventScroll: true })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, initialized, focusTarget])
 
   const updateField = useCallback(
     <K extends keyof EditFormData>(key: K, value: EditFormData[K]) => {
@@ -134,6 +152,7 @@ export function EditPropertyDialog({
           featured: form.featured,
           galleryUrls: form.galleryUrls,
           galleryBlurUrls: form.galleryBlurUrls,
+          amenities: parseAmenitiesInput(form.amenities),
         },
       })
 
@@ -191,6 +210,7 @@ export function EditPropertyDialog({
             <div className="max-h-[70vh] overflow-y-auto px-6 py-4 space-y-6">
               {/* ── Basic Info ── */}
               <section
+                id="edit-section-basic"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
@@ -272,6 +292,7 @@ export function EditPropertyDialog({
 
               {/* ── Pricing & Size ── */}
               <section
+                id="edit-section-price"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
                 style={{ animationDelay: '40ms' }}
               >
@@ -351,6 +372,7 @@ export function EditPropertyDialog({
 
               {/* ── Rooms & Details ── */}
               <section
+                id="edit-section-details"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
                 style={{ animationDelay: '80ms' }}
               >
@@ -455,6 +477,7 @@ export function EditPropertyDialog({
 
               {/* ── Location ── */}
               <section
+                id="edit-section-location"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
                 style={{ animationDelay: '120ms' }}
               >
@@ -518,6 +541,7 @@ export function EditPropertyDialog({
 
               {/* ── Images ── */}
               <section
+                id="edit-section-images"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
                 style={{ animationDelay: '160ms' }}
               >
@@ -535,8 +559,37 @@ export function EditPropertyDialog({
                 />
               </section>
 
+              {/* ── Facilități (Phase 43 coach) ── */}
+              <section
+                id="edit-section-amenities"
+                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+                style={{ animationDelay: '180ms' }}
+              >
+                <h3 className="text-sm font-semibold flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  Facilități
+                </h3>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-amenities" className="text-xs">
+                    Facilități, separate prin virgulă
+                  </Label>
+                  <Input
+                    id="edit-amenities"
+                    placeholder="parcare, lift, balcon, centrală proprie"
+                    value={form.amenities}
+                    onChange={(e) => updateField('amenities', e.target.value)}
+                    className="h-10 text-sm"
+                  />
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    Scrie doar dotările reale ale proprietății. Rubrica de calitate
+                    numără minimum 4 facilități salvate.
+                  </p>
+                </div>
+              </section>
+
               {/* ── Transparență ── */}
               <section
+                id="edit-section-trust"
                 className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
                 style={{ animationDelay: '200ms' }}
               >

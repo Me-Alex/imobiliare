@@ -18,7 +18,14 @@ import { toast } from 'sonner'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { EditPropertyDialog } from '@/components/property/edit-property-dialog'
+import { ListingQualityCoach } from '@/components/property/listing-quality-coach'
+import {
+  summarizeCoachPortfolio,
+  type CoachEditTarget,
+  type CoachPropertyRow,
+} from '@/lib/listing-quality-coach'
 import { ListingImportExportPanel } from '@/components/property/listing-import-export-panel'
+import { RentLedgerPanel } from '@/components/property/rent-ledger-panel'
 import { PageContainer, PageShell, PageSurface } from '@/components/layout/page-shell'
 import { PageHero } from '@/components/layout/page-hero'
 import { Button } from '@/components/ui/button'
@@ -67,6 +74,7 @@ export function ProprietatileMelePage() {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [editProperty, setEditProperty] = useState<UserProperty | null>(null)
+  const [editFocus, setEditFocus] = useState<CoachEditTarget | null>(null)
   const [archiveProperty, setArchiveProperty] = useState<UserProperty | null>(null)
   const [archiving, setArchiving] = useState(false)
   const role = profile?.role
@@ -98,6 +106,11 @@ export function ProprietatileMelePage() {
     return properties.filter((property) => [property.title, property.address, property.zone, property.sector]
       .some((value) => String(value || '').toLocaleLowerCase('ro-RO').includes(normalized)))
   }, [properties, query])
+
+  const coachSummary = useMemo(
+    () => summarizeCoachPortfolio(properties as unknown as CoachPropertyRow[]),
+    [properties],
+  )
 
   const confirmArchive = async () => {
     if (!archiveProperty) return
@@ -167,6 +180,9 @@ export function ProprietatileMelePage() {
             onImported={() => void load()}
           />
         )}
+        {(role === 'OWNER' || role === 'AGENT') && (
+          <RentLedgerPanel userId={user.id} properties={properties} />
+        )}
         {error ? (
           <PageSurface className="p-6 text-center sm:p-10">
             <RefreshCw className="mx-auto h-8 w-8 text-primary" />
@@ -209,6 +225,21 @@ export function ProprietatileMelePage() {
                 </div>
               ))}
               <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
+                Coach de calitate: {coachSummary.complete} complete, {coachSummary.needingFix} de
+                reparat din {coachSummary.assessed} evaluate
+                {coachSummary.averageScore !== null && <> · scor mediu {coachSummary.averageScore}/100</>}
+                {coachSummary.demoSuspect > 0 && (
+                  <> · {coachSummary.demoSuspect} suspecte demo, excluse din agregate</>
+                )}
+                {coachSummary.topNextFixes.length > 0 && (
+                  <>
+                    {' '}· următorul pas cel mai frecvent:{' '}
+                    {coachSummary.topNextFixes.map((fix) => `${fix.fixTitle} (${fix.count})`).join(', ')}
+                  </>
+                )}
+                . Fiecare anunț are mai jos pașii de reparare și lista de verificare foto.
+              </p>
+              <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
                 Coada de anunțuri învechite (vechime plus lipsa cererilor și vizionărilor), feedbackul, poziționarea de preț și evoluția în timp (7/30/90 de zile, preț/m² față de mediana zonei) sunt în{' '}
                 <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('owner-dashboard')}>Performanță</button>.
               </p>
@@ -240,7 +271,6 @@ export function ProprietatileMelePage() {
               <section aria-label="Lista proprietăților" className="space-y-4">
                 {visibleProperties.map((property) => {
                   const quality = getPublishedPropertyQuality(property)
-                  const nextRecommendation = quality.recommendations[0]
                   const image = coverUrl(property)
                   return (
                     <PageSurface key={property.id} as="article" className="overflow-hidden">
@@ -268,9 +298,12 @@ export function ProprietatileMelePage() {
                             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {propertyLocation(property)}
                           </p>
                           <p className="mt-3 text-lg font-bold text-primary">{formatPrice(property)}</p>
-                          {nextRecommendation && <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">{nextRecommendation.title}.</span> {nextRecommendation.description}</p>}
+                          <ListingQualityCoach
+                            property={property as unknown as CoachPropertyRow}
+                            onFix={(target) => { setEditFocus(target); setEditProperty(property) }}
+                          />
                           <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                            <Button size="sm" className="gap-1.5" onClick={() => setEditProperty(property)}>
+                            <Button size="sm" className="gap-1.5" onClick={() => { setEditFocus(null); setEditProperty(property) }}>
                               <Pencil className="h-3.5 w-3.5" /> Editează
                             </Button>
                             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigateTo('owner-dashboard')}>
@@ -293,9 +326,10 @@ export function ProprietatileMelePage() {
 
       <EditPropertyDialog
         open={Boolean(editProperty)}
-        onOpenChange={(open) => { if (!open) setEditProperty(null) }}
+        onOpenChange={(open) => { if (!open) { setEditProperty(null); setEditFocus(null) } }}
         property={editProperty}
-        onSaved={() => { setEditProperty(null); void load() }}
+        focusTarget={editFocus}
+        onSaved={() => { setEditProperty(null); setEditFocus(null); void load() }}
       />
 
       <Dialog open={Boolean(archiveProperty)} onOpenChange={(open) => { if (!open && !archiving) setArchiveProperty(null) }}>

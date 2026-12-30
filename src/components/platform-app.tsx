@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from 'next-themes'
 import { AnnouncementBanner } from '@/components/layout/announcement-banner'
 import { SiteHeader } from '@/components/layout/site-header'
+import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav'
+import { shouldShowBottomNav } from '@/lib/mobile-ux'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { CookieConsent } from '@/components/layout/cookie-consent'
@@ -197,7 +199,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       : null
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={`min-h-screen flex flex-col ${shouldShowBottomNav(currentPage) ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0' : ''}`}>
       <a href="#main-content" className="skip-link">
         Treci la conținutul principal
       </a>
@@ -234,6 +236,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       {notificationsOpen && <NotificationsPanel open={notificationsOpen} onOpenChange={setNotificationsOpen} />}
       {savedSearchesOpen && <SavedSearchesPanel open={savedSearchesOpen} onOpenChange={setSavedSearchesOpen} />}
       {saveSearchDialogOpen && <SaveSearchDialog open={saveSearchDialogOpen} onOpenChange={setSaveSearchDialogOpen} />}
+      <MobileBottomNav />
       <CookieConsent />
       {lightboxImages.length > 0 && <GalleryLightbox
         key={lightboxImages.join(',')}
@@ -246,7 +249,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       {chatEverOpened ? (
         <AIChatWidget hideLauncher={Boolean(user && isAccountWorkspacePage(currentPage))} open={chatOpen} onOpenChange={setChatOpen} />
       ) : !chatOpen && !(user && isAccountWorkspacePage(currentPage)) && (
-        <div className="fixed bottom-6 right-6" style={{ zIndex: 35 }}>
+        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 lg:bottom-6 lg:right-6" style={{ zIndex: 35 }}>
           <Button
             size="icon"
             className="h-14 w-14 rounded-full shadow-lg transition-shadow hover:shadow-xl focus-visible:ring-2 focus-visible:ring-emerald-500"

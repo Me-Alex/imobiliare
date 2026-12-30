@@ -131,6 +131,18 @@ describe('checkGlobalRateLimit', () => {
       .toMatchObject({ limited: true, store: 'memory' })
   })
 
+  it('buckets by identity override (per-API-key) without storing it raw', async () => {
+    const { d1, buckets } = fakeD1()
+    const base = { route: 'agent-api-v1', windowMs: 60_000, max: 1, onStoreFailure: 'memory' as const }
+    const now = 125_000
+    expect((await checkGlobalRateLimit(request(), { ...base, identity: 'key-a' }, { d1, now })).limited).toBe(false)
+    // Same key from another IP still counts against the key bucket.
+    expect((await checkGlobalRateLimit(request('198.51.100.9'), { ...base, identity: 'key-a' }, { d1, now })).limited).toBe(true)
+    // A different key is unaffected; the raw identity is never a bucket key.
+    expect((await checkGlobalRateLimit(request(), { ...base, identity: 'key-b' }, { d1, now })).limited).toBe(false)
+    expect([...buckets.keys()].join()).not.toContain('key-a')
+  })
+
   it('fails closed for cost routes when D1 errors', async () => {
     const options = { route: 'valuation', windowMs: 60_000, max: 8, onStoreFailure: 'closed' as const }
     expect(await checkGlobalRateLimit(request(), options, { d1: failingD1 }))

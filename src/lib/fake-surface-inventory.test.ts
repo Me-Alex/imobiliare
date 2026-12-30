@@ -109,6 +109,46 @@ describe('fake-surface inventory', () => {
     }
   })
 
+  it('every target="_blank" carries a rel (Phase 50 sweep)', () => {
+    const missing: string[] = []
+    for (const { file, text } of FILES) {
+      for (const match of text.matchAll(/target="_blank"/g)) {
+        const window = text.slice(match.index, match.index + 200)
+        if (!window.includes('rel=')) missing.push(file)
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('no secret is exposed through a NEXT_PUBLIC_ name (Phase 50 sweep)', () => {
+    expect(offenders(/NEXT_PUBLIC_[A-Z_]*(SECRET|SERVICE|PRIVATE|TOKEN)/)).toEqual([])
+    expect(offenders(/\bsk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}/)).toEqual([])
+  })
+
+  it('every docs/*.md file is indexed in docs/README.md (Phase 50 sweep)', () => {
+    const docsDir = path.join(process.cwd(), 'docs')
+    const index = readFileSync(path.join(docsDir, 'README.md'), 'utf8')
+    const unindexed = readdirSync(docsDir)
+      .filter((entry) => entry.endsWith('.md') && entry !== 'README.md')
+      .filter((entry) => !index.includes(entry))
+    expect(unindexed).toEqual([])
+  })
+
+  it('.gitignore has no unanchored test/prompt pattern swallowing routes (Phase 50 sweep)', () => {
+    // Bare `test` ignored src/app/api/agent-api/webhooks/[id]/test/route.ts,
+    // which would have vanished from the Phase 41–50 push.
+    const lines = readFileSync(path.join(process.cwd(), '.gitignore'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+    expect(lines).not.toContain('test')
+    expect(lines).not.toContain('prompt')
+    expect(
+      existsSync(
+        path.join(SRC, 'app/api/agent-api/webhooks/[id]/test/route.ts'),
+      ),
+    ).toBe(true)
+  })
+
   it('no stub handlers pretending to do the work (Phase 30 sweep)', () => {
     // The unreachable appointment-workspace feature shipped a
     // console.log "simulate uploading" handler; deleted in Phase 30.

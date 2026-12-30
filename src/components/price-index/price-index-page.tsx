@@ -118,6 +118,14 @@ export function PriceIndexPage({
         estimăm perioade dinaintea înregistrării și nu amestecăm vânzarea cu
         închirierea: fiecare punct își arată mărimea eșantionului (n=).
       </p>
+      <p className="mt-3 text-sm">
+        <Link href="/raport-piata" className="font-medium underline-offset-4 hover:underline">
+          Generează raportul lunar de piață
+        </Link>{' '}
+        <span className="text-muted-foreground">
+          — aceeași sursă înregistrată, pentru o lună aleasă, printabil/PDF, CSV și text.
+        </span>
+      </p>
 
       {catalogueIsDemo ? (
         <div className="mt-10 rounded-lg border border-dashed border-border bg-card p-6 text-sm leading-relaxed text-muted-foreground">

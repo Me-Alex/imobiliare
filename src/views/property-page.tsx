@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Bath,
@@ -14,6 +14,7 @@ import {
   Clock3,
   FileText,
   Heart,
+  ImageOff,
   Info,
   Mail,
   MapPin,
@@ -72,6 +73,14 @@ import {
 import type { Property } from '@/lib/types'
 import { virtualTourProviderLabel } from '@/lib/virtual-tours'
 import { recordPropertyView } from '@/lib/transaction-workspace'
+import { useReducedData } from '@/hooks/use-reduced-data'
+import {
+  galleryMediaMode,
+  resolveSwipe,
+  shouldRenderGalleryThumbnailImages,
+  stepGalleryIndex,
+  type SwipePoint,
+} from '@/lib/mobile-ux'
 
 interface PropertyPageProps {
   initialSlug?: string
@@ -167,7 +176,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     : `Bună ziua, sunt interesat(ă) de proprietatea „${property.title}” și doresc mai multe detalii.`
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] pb-20 lg:pb-0">
+    <div className="min-h-[calc(100vh-4rem)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <PropertyGallery
         key={property.id}
         property={property}
@@ -466,12 +475,24 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
         ) : null}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background p-3 lg:hidden">
-        <div className={`mx-auto grid max-w-lg gap-2 ${canRequestViewing ? 'grid-cols-[1fr_auto]' : 'grid-cols-1'}`}>
-          {canRequestViewing && <Button className="h-11 gap-2" onClick={handleSchedule}>
-            <CalendarCheck className="h-4 w-4" /> Programează vizionare
+      {/* Sticky mobile actions (Phase 49): own the bottom edge below lg,
+          so the bottom nav hides on this page. Safe-area padded. */}
+      <div role="region" aria-label="Acțiuni proprietate" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
+        <div className="mx-auto flex max-w-lg items-center gap-2">
+          <div className="mr-auto hidden min-w-0 sm:block">
+            <p className="truncate text-base font-semibold tabular-nums">
+              {formatPrice(property.price)}
+              {property.transaction === 'RENT' && <span className="text-xs font-normal text-muted-foreground"> / lună</span>}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">{formatBucharestLocation(property.zone, property.sector)}</p>
+          </div>
+          <Button variant={isFav ? 'default' : 'outline'} size="icon" className="h-11 w-11 shrink-0" onClick={handleToggleFavorite} aria-pressed={isFav} aria-label={isFav ? 'Șterge de la favorite' : 'Adaugă la favorite'}>
+            <Heart className={`h-5 w-5 ${isFav ? 'fill-current' : ''}`} />
+          </Button>
+          {canRequestViewing && <Button className="h-11 min-w-0 flex-1 gap-2 sm:flex-none sm:px-6" onClick={handleSchedule}>
+            <CalendarCheck className="h-4 w-4 shrink-0" /> <span className="truncate">Programează vizionare</span>
           </Button>}
-          <Button variant="outline" size="icon" className="h-11 w-11" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
+          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
             <MessageSquare className="h-5 w-5" />
           </Button>
         </div>
@@ -531,47 +552,119 @@ function PropertyGallery({
   onBack: () => void
 }) {
   const [currentImage, setCurrentImage] = useState(0)
+  const [userLoaded, setUserLoaded] = useState(false)
+  const swipeStartRef = useRef<SwipePoint | null>(null)
+  const reducedData = useReducedData()
   const images = getPropertyImages(property)
   const gallery = parseGalleryUrls(property.galleryUrls)
   const blurFor = (image: string | undefined) =>
     blurForImageUrl(gallery, property.galleryBlurUrls, image)
-  const nextImage = () => setCurrentImage((index) => (index + 1) % images.length)
-  const previousImage = () => setCurrentImage((index) => (index - 1 + images.length) % images.length)
+  // Reduced-data (Phase 49, extends Phase 28): until the preference is
+  // read we render the placeholder frame, so a Save-Data browser never
+  // requests the hero photo first and learns the preference second.
+  // In reduced-data mode photos load only after an explicit tap;
+  // navigating afterwards is itself an explicit request per photo.
+  const reducedEnabled = reducedData.ready && reducedData.enabled
+  const mediaMode = !reducedData.ready && !userLoaded
+    ? 'placeholder'
+    : galleryMediaMode({ reducedDataEnabled: reducedEnabled, userLoaded })
+  const thumbnailImages = shouldRenderGalleryThumbnailImages({
+    reducedDataEnabled: reducedEnabled || !reducedData.ready,
+    userLoaded,
+  })
+  const nextImage = () => { setUserLoaded(true); setCurrentImage((index) => stepGalleryIndex(index, images.length, 'next')) }
+  const previousImage = () => { setUserLoaded(true); setCurrentImage((index) => stepGalleryIndex(index, images.length, 'prev')) }
+  const selectImage = (index: number) => {
+    setUserLoaded(true)
+    setCurrentImage(index)
+  }
+
+  // Discrete horizontal swipe (release past a threshold; no
+  // drag-follow). touch-pan-y keeps vertical page scroll native, and
+  // resolveSwipe ignores mostly-vertical movement.
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (images.length < 2 || mediaMode !== 'image') return
+    if ((event.target as HTMLElement).closest('button')) return
+    swipeStartRef.current = { x: event.clientX, y: event.clientY }
+  }
+  const handlePointerUp = (event: React.PointerEvent) => {
+    const start = swipeStartRef.current
+    swipeStartRef.current = null
+    if (!start) return
+    const direction = resolveSwipe({ start, end: { x: event.clientX, y: event.clientY } })
+    if (direction === 'next') nextImage()
+    else if (direction === 'prev') previousImage()
+  }
 
   return (
-    <section className="relative bg-muted" aria-label="Galerie foto proprietate">
-      <div className="relative aspect-[4/3] overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]">
-        <FallbackImage
-          loading="eager"
-          fetchPriority="high"
-          decoding="async"
-          key={currentImage}
-          blurSrc={blurFor(images[currentImage])}
-          src={images[currentImage]}
-          alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
-          className="animate-fade-in h-full w-full object-cover"
-        />
+    <section
+      className="relative bg-muted"
+      aria-label="Galerie foto proprietate"
+      onKeyDown={(event) => {
+        if (images.length < 2) return
+        if (event.key === 'ArrowRight') { event.preventDefault(); nextImage() }
+        else if (event.key === 'ArrowLeft') { event.preventDefault(); previousImage() }
+      }}
+    >
+      <div
+        className="relative aspect-[4/3] touch-pan-y overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]"
+        onPointerDown={handlePointerDown}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => { swipeStartRef.current = null }}
+      >
+        {mediaMode === 'image' ? (
+          <FallbackImage
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            draggable={false}
+            key={currentImage}
+            blurSrc={blurFor(images[currentImage])}
+            src={images[currentImage]}
+            alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
+            className="animate-fade-in h-full w-full select-none object-cover"
+          />
+        ) : reducedData.ready ? (
+          <button
+            type="button"
+            onClick={() => setUserLoaded(true)}
+            className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted px-6 text-center text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            aria-label={`Încarcă fotografiile proprietății (${images.length}) — mod date reduse activ`}
+          >
+            <ImageOff className="h-6 w-6" aria-hidden="true" />
+            <span>Fotografii neîncărcate — mod date reduse</span>
+            <span className="font-medium text-foreground underline underline-offset-4">Încarcă fotografiile</span>
+          </button>
+        ) : (
+          <div role="status" className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
+            Se încarcă galeria…
+          </div>
+        )}
 
-        <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent">
+        <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent">
           <ArrowLeft className="h-4 w-4" /> Înapoi
         </button>
 
-        <div className="absolute right-4 top-4 z-10 rounded-md bg-foreground px-3 py-1.5 text-xs font-medium tabular-nums text-background">
+        <div aria-hidden="true" className="absolute right-4 top-4 z-10 rounded-md bg-foreground px-3 py-1.5 text-xs font-medium tabular-nums text-background">
           {currentImage + 1} / {images.length}
         </div>
+        <p aria-live="polite" className="sr-only">
+          Fotografia {currentImage + 1} din {images.length}
+          {images.length > 1 ? '. Folosește butoanele de navigare, tastele săgeată sau glisează orizontal.' : ''}
+        </p>
 
         {images.length > 1 ? (
           <>
-            <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={previousImage} aria-label="Fotografia precedentă">
+            <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 h-11 w-11 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={previousImage} aria-label="Fotografia precedentă">
               <ChevronLeft className="h-5 w-5" />
             </Button>
-            <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 h-10 w-10 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={nextImage} aria-label="Fotografia următoare">
+            <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 h-11 w-11 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={nextImage} aria-label="Fotografia următoare">
               <ChevronRight className="h-5 w-5" />
             </Button>
           </>
         ) : null}
 
-        <button type="button" onClick={() => onLightbox(images, currentImage)} className="absolute bottom-4 right-4 z-10 flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent" aria-label={`Deschide galeria cu ${images.length} fotografii`}>
+        <button type="button" onClick={() => onLightbox(images, currentImage)} className="absolute bottom-4 right-4 z-10 flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent" aria-label={`Deschide galeria cu ${images.length} fotografii`}>
           <Maximize2 className="h-4 w-4" />
           <span className="hidden sm:inline">Vezi toate fotografiile</span>
         </button>
@@ -580,8 +673,12 @@ function PropertyGallery({
       {images.length > 1 ? (
         <div className="flex gap-2 overflow-x-auto border-b bg-background px-4 py-3">
           {images.map((image, index) => (
-            <button key={`${image}-${index}`} type="button" onClick={() => setCurrentImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage} className={`h-14 w-20 shrink-0 overflow-hidden rounded-md border-2 transition-all ${index === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-65 hover:opacity-100'}`}>
-              <FallbackImage loading="lazy" decoding="async" blurSrc={blurFor(image)} src={image} alt={`${property.title} — miniatura ${index + 1}`} className="h-full w-full object-cover" />
+            <button key={`${image}-${index}`} type="button" onClick={() => selectImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage ? 'true' : undefined} className={`flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 text-sm font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === currentImage ? 'border-primary text-primary ring-2 ring-primary/20' : 'border-transparent text-muted-foreground opacity-65 hover:opacity-100'}`}>
+              {thumbnailImages ? (
+                <FallbackImage loading="lazy" decoding="async" blurSrc={blurFor(image)} src={image} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span aria-hidden="true">{index + 1}</span>
+              )}
             </button>
           ))}
         </div>

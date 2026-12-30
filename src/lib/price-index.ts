@@ -57,6 +57,15 @@ export interface PriceIndexHistoryRow {
   currency: string
   changedAt: string
   source: PriceHistorySource
+  /**
+   * Recorded previous price (Phase 47, for change direction in the
+   * monthly market report). Optional only so older constructed rows stay
+   * valid; the row mapper always sets it (null on the initial baseline).
+   * Absent means direction unknown — never assumed.
+   */
+  oldPrice?: number | null
+  /** Currency of oldPrice when it differed; null/absent = same as currency. */
+  oldCurrency?: string | null
 }
 
 /** Map one raw history row; null when it cannot be used honestly. */
@@ -72,6 +81,8 @@ export function priceIndexHistoryRowFromRow(row: unknown): PriceIndexHistoryRow 
     currency: entry.currency,
     changedAt: entry.changedAt,
     source: entry.source,
+    oldPrice: entry.oldPrice,
+    oldCurrency: entry.oldCurrency ?? null,
   }
 }
 

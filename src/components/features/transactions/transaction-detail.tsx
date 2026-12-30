@@ -32,6 +32,7 @@ import {
 } from '@/lib/case-file'
 import type { DealMessageSummary } from '@/lib/deal-messages'
 import { DealMessages } from './deal-messages'
+import { DealMilestonesPanel } from './deal-milestones-panel'
 const CONTROL = 'min-h-11 h-auto whitespace-normal'
 const SUMMARY = 'min-h-11 cursor-pointer py-3 font-medium'
 
@@ -321,7 +322,7 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
         {room.next_step_due_at && process.phase !== 'closed' && <span>Termen pas următor: <span className="tabular-nums">{formatTransactionDate(room.next_step_due_at)}</span></span>}
       </p>
       <nav aria-label="Secțiunile dosarului" className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-y py-3 text-sm">
-        {[['#dosar-cronologie', 'Cronologie'], ['#dosar-documente', 'Documente'], ['#dosar-vizionari', 'Vizionări'], ['#dosar-oferta', 'Ofertă'], ['#dosar-mesaje', unread > 0 ? `Mesaje · ${unread} necitite` : 'Mesaje']].map(([href, label]) =>
+        {[['#dosar-repere', 'Repere'], ['#dosar-cronologie', 'Cronologie'], ['#dosar-documente', 'Documente'], ['#dosar-vizionari', 'Vizionări'], ['#dosar-oferta', 'Ofertă'], ['#dosar-mesaje', unread > 0 ? `Mesaje · ${unread} necitite` : 'Mesaje']].map(([href, label]) =>
           <a key={href} href={href} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline">{label}</a>)}
       </nav>
       {appointments.length > 1 ? <div className="mt-4">
@@ -346,6 +347,8 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
       </ol>
       {process.target === 'viewings' && <><Button className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenViewing}>{process.actionLabel}</Button>{!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea din acest dosar pentru a continua.' : 'Acest dosar nu are încă o vizionare asociată.'}</p>}</>}
     </section>
+    <DealMilestonesPanel room={room} role={profile.role} userId={userId}
+      dealTitle={property?.title || room.title} closed={process.phase === 'closed'} />
     {process.phase === 'negotiation' && offerSection}
     {process.phase === 'contract' && documentSection}
     <div className="divide-y border-y">

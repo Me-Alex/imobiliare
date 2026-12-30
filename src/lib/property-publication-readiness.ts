@@ -194,7 +194,17 @@ function isLandType(value: unknown) {
 }
 
 function hasCoordinates(lat: unknown, lng: unknown) {
-  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
+  // Phase 43: null/'' must not pass — Number(null) is 0, which used to
+  // score listings without a pin as having one. Exactly 0,0 is the
+  // unset sentinel, and out-of-range values are not a real pin.
+  const present = (value: unknown) =>
+    (typeof value === 'number' && Number.isFinite(value))
+    || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
+  if (!present(lat) || !present(lng)) return false
+  const latNumber = Number(lat)
+  const lngNumber = Number(lng)
+  if (latNumber === 0 && lngNumber === 0) return false
+  return latNumber >= -90 && latNumber <= 90 && lngNumber >= -180 && lngNumber <= 180
 }
 
 function isActiveVirtualTour(value: unknown): boolean {
