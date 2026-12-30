@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/contexts/auth-context'
 import { syncSavedSearches } from '@/lib/shortlist-sync-client'
 import { useAppStore } from '@/store/use-app-store'
-import { ALERT_PREFERENCE_OPTIONS, describeSavedSearch, readSavedSearches, savedSearchFilterError, savedSearchNameError, updateSavedSearches } from '@/lib/saved-searches'
+import { ALERT_PREFERENCE_OPTIONS, describeSavedSearch, normalizeSavedSearchFolder, parseSavedSearchTagsInput, readSavedSearches, savedSearchFilterError, savedSearchFolderError, savedSearchNameError, updateSavedSearches } from '@/lib/saved-searches'
 import { toast } from 'sonner'
 import { v4 as uuidv4 } from 'uuid'
 import type { SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
@@ -37,6 +37,8 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('')
   const [nameError, setNameError] = useState(false)
   const [alertPreference, setAlertPreference] = useState<SavedSearchAlertPreference>('runner')
+  const [folder, setFolder] = useState('')
+  const [tags, setTags] = useState('')
   const { user } = useAuth()
   const { selectedType, selectedZone, priceRange, rooms, transaction, featuredOnly, sort, minArea, maxArea, searchQuery, virtualTourFilter, mapPolygon } = useAppStore()
   const filters: SavedSearch['filters'] = {
@@ -59,15 +61,30 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
       return
     }
     if (filterError) return
+    const parsedTags = parseSavedSearchTagsInput(tags)
+    const organizationError = savedSearchFolderError(folder) ?? parsedTags.error
+    if (organizationError) {
+      setError(organizationError)
+      return
+    }
     try {
-      const search: SavedSearch = { id: uuidv4(), name: name.trim(), filters, alertPreference, createdAt: new Date().toISOString() }
+      const normalizedFolder = normalizeSavedSearchFolder(folder)
+      const search: SavedSearch = {
+        id: uuidv4(),
+        name: name.trim(),
+        filters,
+        alertPreference,
+        ...(normalizedFolder ? { folder: normalizedFolder } : {}),
+        ...(parsedTags.tags.length ? { tags: parsedTags.tags } : {}),
+        createdAt: new Date().toISOString(),
+      }
       updateSavedSearches(current => [search, ...current])
       if (user) {
         void syncSavedSearches(user.id).then((result) => {
           toast.success(
             result.state === 'synced'
-              ? result.alertPreferenceMigrationPending
-                ? 'Căutare salvată în cont. Preferința de alertă se aplică după activarea ei în baza de date.'
+              ? result.alertPreferenceMigrationPending || result.organizationMigrationPending
+                ? 'Căutare salvată în cont. Preferința de alertă și/sau dosarul cu etichete se aplică după activarea lor în baza de date; până atunci rămân în acest browser.'
                 : 'Căutare salvată în contul tău.'
               : 'Căutare salvată în acest browser.',
           )
@@ -108,6 +125,17 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
         <p className="text-xs text-muted-foreground">
           {ALERT_PREFERENCE_OPTIONS.find(option => option.value === alertPreference)?.description}
         </p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-folder`}>Dosar (opțional)</Label>
+          <Input id={`${id}-folder`} className="min-h-11" placeholder="Ex.: Investiții" maxLength={40} value={folder} onChange={event => { setFolder(event.target.value); setError('') }} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${id}-tags`}>Etichete (opțional)</Label>
+          <Input id={`${id}-tags`} className="min-h-11" placeholder="Ex.: urgent, cu curte" value={tags} onChange={event => { setTags(event.target.value); setError('') }} />
+        </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Dosarul și etichetele sunt private și te ajută să organizezi căutările salvate. Maximum 8 etichete, separate prin virgulă.</p>
       </div>
       <div>
         <p className="mb-2 text-sm font-medium">Ce se salvează</p>

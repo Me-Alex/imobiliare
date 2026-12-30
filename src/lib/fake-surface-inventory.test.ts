@@ -149,6 +149,28 @@ describe('fake-surface inventory', () => {
     ).toBe(true)
   })
 
+  it('no unmeasured popularity labels (Phase 60 sweep)', () => {
+    // Phase 51 relabelled owner-set "featured" honestly; the footer
+    // shortcut list is static/editorial, so it must not claim measured
+    // popularity either. (URL param `populare=1`, natural-search input
+    // word and the demo `popularFor` field are not labels.)
+    expect(
+      offenders(/Căutări populare|Doar populare|oferte populare|Popular<|"Popular"/),
+    ).toEqual([])
+  })
+
+  it('new public pages are in the sitemap, bearer pages are not (Phase 60 sweep)', () => {
+    const seo = readFileSync(path.join(SRC, 'lib/seo.ts'), 'utf8')
+    expect(seo).toContain("path: '/agenti/clasament'")
+    expect(seo).toContain("path: '/reduceri-pret'")
+    expect(seo).not.toContain('document-partajat')
+    const share = readFileSync(
+      path.join(SRC, 'app/document-partajat/[token]/page.tsx'),
+      'utf8',
+    )
+    expect(share).toContain('index: false')
+  })
+
   it('no stub handlers pretending to do the work (Phase 30 sweep)', () => {
     // The unreachable appointment-workspace feature shipped a
     // console.log "simulate uploading" handler; deleted in Phase 30.

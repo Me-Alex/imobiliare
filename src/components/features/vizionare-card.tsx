@@ -15,6 +15,7 @@ import { formatDateRO } from '@/lib/utils'
 import { openDealRoomForViewing, openViewingDocuments } from '@/lib/document-navigation'
 import type { TransactionProcess } from '@/lib/transaction-process'
 import { getViewingCheckInAvailability, getViewingGuidance, type ViewingPrimaryAction, type ViewingGuidance } from '@/lib/viewing-guidance'
+import { FEEDBACK_DIMENSIONS, feedbackTagLabel, hasStructuredFeedback } from '@/lib/viewing-feedback'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,7 +80,9 @@ export function VizionareCard({
   const isActive = ['pending', 'confirmed', 'checked_in'].includes(vizionare.status)
   const isCompleted = vizionare.status === 'completed'
   const hasRating = typeof vizionare.rating === 'number' && Number.isFinite(vizionare.rating) && vizionare.rating >= 1 && vizionare.rating <= 5
-  const hasFeedback = hasRating || Boolean(vizionare.feedback?.trim())
+  const structured = vizionare.structuredFeedback
+  const hasStructured = Boolean(structured && hasStructuredFeedback(structured))
+  const hasFeedback = hasRating || Boolean(vizionare.feedback?.trim()) || hasStructured
   const canClientManage = !canManage && vizionare.clientId === currentUserId
   const canClientCancel = canClientManage && ['pending', 'confirmed'].includes(vizionare.status)
   const audience = canManage ? 'staff' : canClientManage ? 'client' : 'observer'
@@ -176,7 +179,7 @@ export function VizionareCard({
             </div>
           </div>
 
-          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">Feedbackul vizitei{hasRating ? ` · ${vizionare.rating}/5` : ''}</summary><p className="whitespace-pre-wrap break-words py-2">{vizionare.feedback || 'Fără comentarii.'}</p></details>}
+          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">Feedbackul vizitei{hasRating ? ` · ${vizionare.rating}/5` : ''}</summary><p className="whitespace-pre-wrap break-words py-2">{vizionare.feedback || 'Fără comentarii.'}</p>{canClientManage && hasStructured && structured && <div className="space-y-1 pb-2 text-muted-foreground">{FEEDBACK_DIMENSIONS.filter(dimension => structured.dimensions[dimension.key]).map(dimension => <p key={dimension.key}>{dimension.label}: {structured.dimensions[dimension.key]}/5</p>)}{structured.tags.length > 0 && <p>Etichete: {structured.tags.map(feedbackTagLabel).join(', ')}</p>}</div>}</details>}
 
           {/* Notes */}
           {vizionare.notes && !isCompleted && (

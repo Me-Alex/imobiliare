@@ -397,7 +397,7 @@ export function parseNaturalSearch(query: string, zoneNames: readonly string[]):
     if (!free(m) || filters.featuredOnly) return
     claim(m.index, m.index + m[0].length)
     filters.featuredOnly = true
-    addChip('featured', 'Doar populare', m.index, m.index + m[0].length)
+    addChip('featured', 'Doar evidențiate', m.index, m.index + m[0].length)
   })
 
   // ── Unsupported features: named honestly, left in the remainder.

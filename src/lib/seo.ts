@@ -188,6 +188,8 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/evaluare', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/calculator-ipotecar', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/agenti', priority: 0.6, changeFrequency: 'weekly' },
+  // Agent leaderboard (Phase 56); opt-in agents, per-metric rankings.
+  { path: '/agenti/clasament', priority: 0.5, changeFrequency: 'weekly' },
   // Projects index (Phase 31); detail paths only for n>=3 groups below.
   { path: '/proiecte', priority: 0.6, changeFrequency: 'weekly' },
   // Zone price index (Phase 32); one page, anchors per zone.
@@ -195,6 +197,8 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   // Monthly market report (Phase 47); one generator page, ?luna= variants
   // canonicalise to it.
   { path: '/raport-piata', priority: 0.6, changeFrequency: 'monthly' },
+  // Price-drop board (Phase 57); ?zile=90 canonicalises to the base path.
+  { path: '/reduceri-pret', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/despre-noi', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
   // English read-only foundation (Phase 9 slice 2).

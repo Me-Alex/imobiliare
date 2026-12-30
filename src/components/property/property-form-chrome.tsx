@@ -173,7 +173,7 @@ export function ListingPreviewAside({
               <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
                 <div>
                   <Label htmlFor="featured-listing" className="text-xs font-medium">Evidențiază anunțul</Label>
-                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">Afișare prioritară în selecții.</p>
+                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">Apare primul în selecția de pe pagina principală; nu schimbă ordinea din catalog și nu e contra cost.</p>
                 </div>
                 <Switch
                   id="featured-listing"

@@ -10,20 +10,40 @@ import { useAuth } from '@/contexts/auth-context'
 import { getAllProperties } from '@/lib/api'
 import { SYNC_STATE_LABELS, type ShortlistSyncState } from '@/lib/shortlist-sync'
 import {
+  pushSavedSearchAlertPreferencesBulk,
   pushSavedSearchCheck,
   pushSavedSearchDelete,
+  pushSavedSearchOrganizationsBulk,
   syncSavedSearches,
+  type BulkPushItemResult,
 } from '@/lib/shortlist-sync-client'
 import { buildCatalogUrl } from '@/lib/catalog-url'
 import { SavedSearchActions } from '@/components/saved-search-actions'
 import {
+  ALERT_PREFERENCE_OPTIONS,
+  BULK_ITEM_OUTCOME_LABELS,
+  bulkSetSavedSearchAlertPreference,
+  bulkSetSavedSearchOrganization,
   catalogStateFromSavedSearch,
   describeSavedSearch,
+  filterSavedSearchesByOrganization,
+  normalizeAlertPreference,
+  normalizeSavedSearchFolder,
+  parseSavedSearchTagsInput,
   readSavedSearches,
   SAVED_SEARCHES_UPDATED,
   savedSearchFilterError,
+  savedSearchFolderError,
+  savedSearchFolders,
+  savedSearchTags,
+  summarizeBulkItemReports,
   updateSavedSearches,
+  type BulkItemOutcome,
+  type BulkItemReport,
+  type BulkSavedSearchResult,
 } from '@/lib/saved-searches'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   diffSavedSearchCheck,
   matchReasons,
@@ -33,7 +53,7 @@ import {
   SAVED_SEARCH_CHECKS_UPDATED,
   type SavedSearchCheck,
 } from '@/lib/shortlist'
-import type { Property, SavedSearch } from '@/lib/types'
+import type { Property, SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 import { formatDateRO, formatPrice } from '@/lib/utils'
 import { useAppStore } from '@/store/use-app-store'
 
@@ -81,6 +101,15 @@ export function CautariSalvatePage() {
   const { user } = useAuth()
   const [syncState, setSyncState] = useState<ShortlistSyncState | null>(null)
   const [alertPreferencePending, setAlertPreferencePending] = useState(false)
+  const [organizationPending, setOrganizationPending] = useState(false)
+  const [folderFilter, setFolderFilter] = useState('')
+  const [tagFilter, setTagFilter] = useState('')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkReports, setBulkReports] = useState<BulkItemReport[]>([])
+  const [bulkFolder, setBulkFolder] = useState('')
+  const [bulkTags, setBulkTags] = useState('')
+  const [bulkError, setBulkError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -88,6 +117,7 @@ export function CautariSalvatePage() {
       if (!cancelled) {
         setSyncState(result.state)
         setAlertPreferencePending(result.alertPreferenceMigrationPending)
+        setOrganizationPending(result.organizationMigrationPending)
       }
     })
     return () => { cancelled = true }
@@ -119,6 +149,160 @@ export function CautariSalvatePage() {
     window.location.assign(buildCatalogUrl(catalogStateFromSavedSearch(search)))
   }
 
+  const facets = useMemo(() => savedSearchFolders(searches ?? []), [searches])
+  const tagFacets = useMemo(() => savedSearchTags(searches ?? []), [searches])
+  const visibleSearches = useMemo(
+    () =>
+      filterSavedSearchesByOrganization(searches ?? [], {
+        ...(folderFilter === 'unfiled'
+          ? { folder: null }
+          : folderFilter.startsWith('folder:')
+            ? { folder: folderFilter.slice('folder:'.length) }
+            : {}),
+        ...(tagFilter ? { tag: tagFilter } : {}),
+      }),
+    [searches, folderFilter, tagFilter],
+  )
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    )
+
+  /**
+   * Turn per-item push states into user-facing outcomes. 'local-only'
+   * with an account means no server row yet: one sync uploads the
+   * searches with their new values, and only its real result decides
+   * whether those items count as synced, pending or failed.
+   */
+  const resolveBulkOutcomes = async (
+    pushResults: BulkPushItemResult[],
+    pendingKind: 'alert' | 'organization',
+  ): Promise<Map<string, BulkItemOutcome>> => {
+    const outcomes = new Map<string, BulkItemOutcome>()
+    const needsSync: string[] = []
+    for (const result of pushResults) {
+      if (result.state === 'synced') outcomes.set(result.id, 'synced')
+      else if (result.state === 'migration-pending') {
+        outcomes.set(result.id, 'migration-pending')
+        if (pendingKind === 'alert') setAlertPreferencePending(true)
+        else setOrganizationPending(true)
+      } else if (result.state === 'signed-out') outcomes.set(result.id, 'browser-only')
+      else if (result.state === 'local-only') {
+        if (user?.id) needsSync.push(result.id)
+        else outcomes.set(result.id, 'browser-only')
+      } else outcomes.set(result.id, 'sync-error')
+    }
+    if (needsSync.length > 0 && user?.id) {
+      const sync = await syncSavedSearches(user.id)
+      setSyncState(sync.state)
+      if (sync.alertPreferenceMigrationPending) setAlertPreferencePending(true)
+      if (sync.organizationMigrationPending) setOrganizationPending(true)
+      const pending =
+        pendingKind === 'alert'
+          ? sync.alertPreferenceMigrationPending
+          : sync.organizationMigrationPending
+      for (const id of needsSync) {
+        outcomes.set(
+          id,
+          sync.state === 'synced'
+            ? pending
+              ? 'migration-pending'
+              : 'synced'
+            : sync.state === 'local-only' || sync.state === 'signed-out'
+              ? 'browser-only'
+              : 'sync-error',
+        )
+      }
+    }
+    return outcomes
+  }
+
+  const finishBulk = async (
+    local: BulkSavedSearchResult,
+    pushResults: BulkPushItemResult[],
+    pendingKind: 'alert' | 'organization',
+  ) => {
+    const outcomes = await resolveBulkOutcomes(pushResults, pendingKind)
+    const nameById = new Map((searches ?? []).map((search) => [search.id, search.name]))
+    const reports: BulkItemReport[] = selectedIds.map((id) => ({
+      id,
+      name: nameById.get(id) ?? 'Căutare negăsită',
+      outcome: local.missingIds.includes(id)
+        ? 'missing'
+        : local.unchangedIds.includes(id)
+          ? 'unchanged'
+          : (outcomes.get(id) ?? 'sync-error'),
+    }))
+    setBulkReports(reports)
+    const summary = summarizeBulkItemReports(reports)
+    if (reports.every((report) => report.outcome === 'synced' || report.outcome === 'unchanged')) {
+      toast.success(summary)
+    } else {
+      toast.warning(summary)
+    }
+  }
+
+  const bulkAlert = async (preference: SavedSearchAlertPreference) => {
+    if (bulkBusy || selectedIds.length === 0) return
+    setBulkBusy(true)
+    setBulkError('')
+    try {
+      let local: BulkSavedSearchResult | null = null
+      updateSavedSearches((current) => {
+        local = bulkSetSavedSearchAlertPreference(current, selectedIds, preference)
+        return local.list
+      })
+      if (!local) throw new Error('bulk local apply failed')
+      const applied: BulkSavedSearchResult = local
+      const pushResults = await pushSavedSearchAlertPreferencesBulk(
+        user?.id ?? null,
+        applied.changedIds.map((id) => ({ id, preference })),
+      )
+      await finishBulk(applied, pushResults, 'alert')
+    } catch {
+      toast.error('Acțiunea în bloc nu a putut fi salvată în acest browser. Nicio căutare nu a fost raportată ca actualizată.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const bulkOrganization = async () => {
+    if (bulkBusy || selectedIds.length === 0) return
+    const parsed = parseSavedSearchTagsInput(bulkTags)
+    const error = savedSearchFolderError(bulkFolder) ?? parsed.error
+    if (error) {
+      setBulkError(error)
+      return
+    }
+    setBulkBusy(true)
+    setBulkError('')
+    try {
+      const organization = {
+        ...(normalizeSavedSearchFolder(bulkFolder)
+          ? { folder: normalizeSavedSearchFolder(bulkFolder) }
+          : {}),
+        tags: parsed.tags,
+      }
+      let local: BulkSavedSearchResult | null = null
+      updateSavedSearches((current) => {
+        local = bulkSetSavedSearchOrganization(current, selectedIds, organization)
+        return local.list
+      })
+      if (!local) throw new Error('bulk local apply failed')
+      const applied: BulkSavedSearchResult = local
+      const pushResults = await pushSavedSearchOrganizationsBulk(
+        user?.id ?? null,
+        applied.changedIds.map((id) => ({ id, organization })),
+      )
+      await finishBulk(applied, pushResults, 'organization')
+    } catch {
+      toast.error('Organizarea în bloc nu a putut fi salvată în acest browser. Nicio căutare nu a fost raportată ca actualizată.')
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   const deleteSearch = (id: string) => {
     try {
       updateSavedSearches((current) => current.filter((item) => item.id !== id))
@@ -133,7 +317,7 @@ export function CautariSalvatePage() {
       <PageHero
         icon={Bookmark}
         title="Căutări salvate"
-        description="Criteriile tale salvate. Verificarea detaliată se face la vizită, aici; fiecare căutare poate fi distribuită ca link cu filtrele ei, duplicată, redenumită și setată să alerteze doar la vizită sau și la verificarea programată."
+        description="Criteriile tale salvate, organizate în dosare și cu etichete private. Verificarea detaliată se face la vizită, aici; fiecare căutare poate fi distribuită ca link cu filtrele ei, duplicată, redenumită și setată — individual sau în bloc — să alerteze doar la vizită sau și la verificarea programată."
         breadcrumb={[{ label: 'Cont', page: 'dashboard' }, { label: 'Căutări salvate' }]}
       />
       <PageContainer as="section" className="py-6 sm:py-8">
@@ -159,27 +343,206 @@ export function CautariSalvatePage() {
                 verificarea se comportă ca înainte pentru toate căutările din cont.
               </p>
             )}
+            {organizationPending && (
+              <p role="status" className="mb-4 rounded-lg border p-3 text-sm text-muted-foreground">
+                Dosarele și etichetele sunt salvate în acest browser deocamdată: se sincronizează
+                în cont după activarea lor în baza de date. Până atunci nu le regăsești pe alte
+                dispozitive.
+              </p>
+            )}
+            <div className="mb-4 grid gap-3 rounded-lg border p-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="saved-folder-filter">Filtrează după dosar</Label>
+                <select
+                  id="saved-folder-filter"
+                  className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
+                  value={folderFilter}
+                  onChange={(event) => setFolderFilter(event.target.value)}
+                >
+                  <option value="">Toate dosarele ({searches.length})</option>
+                  <option value="unfiled">Fără dosar ({facets.unfiledCount})</option>
+                  {facets.folders.map((facet) => (
+                    <option key={facet.value} value={`folder:${facet.value}`}>
+                      {facet.value} ({facet.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="saved-tag-filter">Filtrează după etichetă</Label>
+                <select
+                  id="saved-tag-filter"
+                  className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
+                  value={tagFilter}
+                  onChange={(event) => setTagFilter(event.target.value)}
+                >
+                  <option value="">Toate etichetele</option>
+                  {tagFacets.map((facet) => (
+                    <option key={facet.value} value={facet.value}>
+                      #{facet.value} ({facet.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={() => setSelectedIds(visibleSearches.map((search) => search.id))}
+                >
+                  Selectează căutările afișate ({visibleSearches.length})
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  disabled={selectedIds.length === 0}
+                  onClick={() => setSelectedIds([])}
+                >
+                  Deselectează tot
+                </Button>
+                <span className="text-sm text-muted-foreground" aria-live="polite">
+                  {selectedIds.length}{' '}
+                  {selectedIds.length === 1 ? 'căutare selectată' : 'căutări selectate'} pentru
+                  acțiuni în bloc
+                </span>
+              </div>
+            </div>
+            {selectedIds.length > 0 && (
+              <div className="mb-4 space-y-3 rounded-lg border p-4">
+                <h2 className="font-semibold">Acțiuni în bloc pentru căutările selectate</h2>
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Mod de alertă pentru toate cele selectate</p>
+                  <div className="flex flex-wrap gap-2">
+                    {ALERT_PREFERENCE_OPTIONS.map((option) => (
+                      <Button
+                        key={option.value}
+                        variant="outline"
+                        className="min-h-11"
+                        disabled={bulkBusy}
+                        onClick={() => void bulkAlert(option.value)}
+                      >
+                        Setează: {option.label}
+                      </Button>
+                    ))}
+                  </div>
+                  {ALERT_PREFERENCE_OPTIONS.map((option) => (
+                    <p key={option.value} className="text-xs text-muted-foreground">
+                      <strong>{option.label}:</strong> {option.description}
+                    </p>
+                  ))}
+                  <p className="text-xs text-muted-foreground">
+                    Rezultatul se raportează pentru fiecare căutare în parte: salvat în cont, doar
+                    în browser, în așteptarea activării sau eșuat. Nu promitem livrare la o
+                    anumită oră sau zi.
+                  </p>
+                </div>
+                <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="bulk-folder">Dosar pentru cele selectate (gol = fără dosar)</Label>
+                    <Input
+                      id="bulk-folder"
+                      className="min-h-11"
+                      value={bulkFolder}
+                      placeholder="Ex.: Investiții"
+                      onChange={(event) => {
+                        setBulkFolder(event.target.value)
+                        setBulkError('')
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="bulk-tags">
+                      Etichete pentru cele selectate (înlocuiesc etichetele actuale)
+                    </Label>
+                    <Input
+                      id="bulk-tags"
+                      className="min-h-11"
+                      value={bulkTags}
+                      placeholder="Ex.: urgent, cu curte"
+                      aria-invalid={!!bulkError}
+                      aria-describedby={bulkError ? 'bulk-org-error' : undefined}
+                      onChange={(event) => {
+                        setBulkTags(event.target.value)
+                        setBulkError('')
+                      }}
+                    />
+                  </div>
+                </div>
+                {bulkError && (
+                  <p id="bulk-org-error" role="alert" className="text-sm text-destructive">
+                    {bulkError}
+                  </p>
+                )}
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  disabled={bulkBusy}
+                  onClick={() => void bulkOrganization()}
+                >
+                  {bulkBusy ? 'Se aplică…' : 'Aplică dosarul și etichetele în bloc'}
+                </Button>
+              </div>
+            )}
+            {bulkReports.length > 0 && (
+              <div className="mb-4 rounded-lg border p-4" aria-live="polite">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-semibold">Rezultatul acțiunii în bloc</h2>
+                  <Button variant="ghost" className="min-h-11" onClick={() => setBulkReports([])}>
+                    Închide raportul
+                  </Button>
+                </div>
+                <p className="mt-1 text-sm">{summarizeBulkItemReports(bulkReports)}</p>
+                <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+                  {bulkReports.map((report) => (
+                    <li key={report.id}>
+                      „{report.name}”: {BULK_ITEM_OUTCOME_LABELS[report.outcome]}.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {catalogueError && (
               <p role="alert" className="mb-4 rounded-lg border border-destructive/40 p-3 text-sm text-destructive">
                 Potrivirile nu au putut fi calculate acum. Căutările salvate rămân valabile și se
                 pot deschide în catalog.
               </p>
             )}
-            <ul className="grid gap-4 md:grid-cols-2">
-              {searches.map((search) => (
-                <SavedSearchCard
-                  key={search.id}
-                  search={search}
-                  catalogue={catalogue}
-                  check={checks[search.id]}
-                  onOpen={() => openSearch(search)}
-                  onDelete={() => deleteSearch(search.id)}
-                  userId={user?.id ?? null}
-                  onSyncState={setSyncState}
-                  onAlertPreferencePending={() => setAlertPreferencePending(true)}
-                />
-              ))}
-            </ul>
+            {visibleSearches.length === 0 ? (
+              <PageState
+                compact
+                title="Nicio căutare în acest filtru"
+                description="Nicio căutare salvată nu are dosarul sau eticheta aleasă. Căutările nu au fost șterse."
+                action={
+                  <Button
+                    onClick={() => {
+                      setFolderFilter('')
+                      setTagFilter('')
+                    }}
+                  >
+                    Arată toate căutările
+                  </Button>
+                }
+              />
+            ) : (
+              <ul className="grid gap-4 md:grid-cols-2">
+                {visibleSearches.map((search) => (
+                  <SavedSearchCard
+                    key={search.id}
+                    search={search}
+                    catalogue={catalogue}
+                    check={checks[search.id]}
+                    onOpen={() => openSearch(search)}
+                    onDelete={() => deleteSearch(search.id)}
+                    userId={user?.id ?? null}
+                    onSyncState={setSyncState}
+                    onAlertPreferencePending={() => setAlertPreferencePending(true)}
+                    onOrganizationPending={() => setOrganizationPending(true)}
+                    selected={selectedIds.includes(search.id)}
+                    onToggleSelected={() => toggleSelected(search.id)}
+                  />
+                ))}
+              </ul>
+            )}
           </>
         )}
       </PageContainer>
@@ -196,6 +559,9 @@ function SavedSearchCard({
   userId,
   onSyncState,
   onAlertPreferencePending,
+  onOrganizationPending,
+  selected,
+  onToggleSelected,
 }: {
   search: SavedSearch
   catalogue: Property[] | null
@@ -205,6 +571,9 @@ function SavedSearchCard({
   userId: string | null
   onSyncState: (state: ShortlistSyncState) => void
   onAlertPreferencePending: () => void
+  onOrganizationPending: () => void
+  selected: boolean
+  onToggleSelected: () => void
 }) {
   const matches = useMemo(() => {
     if (!catalogue) return null
@@ -222,7 +591,25 @@ function SavedSearchCard({
   return (
     <li className="rounded-lg border bg-card p-5">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="font-semibold">{search.name}</h2>
+        <div className="min-w-0">
+          <h2 className="font-semibold">{search.name}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Alertă:{' '}
+            {normalizeAlertPreference(search.alertPreference) === 'visit-only'
+              ? 'doar la vizită (manual)'
+              : 'la verificarea programată (fără cadență garantată)'}
+          </p>
+          <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={selected}
+              onChange={onToggleSelected}
+              aria-label={`Selectează căutarea „${search.name}” pentru acțiuni în bloc`}
+            />
+            Selectează pentru acțiuni în bloc
+          </label>
+        </div>
         <Button
           variant="ghost"
           size="icon"
@@ -350,7 +737,9 @@ function SavedSearchCard({
           userId={userId}
           onSyncState={onSyncState}
           onAlertPreferencePending={onAlertPreferencePending}
+          onOrganizationPending={onOrganizationPending}
           showAlertPreference
+          showOrganization
         />
       </div>
     </li>

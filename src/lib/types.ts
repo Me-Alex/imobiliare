@@ -2,6 +2,7 @@ import type { PriceHistoryEntry } from './price-history'
 import type { PropertyPriceRange } from './property-price-range'
 import type { PropertyTrustFields } from './trust-fields'
 import type { VirtualTour } from '@/lib/virtual-tours'
+import type { StructuredViewingFeedback } from '@/lib/viewing-feedback'
 
 // Vizionare (viewing appointment)
 export interface Vizionare {
@@ -33,6 +34,8 @@ export interface Vizionare {
   rating?: number
   feedback?: string
   wouldProceed?: boolean
+  /** Phase 53 structured dimensions/tags; absent pre-migration or when not recorded. */
+  structuredFeedback?: StructuredViewingFeedback
   completedAt?: string
   checkedInAt?: string
   cancellationReason?: string
@@ -151,6 +154,12 @@ export interface ViewingDocument {
   consumerContract: boolean
   fiscalRegistrationDueAt: string | null
   retentionUntil: string | null
+  /** Phase 55 owner-declared validity end; null = unknown, never invented. */
+  expiresAt: string | null
+  /** Phase 55: the document this record replaces, if it is a new version. */
+  supersedesDocumentId: string | null
+  /** Transient: upload landed pre-migration, vault fields not recorded. */
+  vaultFieldsPending?: boolean
   signers: DocumentSigner[]
   events: DocumentEvent[]
 }
@@ -386,6 +395,13 @@ export interface SavedSearch {
    * runner is invoked).
    */
   alertPreference?: SavedSearchAlertPreference
+  /**
+   * Organization (Phase 52): one optional folder name and up to 8 tags.
+   * Private like the criteria — never in share links, email or logs.
+   * Absent in older saved searches (= no folder, no tags).
+   */
+  folder?: string
+  tags?: string[]
   createdAt: string
 }
 

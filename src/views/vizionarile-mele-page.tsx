@@ -211,14 +211,17 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     if (['pending', 'confirmed'].includes(viewing.status)) setRescheduleRequest(viewing)
     else void reschedule(viewing)
   }
-  const saveFeedback = async (input: { rating: number | null; feedback: string; wouldProceed: boolean }) => {
+  const saveFeedback = async (input: Parameters<typeof saveViewingFeedback>[1]) => {
     if (!feedbackVizionare) throw new Error('Selectează vizionarea din nou.')
     const id = feedbackVizionare.id
     if (!beginAction(id)) throw new Error('O actualizare este deja în curs.')
     try {
-      await saveViewingFeedback(id, input)
+      const result = await saveViewingFeedback(id, input)
       if (!alive.current) return
-      setVizionari(items => items.map(item => item.id === id ? { ...item, rating: input.rating ?? undefined, feedback: input.feedback.trim(), wouldProceed: input.wouldProceed } : item))
+      setVizionari(items => items.map(item => item.id === id ? { ...item, rating: input.rating ?? undefined, feedback: input.feedback.trim(), wouldProceed: input.wouldProceed, structuredFeedback: result.structuredSaved ? input.structured : item.structuredFeedback } : item))
+      if (!result.structuredSaved) {
+        toast.warning('Decizia și comentariul au fost salvate. Evaluările pe dimensiuni și etichetele se vor putea salva după activarea lor în baza de date.', { id: 'viewing-feedback-pending' })
+      }
       void refreshViewings()
     } finally { endAction(id) }
   }

@@ -12,7 +12,13 @@ import {
   buildSavedSearchShareUrl,
   duplicateSavedSearch,
   normalizeAlertPreference,
+  normalizeSavedSearchFolder,
+  normalizeSavedSearchTags,
+  parseSavedSearchTagsInput,
   readSavedSearches,
+  savedSearchFolderError,
+  SAVED_SEARCH_FOLDER_MAX,
+  setSavedSearchOrganization,
   renameSavedSearch,
   savedSearchNameError,
   savedSearchShareError,
@@ -22,6 +28,7 @@ import {
 } from '@/lib/saved-searches'
 import {
   pushSavedSearchAlertPreference,
+  pushSavedSearchOrganization,
   pushSavedSearchRename,
   syncSavedSearches,
 } from '@/lib/shortlist-sync-client'
@@ -34,8 +41,12 @@ interface SavedSearchActionsProps {
   onSyncState?: (state: ShortlistSyncState) => void
   /** Called when the preference cannot reach the database yet. */
   onAlertPreferencePending?: () => void
+  /** Called when folder/tags cannot reach the database yet (Phase 52). */
+  onOrganizationPending?: () => void
   /** The panel stays compact; the page shows the full preference control. */
   showAlertPreference?: boolean
+  /** The page shows the folder/tags editor; the panel only lists them. */
+  showOrganization?: boolean
 }
 
 /**
@@ -54,13 +65,18 @@ export function SavedSearchActions({
   userId,
   onSyncState,
   onAlertPreferencePending,
+  onOrganizationPending,
   showAlertPreference = false,
+  showOrganization = false,
 }: SavedSearchActionsProps) {
   const id = useId()
   const [editing, setEditing] = useState(false)
   const [draftName, setDraftName] = useState(search.name)
   const [nameError, setNameError] = useState('')
   const [manualUrl, setManualUrl] = useState('')
+  const [draftFolder, setDraftFolder] = useState(search.folder ?? '')
+  const [draftTags, setDraftTags] = useState((search.tags ?? []).join(', '))
+  const [organizationError, setOrganizationError] = useState('')
   const preference = normalizeAlertPreference(search.alertPreference)
   const preferenceOption = ALERT_PREFERENCE_OPTIONS.find(
     (option) => option.value === preference,
@@ -108,6 +124,7 @@ export function SavedSearchActions({
         void syncSavedSearches(userId).then((result) => {
           onSyncState?.(result.state)
           if (result.alertPreferenceMigrationPending) onAlertPreferencePending?.()
+          if (result.organizationMigrationPending) onOrganizationPending?.()
         })
       }
     } catch {
@@ -142,6 +159,7 @@ export function SavedSearchActions({
       const result = await syncSavedSearches(userId)
       onSyncState?.(result.state)
       if (result.alertPreferenceMigrationPending) onAlertPreferencePending?.()
+      if (result.organizationMigrationPending) onOrganizationPending?.()
       toast.success('Căutare redenumită.')
     } else if (state === 'synced' || state === 'signed-out' || state === 'local-only') {
       if (state === 'synced') onSyncState?.(state)
@@ -173,6 +191,7 @@ export function SavedSearchActions({
     } else if (state === 'local-only' && userId) {
       const result = await syncSavedSearches(userId)
       onSyncState?.(result.state)
+      if (result.organizationMigrationPending) onOrganizationPending?.()
       if (result.alertPreferenceMigrationPending) {
         onAlertPreferencePending?.()
         toast.warning('Preferință salvată în acest browser; activarea în baza de date e în așteptare.')
@@ -186,6 +205,58 @@ export function SavedSearchActions({
       toast.warning('Preferință salvată în acest browser; sincronizarea în cont nu a reușit acum.')
     }
   }
+
+  async function handleOrganization() {
+    const folderError = savedSearchFolderError(draftFolder)
+    const parsed = parseSavedSearchTagsInput(draftTags)
+    const error = folderError ?? parsed.error
+    if (error) {
+      setOrganizationError(error)
+      return
+    }
+    setOrganizationError('')
+    const organization = {
+      ...(normalizeSavedSearchFolder(draftFolder)
+        ? { folder: normalizeSavedSearchFolder(draftFolder) }
+        : {}),
+      tags: parsed.tags,
+    }
+    try {
+      updateSavedSearches((list) => setSavedSearchOrganization(list, search.id, organization) ?? list)
+    } catch {
+      setOrganizationError('Organizarea nu a putut fi salvată în acest browser.')
+      return
+    }
+    const state = await pushSavedSearchOrganization(userId, search.id, organization)
+    if (state === 'synced') {
+      onSyncState?.(state)
+      toast.success('Dosar și etichete salvate în cont.')
+    } else if (state === 'migration-pending') {
+      onOrganizationPending?.()
+      toast.warning(
+        'Dosar și etichete salvate în acest browser. Se sincronizează în cont după activarea lor în baza de date.',
+      )
+    } else if (state === 'local-only' && userId) {
+      const result = await syncSavedSearches(userId)
+      onSyncState?.(result.state)
+      if (result.organizationMigrationPending) {
+        onOrganizationPending?.()
+        toast.warning('Organizare salvată în acest browser; activarea în baza de date e în așteptare.')
+      } else if (result.state === 'synced') {
+        toast.success('Dosar și etichete salvate.')
+      } else {
+        toast.warning('Organizare salvată în acest browser; sincronizarea în cont nu a reușit acum.')
+      }
+    } else if (state === 'signed-out' || state === 'local-only') {
+      toast.success('Dosar și etichete salvate în acest browser.')
+    } else {
+      onSyncState?.(state)
+      toast.warning('Organizare salvată în acest browser; sincronizarea în cont nu a reușit acum.')
+    }
+  }
+
+  const folder = normalizeSavedSearchFolder(search.folder)
+  const tags = normalizeSavedSearchTags(search.tags)
 
   return (
     <div className="space-y-3">
@@ -293,6 +364,66 @@ export function SavedSearchActions({
           {preferenceOption && (
             <p className="text-xs text-muted-foreground">{preferenceOption.description}</p>
           )}
+        </div>
+      )}
+      {(folder || tags.length > 0) && (
+        <p className="flex flex-wrap gap-1.5 text-xs" aria-label="Organizare">
+          {folder && (
+            <span className="rounded-sm border px-1.5 py-0.5 font-medium">Dosar: {folder}</span>
+          )}
+          {tags.map((tag) => (
+            <span key={tag} className="rounded-sm bg-muted px-1.5 py-0.5">
+              #{tag}
+            </span>
+          ))}
+        </p>
+      )}
+      {showOrganization && (
+        <div className="space-y-2">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label htmlFor={`${id}-folder`}>Dosar (opțional)</Label>
+              <Input
+                id={`${id}-folder`}
+                className="min-h-11"
+                value={draftFolder}
+                maxLength={SAVED_SEARCH_FOLDER_MAX}
+                placeholder="Ex.: Investiții"
+                onChange={(event) => {
+                  setDraftFolder(event.target.value)
+                  setOrganizationError('')
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={`${id}-tags`}>Etichete (separate prin virgulă)</Label>
+              <Input
+                id={`${id}-tags`}
+                className="min-h-11"
+                value={draftTags}
+                placeholder="Ex.: urgent, cu curte"
+                aria-invalid={!!organizationError}
+                aria-describedby={organizationError ? `${id}-org-error` : undefined}
+                onChange={(event) => {
+                  setDraftTags(event.target.value)
+                  setOrganizationError('')
+                }}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Dosarul și etichetele sunt private: nu intră în linkul de distribuire și nu se trimit
+            prin e-mail. Maximum 8 etichete, fiecare de maximum 24 de caractere. Lasă gol ca să
+            scoți căutarea din dosar sau să-i ștergi etichetele.
+          </p>
+          {organizationError && (
+            <p id={`${id}-org-error`} role="alert" className="text-sm text-destructive">
+              {organizationError}
+            </p>
+          )}
+          <Button variant="outline" className="min-h-11" onClick={() => void handleOrganization()}>
+            Salvează organizarea
+          </Button>
         </div>
       )}
     </div>

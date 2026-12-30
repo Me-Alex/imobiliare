@@ -91,7 +91,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{typeLabels[property.type] || property.type}</Badge>
               <Badge variant="secondary">{property.transaction === 'SALE' ? 'Vânzare' : 'Închiriere'}</Badge>
-              {property.featured && <Badge className="bg-amber-700 text-white border-0">Popular</Badge>}
+              {property.featured && <Badge className="bg-amber-700 text-white border-0">Evidențiat de proprietar</Badge>}
             </div>
             <DialogTitle className="text-2xl">{property.title}</DialogTitle>
             <DialogDescription className="flex items-center gap-1.5 text-base">

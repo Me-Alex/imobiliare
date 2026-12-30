@@ -49,6 +49,8 @@ interface PropertyMapViewProps {
   onPolygonChange?: (polygon: MapPolygon | null) => void
   commuteDestination?: CommutePoint | null
   onCommuteDestinationChange?: (d: CommutePoint | null) => void
+  commuteDestination2?: CommutePoint | null
+  onCommuteDestination2Change?: (d: CommutePoint | null) => void
   /** Catalog zone filter for the keyboard list alternative (Phase 28). */
   zoneFilter?: string
   onZoneFilterChange?: (zone: string) => void
@@ -115,6 +117,8 @@ export function PropertyMapView({
   onPolygonChange,
   commuteDestination = null,
   onCommuteDestinationChange,
+  commuteDestination2 = null,
+  onCommuteDestination2Change,
   zoneFilter = '',
   onZoneFilterChange,
   className = 'h-[520px]',
@@ -137,8 +141,9 @@ export function PropertyMapView({
   const [tileError, setTileError] = useState(false)
   const [pendingBounds, setPendingBounds] = useState<MapBounds | null>(null)
   const [radiusMode, setRadiusMode] = useState(false)
-  const [destinationMode, setDestinationMode] = useState(false)
-  const destinationMarkerRef = useRef<Leaflet.CircleMarker | null>(null)
+  // Which destination the next map click sets (Phase 58: two destinations).
+  const [destinationMode, setDestinationMode] = useState<'first' | 'second' | null>(null)
+  const destinationMarkerRef = useRef<Leaflet.LayerGroup | null>(null)
   const bandLayerRef = useRef<Leaflet.LayerGroup | null>(null)
   const heatLayerRef = useRef<Leaflet.LayerGroup | null>(null)
   const [bandsOn, setBandsOn] = useState(false)
@@ -161,10 +166,10 @@ export function PropertyMapView({
   const heat = useMemo(() => (heatOn ? heatSummary(properties) : null), [heatOn, properties])
   const withoutCoordinates = useMemo(() => countWithoutCoordinates(properties), [properties])
 
-  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange })
+  const callbacksRef = useRef({ onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange, onCommuteDestination2Change })
   useEffect(() => {
-    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange }
-  }, [onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange])
+    callbacksRef.current = { onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange, onCommuteDestination2Change }
+  }, [onPinHover, onPinSelect, onRadiusChange, onPolygonChange, onCommuteDestinationChange, onCommuteDestination2Change])
   const radiusModeRef = useRef(radiusMode)
   useEffect(() => {
     radiusModeRef.current = radiusMode
@@ -232,10 +237,13 @@ export function PropertyMapView({
             return
           }
           if (destinationModeRef.current) {
-            callbacksRef.current.onCommuteDestinationChange?.(
-              normalizeCommutePoint({ lat: event.latlng.lat, lng: event.latlng.lng }),
-            )
-            setDestinationMode(false)
+            const point = normalizeCommutePoint({ lat: event.latlng.lat, lng: event.latlng.lng })
+            if (destinationModeRef.current === 'second') {
+              callbacksRef.current.onCommuteDestination2Change?.(point)
+            } else {
+              callbacksRef.current.onCommuteDestinationChange?.(point)
+            }
+            setDestinationMode(null)
             return
           }
           if (!radiusModeRef.current) return
@@ -477,19 +485,35 @@ export function PropertyMapView({
     draftLayerRef.current = group
   }, [mapReady, drawMode, draft])
 
-  // ── Commute destination marker ──
+  // ── Commute destination markers (Phase 58: up to two, labelled) ──
   useEffect(() => {
     const L = leafletRef.current
     const map = mapRef.current
     if (!mapReady || !L || !map) return
     destinationMarkerRef.current?.remove()
     destinationMarkerRef.current = null
-    if (!commuteDestination) return
-    destinationMarkerRef.current = L.circleMarker(
-      [commuteDestination.lat, commuteDestination.lng],
-      { radius: 9, color: '#7c2d12', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 },
-    ).bindTooltip('Destinație (timp de drum cu mașina)', { direction: 'top' }).addTo(map)
-  }, [mapReady, commuteDestination])
+    if (!commuteDestination && !commuteDestination2) return
+    const group = L.layerGroup()
+    if (commuteDestination) {
+      L.circleMarker(
+        [commuteDestination.lat, commuteDestination.lng],
+        { radius: 9, color: '#7c2d12', weight: 3, fillColor: '#f59e0b', fillOpacity: 1 },
+      ).bindTooltip(
+        commuteDestination2
+          ? 'Destinația 1 (timp de drum cu mașina)'
+          : 'Destinație (timp de drum cu mașina)',
+        { direction: 'top' },
+      ).addTo(group)
+    }
+    if (commuteDestination2) {
+      L.circleMarker(
+        [commuteDestination2.lat, commuteDestination2.lng],
+        { radius: 9, color: '#134e4a', weight: 3, fillColor: '#2dd4bf', fillOpacity: 1 },
+      ).bindTooltip('Destinația 2 (timp de drum cu mașina)', { direction: 'top' }).addTo(group)
+    }
+    group.addTo(map)
+    destinationMarkerRef.current = group
+  }, [mapReady, commuteDestination, commuteDestination2])
 
   // ── Straight-line radius bands (Phase 22; NOT travel time) ──
   useEffect(() => {
@@ -647,7 +671,7 @@ export function PropertyMapView({
                 variant={radiusMode ? 'default' : 'outline'}
                 className="bg-card shadow-sm"
                 aria-pressed={radiusMode}
-                onClick={() => { cancelDraw(); setDestinationMode(false); setRadiusMode((value) => !value) }}
+                onClick={() => { cancelDraw(); setDestinationMode(null); setRadiusMode((value) => !value) }}
               >
                 <CircleDashed className="h-3.5 w-3.5" aria-hidden="true" />
                 Rază
@@ -674,14 +698,27 @@ export function PropertyMapView({
               {onCommuteDestinationChange && (
                 <Button
                   size="sm"
-                  variant={destinationMode ? 'default' : 'outline'}
+                  variant={destinationMode === 'first' ? 'default' : 'outline'}
                   className="bg-card shadow-sm"
-                  aria-pressed={destinationMode}
-                  aria-label="Alege destinația pentru timpul de drum cu mașina. Alternativ, introdu coordonatele în panoul de sub filtre."
-                  onClick={() => { cancelDraw(); setRadiusMode(false); setDestinationMode((v) => !v) }}
+                  aria-pressed={destinationMode === 'first'}
+                  aria-label="Alege prima destinație pentru timpul de drum cu mașina. Alternativ, introdu coordonatele în panoul de sub filtre."
+                  onClick={() => { cancelDraw(); setRadiusMode(false); setDestinationMode((v) => (v === 'first' ? null : 'first')) }}
                 >
                   <Car className="h-3.5 w-3.5" aria-hidden="true" />
-                  Destinație
+                  Destinație 1
+                </Button>
+              )}
+              {onCommuteDestination2Change && commuteDestination && (
+                <Button
+                  size="sm"
+                  variant={destinationMode === 'second' ? 'default' : 'outline'}
+                  className="bg-card shadow-sm"
+                  aria-pressed={destinationMode === 'second'}
+                  aria-label="Alege a doua destinație pentru timpul de drum cu mașina. Alternativ, introdu coordonatele în panoul de sub filtre."
+                  onClick={() => { cancelDraw(); setRadiusMode(false); setDestinationMode((v) => (v === 'second' ? null : 'second')) }}
+                >
+                  <Car className="h-3.5 w-3.5" aria-hidden="true" />
+                  Destinație 2
                 </Button>
               )}
               <Button
@@ -738,7 +775,7 @@ export function PropertyMapView({
               )}
               {destinationMode && (
                 <span className="rounded-md border bg-card px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm" role="status">
-                  Apasă pe hartă pentru a alege destinația.
+                  Apasă pe hartă pentru a alege {destinationMode === 'second' ? 'a doua destinație' : 'prima destinație'}.
                 </span>
               )}
               {drawMode && (

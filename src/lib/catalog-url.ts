@@ -1,7 +1,9 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
 import {
-  isValidCommutePoint, normalizeCommutePoint, parseDestinationParam,
-  parseMaxMinutesParam, serializeDestinationParam, type CommutePoint,
+  commuteSortModeForSort, isValidCommutePoint, normalizeCommutePoint,
+  parseCommuteFilterModeParam, parseDestinationParam, parseMaxMinutesParam,
+  serializeDestinationParam, COMMUTE_MAX_SUM_MINUTES,
+  type CommuteFilterMode, type CommutePoint,
 } from '@/lib/commute'
 import {
   isValidBounds,
@@ -50,8 +52,14 @@ export interface CatalogFilterState {
   mapPolygon: MapPolygon | null
   /** Commute destination (destinatie=lat,lng), driving only. */
   commuteDestination: CommutePoint | null
-  /** Max driving minutes (timp-max=5..180); needs destination. */
+  /** Max driving minutes (timp-max=5..180; total cap up to 360 in sum mode). */
   commuteMaxMinutes: number | null
+  /** Optional second destination (destinatie-2=lat,lng), Phase 58. */
+  commuteDestination2: CommutePoint | null
+  /** Max driving minutes to destination 2 (timp-max-2); each-mode only. */
+  commuteMaxMinutes2: number | null
+  /** Combined filter mode (mod-timp=fiecare|suma); suma needs destination 2. */
+  commuteFilterMode: CommuteFilterMode
 }
 
 export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
@@ -74,6 +82,9 @@ export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
   mapPolygon: null,
   commuteDestination: null,
   commuteMaxMinutes: null,
+  commuteDestination2: null,
+  commuteMaxMinutes2: null,
+  commuteFilterMode: 'each',
 }
 
 const TYPE_TO_PARAM: Record<string, string> = {
@@ -106,6 +117,9 @@ const SORT_TO_PARAM: Record<string, string> = {
   areaDesc: 'suprafata',
   newest: 'cele-mai-noi',
   commuteAsc: 'timp-drum',
+  commute2Asc: 'timp-drum-2',
+  commuteSumAsc: 'timp-drum-suma',
+  commuteMaxAsc: 'timp-drum-maxim',
 }
 const PARAM_TO_SORT: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SORT_TO_PARAM).map(([value, param]) => [param, value])),
@@ -183,9 +197,40 @@ export function parseCatalogParams(params: URLSearchParams): CatalogFilterState 
   state.mapBounds = parseMapBounds(params.get('zona-vizibila'))
   state.mapRadius = parseMapRadius(params.get('raza'))
   state.mapPolygon = parsePolygonParam(params.get('poligon'))
-  state.commuteDestination = parseDestinationParam(params.get('destinatie'))
-  state.commuteMaxMinutes = state.commuteDestination ? parseMaxMinutesParam(params.get('timp-max')) : null
-  if (state.sort === 'commuteAsc' && !state.commuteDestination) state.sort = ''
+  // Phase 58 two destinations. A lone destinatie-2 is promoted to the
+  // (single) destination — with its timp-max-2 — rather than dropped, so
+  // hand-edited/shared links keep working. mod-timp=suma and the combined
+  // sorts need both destinations; without the second they fall back to the
+  // single-destination behaviour instead of silently filtering on nothing.
+  let destination = parseDestinationParam(params.get('destinatie'))
+  let destination2 = parseDestinationParam(params.get('destinatie-2'))
+  let promoted = false
+  if (!destination && destination2) {
+    destination = destination2
+    destination2 = null
+    promoted = true
+  }
+  state.commuteDestination = destination
+  state.commuteDestination2 = destination2
+  state.commuteFilterMode = destination2
+    ? parseCommuteFilterModeParam(params.get('mod-timp'))
+    : 'each'
+  const sumMode = state.commuteFilterMode === 'sum'
+  state.commuteMaxMinutes = destination
+    ? parseMaxMinutesParam(params.get('timp-max'), sumMode ? COMMUTE_MAX_SUM_MINUTES : undefined)
+      ?? (promoted ? parseMaxMinutesParam(params.get('timp-max-2')) : null)
+    : null
+  // In sum mode timp-max is the total cap; a per-leg timp-max-2 would be
+  // ambiguous, so it is dropped (the panel discloses this when switching).
+  state.commuteMaxMinutes2 = destination2 && !sumMode
+    ? parseMaxMinutesParam(params.get('timp-max-2'))
+    : null
+  const commuteSortMode = commuteSortModeForSort(state.sort)
+  if (commuteSortMode !== null && commuteSortMode !== 'first' && !destination2) {
+    state.sort = destination ? 'commuteAsc' : ''
+  } else if (commuteSortMode === 'first' && !destination) {
+    state.sort = ''
+  }
 
   return state
 }
@@ -205,7 +250,12 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (state.maxArea) params.set('suprafata-max', state.maxArea)
   if (state.featuredOnly) params.set('populare', '1')
   if (state.virtualTourFilter !== 'all') params.set('tur-virtual', state.virtualTourFilter === 'with' ? 'cu' : 'fara')
-  const sortParam = state.sort && (state.sort !== 'commuteAsc' || isValidCommutePoint(state.commuteDestination)) ? SORT_TO_PARAM[state.sort] : undefined
+  const sortMode = commuteSortModeForSort(state.sort)
+  const sortUsable = sortMode === null
+    || (sortMode === 'first'
+      ? isValidCommutePoint(state.commuteDestination)
+      : isValidCommutePoint(state.commuteDestination) && isValidCommutePoint(state.commuteDestination2))
+  const sortParam = state.sort && sortUsable ? SORT_TO_PARAM[state.sort] : undefined
   if (sortParam) params.set('sortare', sortParam)
   if (state.splitViewMode) params.set('vizualizare', 'impartit')
   else if (state.mapViewMode) params.set('vizualizare', 'harta')
@@ -224,6 +274,14 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (isValidCommutePoint(state.commuteDestination)) {
     params.set('destinatie', serializeDestinationParam(normalizeCommutePoint(state.commuteDestination)))
     if (state.commuteMaxMinutes !== null) params.set('timp-max', String(state.commuteMaxMinutes))
+    if (isValidCommutePoint(state.commuteDestination2)) {
+      params.set('destinatie-2', serializeDestinationParam(normalizeCommutePoint(state.commuteDestination2)))
+      if (state.commuteFilterMode === 'sum') {
+        params.set('mod-timp', 'suma')
+      } else if (state.commuteMaxMinutes2 !== null) {
+        params.set('timp-max-2', String(state.commuteMaxMinutes2))
+      }
+    }
   }
   return params
 }

@@ -52,6 +52,14 @@ export default async function AgentsPage() {
           Statisticile sunt calculate din anunțurile sale publicate, cu mărimea
           eșantionului afișată; datele de contact personale nu sunt publice.
         </p>
+        <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">
+          Aceiași agenți pot fi comparați în{' '}
+          <Link href="/agenti/clasament" className="text-foreground hover:underline">
+            clasamentul pe indicatori separați
+          </Link>
+          , unde fiecare clasare cere un eșantion minim și nimeni nu este
+          clasat sub prag.
+        </p>
         {agents.length === 0 ? (
           <p className="mt-10 rounded-lg border border-dashed border-border bg-card p-6 text-sm leading-relaxed text-muted-foreground">
             {unavailable

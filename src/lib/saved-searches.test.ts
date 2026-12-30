@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ALERT_PREFERENCE_OPTIONS,
+  bulkSetSavedSearchAlertPreference,
+  bulkSetSavedSearchOrganization,
+  filterSavedSearchesByOrganization,
+  normalizeSavedSearchFolder,
+  normalizeSavedSearchTags,
+  parseSavedSearchTagsInput,
+  savedSearchFolders,
+  savedSearchTags,
+  summarizeBulkItemReports,
   buildSavedSearchShareUrl,
   describeSavedSearch,
   duplicateSavedSearch,
@@ -29,7 +38,7 @@ describe('saved search criteria', () => {
   })
   it('describes criteria omitted by the old panel, including ordering', () => {
     expect(describeSavedSearch({ searchQuery: 'curte', minArea: '50', maxArea: '150', featuredOnly: true, virtualTourFilter: 'without', sort: 'priceAsc' })).toEqual([
-      'Cuvinte: „curte”', 'Suprafață: 50–150 m²', 'Doar populare', 'Fără tur virtual', 'Ordine: Preț crescător',
+      'Cuvinte: „curte”', 'Suprafață: 50–150 m²', 'Doar evidențiate', 'Fără tur virtual', 'Ordine: Preț crescător',
     ])
   })
   it('prevents inverted or nonnumeric bounds while accepting zero and unlimited', () => {
@@ -230,5 +239,127 @@ describe('alert preference honesty (Phase 23)', () => {
     raw = JSON.stringify([{ ...search('a'), alertPreference: 'daily' }])
     expect(() => readSavedSearches()).toThrow()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('Phase 52 folders/tags organization', () => {
+  const organized = (id: string, folder?: string, tags?: string[]): SavedSearch => ({
+    ...search(id),
+    ...(folder ? { folder } : {}),
+    ...(tags ? { tags } : {}),
+  })
+
+  it('normalizes folder and tags (trim, collapse, dedupe ro case-insensitive, caps)', () => {
+    expect(normalizeSavedSearchFolder('  Investiții   2027 ')).toBe('Investiții 2027')
+    expect(normalizeSavedSearchFolder('   ')).toBeUndefined()
+    expect(normalizeSavedSearchFolder(42)).toBeUndefined()
+    expect(normalizeSavedSearchTags([' Urgent ', 'urgent', '', 'a'.repeat(25), 7, 'Cu curte']))
+      .toEqual(['Urgent', 'Cu curte'])
+    expect(normalizeSavedSearchTags(Array.from({ length: 12 }, (_, i) => `t${i}`))).toHaveLength(8)
+    expect(normalizeSavedSearchTags('urgent')).toEqual([])
+  })
+
+  it('parses tags input refusing overlong/too many instead of truncating silently', () => {
+    expect(parseSavedSearchTagsInput('urgent, Cu curte, URGENT')).toEqual({
+      tags: ['urgent', 'Cu curte'],
+      error: null,
+    })
+    expect(parseSavedSearchTagsInput('a'.repeat(25)).error).toContain('maximum 24')
+    expect(parseSavedSearchTagsInput('1,2,3,4,5,6,7,8,9').error).toContain('maximum 8')
+    expect(parseSavedSearchTagsInput('')).toEqual({ tags: [], error: null })
+  })
+
+  it('facets and filter by folder (incl. unfiled) and tag', () => {
+    const list = [
+      organized('a', 'Investiții', ['urgent']),
+      organized('b', 'Investiții', ['Cu curte']),
+      organized('c', undefined, ['URGENT']),
+      organized('d'),
+    ]
+    expect(savedSearchFolders(list)).toEqual({
+      folders: [{ value: 'Investiții', count: 2 }],
+      unfiledCount: 2,
+    })
+    expect(savedSearchTags(list)).toContainEqual({ value: 'urgent', count: 1 })
+    expect(filterSavedSearchesByOrganization(list, { folder: 'Investiții' }).map((s) => s.id)).toEqual(['a', 'b'])
+    expect(filterSavedSearchesByOrganization(list, { folder: null }).map((s) => s.id)).toEqual(['c', 'd'])
+    expect(filterSavedSearchesByOrganization(list, { tag: 'urgent' }).map((s) => s.id)).toEqual(['a', 'c'])
+    expect(filterSavedSearchesByOrganization(list, {})).toHaveLength(4)
+  })
+
+  it('bulk organization replaces, reports changed/unchanged/missing honestly', () => {
+    const list = [organized('a', 'Vechi', ['x']), organized('b', 'Nou', ['y']), organized('c')]
+    const result = bulkSetSavedSearchOrganization(list, ['a', 'b', 'ghost', 'a'], {
+      folder: 'Nou',
+      tags: ['y'],
+    })
+    expect(result.changedIds).toEqual(['a'])
+    expect(result.unchangedIds).toEqual(['b'])
+    expect(result.missingIds).toEqual(['ghost'])
+    expect(result.list[0]).toMatchObject({ folder: 'Nou', tags: ['y'] })
+    expect(result.list[2]?.folder).toBeUndefined()
+    // Clearing organization removes the fields entirely.
+    const cleared = bulkSetSavedSearchOrganization(result.list, ['a'], { tags: [] })
+    expect(cleared.list[0]?.folder).toBeUndefined()
+    expect(cleared.list[0]?.tags).toBeUndefined()
+  })
+
+  it('duplicate copies folder/tags (deep) and share link never carries them', () => {
+    const source = organized('a', 'Secret', ['privat'])
+    const copy = duplicateSavedSearch(source, [source], 'new-id', '2026-12-30T00:00:00Z')
+    expect(copy.folder).toBe('Secret')
+    expect(copy.tags).toEqual(['privat'])
+    copy.tags?.push('alt')
+    expect(source.tags).toEqual(['privat'])
+    const url = buildSavedSearchShareUrl({ ...source, filters: { selectedZone: 'Dorobanți' } })
+    expect(url).not.toContain('Secret')
+    expect(url).not.toContain('privat')
+  })
+
+  it('stored organization is validated on read', () => {
+    let raw: string | null = JSON.stringify([organized('a', 'Dosar', ['urgent'])])
+    vi.stubGlobal('window', {
+      localStorage: { getItem: () => raw, setItem: () => undefined },
+      dispatchEvent: () => undefined,
+    })
+    expect(readSavedSearches()[0]).toMatchObject({ folder: 'Dosar', tags: ['urgent'] })
+    raw = JSON.stringify([{ ...search('a'), tags: ['ok', 3] }])
+    expect(() => readSavedSearches()).toThrow()
+    raw = JSON.stringify([{ ...search('a'), folder: 'x'.repeat(41) }])
+    expect(() => readSavedSearches()).toThrow()
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('Phase 52 bulk alert toggles', () => {
+  it('reports changed/unchanged/missing per item, legacy counts as runner', () => {
+    const list: SavedSearch[] = [
+      search('legacy'),
+      { ...search('visit'), alertPreference: 'visit-only' },
+      { ...search('runner'), alertPreference: 'runner' },
+    ]
+    const result = bulkSetSavedSearchAlertPreference(
+      list,
+      ['legacy', 'visit', 'runner', 'ghost'],
+      'visit-only',
+    )
+    expect(result.changedIds).toEqual(['legacy', 'runner'])
+    expect(result.unchangedIds).toEqual(['visit'])
+    expect(result.missingIds).toEqual(['ghost'])
+    expect(result.list.map((s) => s.alertPreference)).toEqual(['visit-only', 'visit-only', 'visit-only'])
+    // Original list untouched.
+    expect(list[0]?.alertPreference).toBeUndefined()
+  })
+
+  it('summary counts outcomes, never a blanket success', () => {
+    const summary = summarizeBulkItemReports([
+      { id: 'a', name: 'A', outcome: 'synced' },
+      { id: 'b', name: 'B', outcome: 'sync-error' },
+      { id: 'c', name: 'C', outcome: 'unchanged' },
+    ])
+    expect(summary).toContain('3 căutări')
+    expect(summary).toContain('1 salvat în cont')
+    expect(summary).toContain('sincronizarea în cont nu a reușit')
+    expect(summarizeBulkItemReports([])).toBe('Nicio căutare selectată.')
   })
 })

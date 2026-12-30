@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
 import { CommutePanel, useCommuteResults } from '@/components/property/commute-panel'
-import { applyCommute } from '@/lib/commute'
+import { applyCommuteMulti, commuteSortModeForSort, isCommuteSort } from '@/lib/commute'
 
 // Leaflet + map UI load only when a map/split view is actually shown;
 // the list-only catalog never downloads the map bundle.
@@ -66,6 +66,9 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     virtualTourFilter,
     commuteDestination, setCommuteDestination,
     commuteMaxMinutes, setCommuteMaxMinutes, setSort,
+    commuteDestination2, setCommuteDestination2,
+    commuteMaxMinutes2, setCommuteMaxMinutes2,
+    commuteFilterMode, setCommuteFilterMode,
   } = useAppStore()
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
@@ -85,7 +88,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   if (rooms > 0) mapFilters.rooms = rooms
   if (transaction) mapFilters.transaction = transaction
   if (featuredOnly) mapFilters.featured = true
-  if (sort && sort !== 'commuteAsc') mapFilters.sort = sort
+  if (sort && !isCommuteSort(sort)) mapFilters.sort = sort
   if (minArea) mapFilters.minArea = Number(minArea)
   if (maxArea) mapFilters.maxArea = Number(maxArea)
   if (virtualTourFilter !== 'all') mapFilters.virtualTour = virtualTourFilter
@@ -101,13 +104,19 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     () => filterByMapArea(allProperties ?? [], mapBounds, mapRadius, mapPolygon),
     [allProperties, mapBounds, mapRadius, mapPolygon],
   )
-  const commute = useCommuteResults(areaProperties, commuteDestination)
+  const commute = useCommuteResults(areaProperties, commuteDestination, commuteDestination2)
   const commuteReady = commute.status === 'ready'
   const displayProperties = useMemo(
     () => commuteDestination && commuteReady
-      ? applyCommute(areaProperties, commute.results, commuteMaxMinutes, sort === 'commuteAsc')
+      ? applyCommuteMulti(areaProperties, commute.results, commute.results2, {
+          maxMinutes: commuteMaxMinutes,
+          maxMinutes2: commuteMaxMinutes2,
+          filterMode: commuteFilterMode,
+          sortMode: commuteSortModeForSort(sort),
+        })
       : areaProperties,
-    [areaProperties, commuteDestination, commuteReady, commute.results, commuteMaxMinutes, sort],
+    [areaProperties, commuteDestination, commuteReady, commute.results, commute.results2,
+      commuteMaxMinutes, commuteMaxMinutes2, commuteFilterMode, sort],
   )
 
   const handlePinSelect = useCallback((id: string) => {
@@ -161,6 +170,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         onPolygonChange={setMapPolygon}
         commuteDestination={commuteDestination}
         onCommuteDestinationChange={setCommuteDestination}
+        commuteDestination2={commuteDestination2}
+        onCommuteDestination2Change={setCommuteDestination2}
         zoneFilter={selectedZone}
         onZoneFilterChange={setSelectedZone}
         className={className}
@@ -181,6 +192,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
       <PropertyGrid
         overrideProperties={displayProperties}
         commuteResults={commuteDestination && commuteReady ? commute.results : undefined}
+        commuteResults2={commuteDestination && commuteReady ? commute.results2 : undefined}
         overrideTotal={allProperties?.length ?? areaProperties.length}
         layout={layout}
         highlightedId={highlightedId}
@@ -204,10 +216,16 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
           <CommutePanel
             destination={commuteDestination}
             onDestinationChange={setCommuteDestination}
+            destination2={commuteDestination2}
+            onDestination2Change={setCommuteDestination2}
             maxMinutes={commuteMaxMinutes}
             onMaxMinutesChange={setCommuteMaxMinutes}
-            sortByCommute={sort === 'commuteAsc'}
-            onSortByCommuteChange={(v) => setSort(v ? 'commuteAsc' : '')}
+            maxMinutes2={commuteMaxMinutes2}
+            onMaxMinutes2Change={setCommuteMaxMinutes2}
+            filterMode={commuteFilterMode}
+            onFilterModeChange={setCommuteFilterMode}
+            sort={sort}
+            onSortChange={setSort}
             status={commute.status}
             evaluated={commute.evaluated}
             eligible={commute.eligible}

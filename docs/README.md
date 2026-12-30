@@ -4,9 +4,13 @@ Start with the root [`README.md`](../README.md) for setup, quality checks,
 authentication and deployment. The documents below are the durable
 references; if code and a document disagree, that is a bug in one of them.
 Every `docs/*.md` file is indexed below (guard-tested since the Phase 50
-sweep; Phases 41–49 added valuation depth, zone comparison, the listing
-quality coach, tenant profiles, the rent ledger, deal milestones, the
-market report, the agent API/webhooks and mobile UX).
+sweep, re-verified in the Phase 60 sweep). Phases 51–59 added no new
+`docs/*.md` files: search-ranking transparency (51), saved-search
+folders/tags (52), structured viewing feedback (53), offer analytics
+(54), document-vault expiry/versions/shares (55), the opt-in agent
+leaderboard (56), the recorded price-drop board (57) and EN account
+chrome (59) are documented in their module headers and UI copy;
+two-destination commute (58) updated `commute.md` below.
 
 ## Canonical references
 
@@ -28,8 +32,9 @@ market report, the agent API/webhooks and mobile UX).
   scheduler, saved-search matching, weekly digest semantics.
 - [`signing-provider.md`](signing-provider.md) — eIDAS signing vendor choice
   (still open; signing is SIMPLE-only until then).
-- [`commute.md`](commute.md) — driving-time commute; production needs a
-  self-hosted/commercial `OSRM_API_URL`.
+- [`commute.md`](commute.md) — driving-time commute to one or two
+  destinations (Phase 58, driving-only, one OSRM table call); production
+  needs a self-hosted/commercial `OSRM_API_URL`.
 - [`pwa.md`](pwa.md) — conservative PWA scope and limits.
 - [`content-guides.md`](content-guides.md) — editorial guides hub
   (`/ghiduri`, `/en/guides`): general-information rules, no invented

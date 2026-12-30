@@ -12,6 +12,14 @@ import type { Vizionare } from '@/lib/types'
 import type { User } from '@supabase/supabase-js'
 import { relationRow } from './viewing-documents-shared'
 import { getAgencyLegalProfile } from './viewing-legal-documents'
+import {
+  isStructuredFeedbackMissingError,
+  structuredFeedbackColumns,
+  structuredFeedbackFromRow,
+  validateStructuredFeedback,
+  type StructuredViewingFeedback,
+  type ViewingFeedbackRow,
+} from './viewing-feedback'
 
 export * from './viewing-legal-documents'
 export { cleanViewingNotesForDocument } from './viewing-documents-shared'
@@ -79,6 +87,7 @@ function mapViewing(row: Record<string, unknown>): Vizionare {
     rating: row.rating == null ? undefined : Number(row.rating),
     feedback: row.feedback ? String(row.feedback) : undefined,
     wouldProceed: row.would_proceed == null ? undefined : Boolean(row.would_proceed),
+    structuredFeedback: structuredFeedbackFromRow(row as ViewingFeedbackRow),
     checkedInAt: row.checked_in_at ? String(row.checked_in_at) : undefined,
     completedAt: row.completed_at
       ? String(row.completed_at)
@@ -103,22 +112,36 @@ function mapViewing(row: Record<string, unknown>): Vizionare {
   }
 }
 
-export async function listViewings(signal?: AbortSignal): Promise<Vizionare[]> {
-  const query = supabase
-    .from('appointments')
-    .select(`
+const VIEWING_SELECT = `
       id, client_id, client_name, client_email, requested_at, notes, status,
       property_id, property_reference, property_title, agent_id, staff_reference,
       staff_name, created_at, updated_at, start_at, end_at, rating, feedback,
       would_proceed, checked_in_at, completed_at, cancellation_reason,
       no_show_marked_at, attendance_grace_minutes, booking_terms_accepted_at,
       properties(title, address, zone, city, lat, lng, owner_id)
-    `)
-    .order('start_at', { ascending: false, nullsFirst: false })
-  if (signal) query.abortSignal(signal)
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-  return (data || []).map((row) => mapViewing(row as Record<string, unknown>))
+    `
+const VIEWING_SELECT_STRUCTURED = VIEWING_SELECT.replace(
+  'would_proceed,',
+  'would_proceed, feedback_condition_rating, feedback_light_rating, feedback_layout_rating, feedback_price_rating, feedback_tags,',
+)
+
+export async function listViewings(signal?: AbortSignal): Promise<Vizionare[]> {
+  const run = (select: string) => {
+    const query = supabase
+      .from('appointments')
+      .select(select)
+      .order('start_at', { ascending: false, nullsFirst: false })
+    if (signal) query.abortSignal(signal)
+    return query
+  }
+  // Pre-migration grace (Phase 53): without the structured columns the
+  // legacy select still lists every viewing exactly as before.
+  let result = await run(VIEWING_SELECT_STRUCTURED)
+  if (result.error && isStructuredFeedbackMissingError(result.error)) {
+    result = await run(VIEWING_SELECT)
+  }
+  if (result.error) throw new Error(result.error.message)
+  return (result.data || []).map((row) => mapViewing(row as unknown as Record<string, unknown>))
 }
 
 export interface CreateViewingInput {
@@ -262,25 +285,58 @@ export async function markViewingNoShow(id: string): Promise<void> {
   await transitionViewing(id, 'NO_SHOW')
 }
 
+export interface SaveViewingFeedbackResult {
+  /** False only pre-migration: decision/rating/comment saved, structured part pending. */
+  structuredSaved: boolean
+}
+
+/**
+ * Saves post-viewing feedback. The update is restricted to COMPLETED /
+ * DONE rows (the database trigger and RLS enforce the same), so feedback
+ * cannot be attached to a viewing that has not happened. Pre-migration
+ * grace: if the Phase 53 columns are absent, the legacy fields are saved
+ * and the caller is told the structured part is pending — never silently
+ * dropped, never reported as saved.
+ */
 export async function saveViewingFeedback(
   id: string,
-  input: { rating: number | null; feedback: string; wouldProceed: boolean; notes?: string },
-): Promise<void> {
+  input: {
+    rating: number | null
+    feedback: string
+    wouldProceed: boolean
+    notes?: string
+    structured?: StructuredViewingFeedback
+  },
+): Promise<SaveViewingFeedbackResult> {
   if (typeof input.wouldProceed !== 'boolean' || (input.rating !== null && (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5))) {
     throw new Error('Alege o decizie și o evaluare validă.')
   }
-  const { data, error } = await supabase
+  const structured = input.structured
+    ? validateStructuredFeedback(input.structured)
+    : undefined
+  const legacy = {
+    rating: input.rating,
+    feedback: input.feedback.trim() || null,
+    would_proceed: input.wouldProceed,
+    ...(input.notes !== undefined ? { notes: input.notes.trim() || null } : {}),
+    updated_at: new Date().toISOString(),
+  }
+  const run = (payload: Record<string, unknown>) => supabase
     .from('appointments')
-    .update({
-      rating: input.rating,
-      feedback: input.feedback.trim() || null,
-      would_proceed: input.wouldProceed,
-      ...(input.notes !== undefined ? { notes: input.notes.trim() || null } : {}),
-      updated_at: new Date().toISOString(),
-    })
+    .update(payload)
     .eq('id', id)
+    .in('status', ['COMPLETED', 'DONE'])
     .select('id')
     .maybeSingle()
-  if (error) throw new Error(error.message)
-  if (!data) throw new Error('Decizia nu a fost salvată. Verifică dacă mai ai acces la această vizionare.')
+  let result = await run(
+    structured ? { ...legacy, ...structuredFeedbackColumns(structured) } : legacy,
+  )
+  let structuredSaved = Boolean(structured)
+  if (result.error && structured && isStructuredFeedbackMissingError(result.error)) {
+    result = await run(legacy)
+    structuredSaved = false
+  }
+  if (result.error) throw new Error(result.error.message)
+  if (!result.data) throw new Error('Decizia nu a fost salvată. Verifică dacă vizionarea este finalizată și dacă mai ai acces la ea.')
+  return { structuredSaved: structured ? structuredSaved : true }
 }

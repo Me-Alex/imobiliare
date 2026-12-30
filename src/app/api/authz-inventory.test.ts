@@ -62,6 +62,10 @@ const CLASSIFICATION: Record<string, Classification> = {
   'client-errors/route.ts': 'public-rate-limited',
   'commute/route.ts': 'public-rate-limited',
   'contact/route.ts': 'public-rate-limited',
+  // Shared document download (Phase 55): bearer token is the
+  // credential, stored hashed + expiring + revocable; rate-limited,
+  // read-only, neutral 404.
+  'document-share/[token]/route.ts': 'public-rate-limited',
   'deals/messages/notify/route.ts': 'authenticated',
   'deals/offers/notify/route.ts': 'authenticated',
   'geocode/route.ts': 'public-rate-limited',

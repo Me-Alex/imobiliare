@@ -1,7 +1,7 @@
 import type { PropertyPriceRange } from '@/lib/property-price-range'
 import { parseCatalogParams, type CatalogFilterState } from '@/lib/catalog-url'
 import type { MapBounds, MapPolygon, MapRadius } from '@/lib/map-area'
-import type { CommutePoint } from '@/lib/commute'
+import { commuteSortModeForSort, type CommuteFilterMode, type CommutePoint } from '@/lib/commute'
 import type { StateCreator } from 'zustand'
 
 export interface FiltersSlice {
@@ -29,6 +29,12 @@ export interface FiltersSlice {
   setCommuteDestination: (d: CommutePoint | null) => void
   commuteMaxMinutes: number | null
   setCommuteMaxMinutes: (m: number | null) => void
+  commuteDestination2: CommutePoint | null
+  setCommuteDestination2: (d: CommutePoint | null) => void
+  commuteMaxMinutes2: number | null
+  setCommuteMaxMinutes2: (m: number | null) => void
+  commuteFilterMode: CommuteFilterMode
+  setCommuteFilterMode: (mode: CommuteFilterMode) => void
   selectedPropertySlug: string | null
   setSelectedPropertySlug: (slug: string | null) => void
   rooms: number
@@ -55,7 +61,7 @@ function initialCatalogState(): CatalogFilterState | null {
   return parseCatalogParams(new URLSearchParams(window.location.search))
 }
 
-export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
+export const createFiltersSlice: StateCreator<FiltersSlice> = (set, get) => {
   const initial = initialCatalogState()
   return {
   searchQuery: initial?.searchQuery ?? '',
@@ -79,9 +85,51 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
   mapPolygon: initial?.mapPolygon ?? null,
   setMapPolygon: (polygon) => set({ mapPolygon: polygon }),
   commuteDestination: initial?.commuteDestination ?? null,
-  setCommuteDestination: (d) => set(d ? { commuteDestination: d } : { commuteDestination: null, commuteMaxMinutes: null }),
+  // Clearing destination 1 while a second is set promotes the second
+  // (with its cap) instead of discarding both; combined sorts fall back
+  // to the single-destination sort. Clearing with no second also clears
+  // caps/mode and any commute sort, as before.
+  setCommuteDestination: (d) => {
+    if (d) { set({ commuteDestination: d }); return }
+    const state = get()
+    if (state.commuteDestination2) {
+      const mode = commuteSortModeForSort(state.sort)
+      set({
+        commuteDestination: state.commuteDestination2,
+        commuteMaxMinutes: state.commuteFilterMode === 'sum' ? null : state.commuteMaxMinutes2,
+        commuteDestination2: null,
+        commuteMaxMinutes2: null,
+        commuteFilterMode: 'each',
+        sort: mode !== null ? 'commuteAsc' : state.sort,
+      })
+      return
+    }
+    set({
+      commuteDestination: null, commuteMaxMinutes: null,
+      commuteDestination2: null, commuteMaxMinutes2: null, commuteFilterMode: 'each',
+      sort: commuteSortModeForSort(state.sort) !== null ? '' : state.sort,
+    })
+  },
   commuteMaxMinutes: initial?.commuteMaxMinutes ?? null,
   setCommuteMaxMinutes: (m) => set({ commuteMaxMinutes: m }),
+  commuteDestination2: initial?.commuteDestination2 ?? null,
+  setCommuteDestination2: (d) => {
+    if (d) { set({ commuteDestination2: d }); return }
+    const state = get()
+    const mode = commuteSortModeForSort(state.sort)
+    set({
+      commuteDestination2: null, commuteMaxMinutes2: null, commuteFilterMode: 'each',
+      sort: mode !== null && mode !== 'first' ? 'commuteAsc' : state.sort,
+    })
+  },
+  commuteMaxMinutes2: initial?.commuteMaxMinutes2 ?? null,
+  setCommuteMaxMinutes2: (m) => set({ commuteMaxMinutes2: m }),
+  commuteFilterMode: initial?.commuteFilterMode ?? 'each',
+  // Sum mode has one total cap (commuteMaxMinutes); the per-leg second cap
+  // is cleared so the URL and the panel never disagree about what applies.
+  setCommuteFilterMode: (mode) => set(mode === 'sum'
+    ? { commuteFilterMode: mode, commuteMaxMinutes2: null }
+    : { commuteFilterMode: mode }),
   selectedPropertySlug: null,
   setSelectedPropertySlug: (slug) => set({ selectedPropertySlug: slug }),
   rooms: initial?.rooms ?? 0,
@@ -103,6 +151,7 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set) => {
     rooms: 0, transaction: '', featuredOnly: false, sort: '', minArea: '', maxArea: '',
     virtualTourFilter: 'all', mapBounds: null, mapRadius: null, mapPolygon: null,
     commuteDestination: null, commuteMaxMinutes: null,
+    commuteDestination2: null, commuteMaxMinutes2: null, commuteFilterMode: 'each',
   }),
   setCatalogState: (state) => set({ ...state }),
   }

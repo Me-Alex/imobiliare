@@ -22,6 +22,9 @@ import {
 import { useAppStore } from '@/store/use-app-store'
 import { useZones } from '@/hooks/use-properties'
 import { NaturalSearch } from '@/components/property/natural-search'
+import { SortTransparency } from '@/components/property/sort-transparency'
+import { CATALOG_SORT_OPTIONS } from '@/lib/search-ranking'
+import { isCommuteSort } from '@/lib/commute'
 
 const propertyTypes = [
   { label: 'Apartament', value: 'APARTMENT' },
@@ -36,12 +39,9 @@ const roomOptions = [
   { label: '3+', value: 3 },
   { label: '4+', value: 4 },
 ]
-const sortOptions = [
-  { label: 'Preț crescător', value: 'priceAsc' },
-  { label: 'Preț descrescător', value: 'priceDesc' },
-  { label: 'Suprafață', value: 'areaDesc' },
-  { label: 'Cele mai noi', value: 'newest' },
-]
+// Same options the sorter implements (search-ranking.ts); commute sorts are
+// set from the commute panel, not this select, so they are filtered out here.
+const sortOptions = CATALOG_SORT_OPTIONS.filter((option) => !isCommuteSort(option.value))
 
 type VirtualTourFilterValue = 'all' | 'with' | 'without'
 
@@ -86,7 +86,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
   if (priceRange[1] !== null) activeFilters.push({ key: 'maxP', label: `Max ${priceRange[1].toLocaleString()}€`, onRemove: () => setPriceRange([priceRange[0], null]) })
   if (rooms > 0) activeFilters.push({ key: 'rooms', label: `${rooms}+ camere`, onRemove: () => setRooms(0) })
   if (transaction) activeFilters.push({ key: 'tx', label: transaction === 'RENT' ? 'Închiriere' : 'Vânzare', onRemove: () => setTransaction('') })
-  if (featuredOnly) activeFilters.push({ key: 'feat', label: 'Doar populare', onRemove: () => setFeaturedOnly(false) })
+  if (featuredOnly) activeFilters.push({ key: 'feat', label: 'Doar evidențiate', onRemove: () => setFeaturedOnly(false) })
   if (searchQuery) activeFilters.push({ key: 'search', label: `"${searchQuery}"`, onRemove: () => setSearchQuery('') })
   if (minArea) activeFilters.push({ key: 'minA', label: `Min ${minArea}m²`, onRemove: () => setMinArea('') })
   if (maxArea) activeFilters.push({ key: 'maxA', label: `Max ${maxArea}m²`, onRemove: () => setMaxArea('') })
@@ -271,6 +271,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
           </Button>}
         </div>
       </div>
+      <SortTransparency sort={sort} featuredOnly={featuredOnly} hasQuery={Boolean(searchQuery.trim())} />
     </div>
   )
 }
@@ -382,7 +383,7 @@ function FilterPanel({
               onCheckedChange={setFeaturedOnly}
             />
             <Label htmlFor="featured-toggle" className="text-sm cursor-pointer">
-              Doar proprietăți populare
+              Doar proprietăți evidențiate
             </Label>
           </div>
         </div>

@@ -9,8 +9,12 @@ import { useAppStore } from '@/store/use-app-store'
 import { usePropertiesPaginated, type PropertyFilters } from '@/hooks/use-properties'
 import { PropertyCard } from '@/components/property/property-card'
 import type { Property } from '@/lib/types'
-import { formatCommute, type CommuteResult } from '@/lib/commute'
+import {
+  combinedCommuteMinutes, commuteSortModeForSort, formatCommute, isCommuteSort,
+  type CommuteResult,
+} from '@/lib/commute'
 import { Car } from 'lucide-react'
+import { listingSortFactor } from '@/lib/search-ranking'
 
 interface PropertyGridProps {
   /** Pre-filtered properties (map/split/area search). Skips the paginated query. */
@@ -22,9 +26,11 @@ interface PropertyGridProps {
   highlightedId?: string | null
   onCardHover?: (id: string | null) => void
   commuteResults?: Map<string, CommuteResult>
+  /** Second-destination times; null/undefined = no second destination. */
+  commuteResults2?: Map<string, CommuteResult> | null
 }
 
-export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover, commuteResults }: PropertyGridProps = {}) {
+export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover, commuteResults, commuteResults2 }: PropertyGridProps = {}) {
   const {
     selectedType, selectedZone, searchQuery, priceRange, viewMode,
     rooms, transaction, featuredOnly, sort, minArea, maxArea, virtualTourFilter, resetFilters,
@@ -38,7 +44,7 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
   if (rooms > 0) filters.rooms = rooms
   if (transaction) filters.transaction = transaction
   if (featuredOnly) filters.featured = true
-  if (sort && sort !== 'commuteAsc') filters.sort = sort
+  if (sort && !isCommuteSort(sort)) filters.sort = sort
   if (minArea) filters.minArea = Number(minArea)
   if (maxArea) filters.maxArea = Number(maxArea)
   if (virtualTourFilter !== 'all') filters.virtualTour = virtualTourFilter
@@ -141,18 +147,63 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
               viewMode={viewMode}
               eagerImage={index === 0} priorityImage={index === 0}
             />
-            {commuteResults && (() => {
-              const r = commuteResults.get(property.id)
-              const label = r ? formatCommute(r) : null
+            {(() => {
+              const sortMode = commuteSortModeForSort(sort)
+              const factor = listingSortFactor(property, sort, {
+                commuteMinutes: sortMode
+                  ? combinedCommuteMinutes(
+                      commuteResults?.get(property.id),
+                      commuteResults2?.get(property.id),
+                      sortMode,
+                    )
+                  : null,
+              })
               return (
-                <p className="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground">
-                  <Car className="h-3.5 w-3.5" aria-hidden />
-                  {property.isDemo
-                    ? 'Anunț Demo — fără timp de drum'
-                    : label
-                      ? `${label} cu mașina (fără trafic)`
-                      : 'Timp de drum indisponibil pentru acest anunț'}
+                <p className="mt-1 px-1 text-xs text-muted-foreground">
+                  Poziția {index + 1} din {total} · {factor.criterion}: {factor.value}
+                  {factor.notes.length > 0 ? ` · ${factor.notes.join(' · ')}` : ''}
                 </p>
+              )
+            })()}
+            {commuteResults && (() => {
+              const hasSecond = commuteResults2 !== null && commuteResults2 !== undefined
+              if (property.isDemo) {
+                return (
+                  <p className="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground">
+                    <Car className="h-3.5 w-3.5" aria-hidden />
+                    Anunț Demo — fără timp de drum{hasSecond ? ' spre niciuna dintre destinații' : ''}
+                  </p>
+                )
+              }
+              if (typeof property.lat !== 'number' || typeof property.lng !== 'number') {
+                return (
+                  <p className="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground">
+                    <Car className="h-3.5 w-3.5" aria-hidden />
+                    Fără coordonate publicate — timpul de drum nu poate fi calculat
+                  </p>
+                )
+              }
+              const legs = [
+                { label: hasSecond ? 'Destinația 1' : null, result: commuteResults.get(property.id) },
+                ...(hasSecond
+                  ? [{ label: 'Destinația 2', result: commuteResults2.get(property.id) }]
+                  : []),
+              ]
+              return (
+                <div className="mt-1 space-y-0.5 px-1 text-xs text-muted-foreground">
+                  {legs.map((leg) => {
+                    const label = leg.result ? formatCommute(leg.result) : null
+                    return (
+                      <p key={leg.label ?? 'single'} className="flex items-center gap-1">
+                        <Car className="h-3.5 w-3.5" aria-hidden />
+                        {leg.label ? `${leg.label}: ` : ''}
+                        {label
+                          ? `${label} cu mașina (fără trafic)`
+                          : 'timp de drum indisponibil pentru acest anunț (fără rută sau peste limita de calcul)'}
+                      </p>
+                    )
+                  })}
+                </div>
               )
             })()}
           </div>

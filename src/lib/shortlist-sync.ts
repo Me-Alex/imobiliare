@@ -4,7 +4,11 @@ import {
   type FavoriteMeta,
   type SavedSearchCheck,
 } from '@/lib/shortlist'
-import { normalizeAlertPreference } from '@/lib/saved-searches'
+import {
+  normalizeAlertPreference,
+  normalizeSavedSearchFolder,
+  normalizeSavedSearchTags,
+} from '@/lib/saved-searches'
 import type { Property, SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 import { isValidPolygon, normalizePolygon } from '@/lib/map-area'
 import { fillTemplate, t, type Locale } from '@/lib/i18n'
@@ -59,6 +63,8 @@ export function isShortlistSchemaMissingError(error: unknown): boolean {
   return (
     message.includes('saved_searches') ||
     message.includes('alert_preference') ||
+    message.includes('folder') ||
+    message.includes('tags') ||
     message.includes('shortlist_status') ||
     message.includes('shortlist_note') ||
     message.includes('meta_updated_at')
@@ -158,6 +164,9 @@ export interface SavedSearchRow {
   filters: unknown
   /** Phase 23 column; absent/null in pre-migration rows (→ 'runner'). */
   alert_preference?: string | null
+  /** Phase 52 columns; absent in pre-migration rows (→ no folder/tags). */
+  folder?: string | null
+  tags?: unknown
   last_checked_at: string | null
   check_snapshot: unknown
   created_at: string
@@ -231,16 +240,22 @@ export function sanitizeCheckSnapshot(value: unknown): SavedSearchCheck | null {
 export function savedSearchFromRow(row: SavedSearchRow): SavedSearch | null {
   const filters = sanitizeSavedSearchFilters(row.filters)
   if (!filters || typeof row.name !== 'string' || !row.name.trim()) return null
+  const folder = normalizeSavedSearchFolder(row.folder)
+  const tags = normalizeSavedSearchTags(row.tags)
   return {
     id: row.id,
     name: row.name.slice(0, 120),
     filters,
     alertPreference: normalizeAlertPreference(row.alert_preference),
+    ...(folder ? { folder } : {}),
+    ...(tags.length ? { tags } : {}),
     createdAt: row.created_at,
   }
 }
 
-/** Canonical identity for dedupe: normalized name + sorted filters JSON. */
+/** Canonical identity for dedupe: normalized name + sorted filters JSON.
+ * Alert preference, folder and tags are deliberately excluded: changing
+ * organization must never make the same search look like a new one. */
 export function savedSearchIdentity(search: Pick<SavedSearch, 'name' | 'filters'>): string {
   const filters = sanitizeSavedSearchFilters(search.filters) ?? {}
   const canonical = Object.fromEntries(

@@ -29,6 +29,7 @@ import {
   type NotificationPreferenceKey,
 } from '@/lib/notification-preferences'
 import {
+  fillTemplate,
   LOCALE_PREFERENCE_KEY,
   localeFromDisplayPreferences,
   t,
@@ -85,10 +86,10 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const roleDefinition = ACCOUNT_ROLE_DEFINITIONS[profile.role]
   const professional = profile.role === 'OWNER' || profile.role === 'AGENT'
-  const navigation = getAccountMenuItems(profile.role).filter(item => item.page !== 'profil')
+  const navigation = getAccountMenuItems(profile.role, locale).filter(item => item.page !== 'profil')
   const nestedNavigation = [
-    { page: 'monede' as const, label: 'Recompense', description: 'Monede HQS: sold, activitate și recompense.' },
-    { page: 'documente' as const, label: 'Documente', description: 'Documente, versiuni și semnături din tranzacții.' },
+    { page: 'monede' as const, label: t(locale, 'account.nav.rewards.label'), description: t(locale, 'account.nav.rewards.description') },
+    { page: 'documente' as const, label: t(locale, 'account.nav.documents.label'), description: t(locale, 'account.nav.documents.description') },
   ]
   const nextRole = profile.role === 'CLIENT' ? 'OWNER' : 'CLIENT'
   const nextRoleLabel = ACCOUNT_ROLE_DEFINITIONS[nextRole].label
@@ -190,10 +191,10 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
+    <div lang={locale} className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
       <header className="mb-6">
-        <div><h1 className="text-2xl font-semibold">Profilul meu</h1>
-          <p className="mt-2 max-w-xl text-sm text-muted-foreground">Date de contact și preferințe.</p></div>
+        <div><h1 className="text-2xl font-semibold">{t(locale, 'profile.title')}</h1>
+          <p className="mt-2 max-w-xl text-sm text-muted-foreground">{t(locale, 'profile.lead')}</p></div>
       </header>
 
       <div className="space-y-8">
@@ -202,22 +203,22 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
             <Avatar className="h-14 w-14 shrink-0"><AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">
               {profile.fullName.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'U'}
             </AvatarFallback></Avatar>
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="min-w-0 max-w-full break-words text-lg font-semibold">{profile.fullName}</p><Badge variant="secondary">{roleDefinition.label}</Badge></div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="min-w-0 max-w-full break-words text-lg font-semibold">{profile.fullName}</p><Badge variant="secondary">{t(locale, profile.role === 'OWNER' ? 'account.role.owner' : profile.role === 'AGENT' ? 'account.role.agent' : profile.role === 'ADMIN' ? 'account.role.admin' : 'account.role.client')}</Badge></div>
               <p className="mt-1 break-all text-sm text-muted-foreground">{profile.email}</p></div>
           </div>
 
-          <form onSubmit={save} noValidate aria-label="Setările profilului">
+          <form onSubmit={save} noValidate aria-label={t(locale, 'profile.settingsLabel')}>
             <Tabs value={section} onValueChange={setSection} className="gap-6">
-              <TabsList aria-label="Secțiunile profilului" className={cn("grid h-auto w-full gap-1 p-1", "grid-cols-2 sm:grid-cols-4")}>
-                <TabsTrigger value="personal" className="min-h-12 gap-2 whitespace-normal px-2"><UserRound aria-hidden="true" className="hidden sm:block" />Date personale</TabsTrigger>
-                <TabsTrigger value="preferences" className="min-h-12 gap-2"><Bell aria-hidden="true" className="hidden sm:block" />Preferințe</TabsTrigger>
-                {(profile.role === 'CLIENT' || profile.role === 'OWNER') && <TabsTrigger value="tenant" className="min-h-12 gap-2 whitespace-normal px-2">Profil de chiriaș</TabsTrigger>}
-                {(profile.role === 'AGENT' || profile.role === 'ADMIN') && <TabsTrigger value="api" className="min-h-12 gap-2 whitespace-normal px-2">API și webhook-uri</TabsTrigger>}
-                <TabsTrigger value="account" className="min-h-12 gap-2"><ShieldCheck aria-hidden="true" className="hidden sm:block" />Cont și date</TabsTrigger>
+              <TabsList aria-label={t(locale, 'profile.sectionsLabel')} className={cn("grid h-auto w-full gap-1 p-1", "grid-cols-2 sm:grid-cols-4")}>
+                <TabsTrigger value="personal" className="min-h-12 gap-2 whitespace-normal px-2"><UserRound aria-hidden="true" className="hidden sm:block" />{t(locale, 'profile.tab.personal')}</TabsTrigger>
+                <TabsTrigger value="preferences" className="min-h-12 gap-2"><Bell aria-hidden="true" className="hidden sm:block" />{t(locale, 'profile.tab.preferences')}</TabsTrigger>
+                {(profile.role === 'CLIENT' || profile.role === 'OWNER') && <TabsTrigger value="tenant" className="min-h-12 gap-2 whitespace-normal px-2">{t(locale, 'profile.tab.tenant')}</TabsTrigger>}
+                {(profile.role === 'AGENT' || profile.role === 'ADMIN') && <TabsTrigger value="api" className="min-h-12 gap-2 whitespace-normal px-2">{t(locale, 'profile.tab.api')}</TabsTrigger>}
+                <TabsTrigger value="account" className="min-h-12 gap-2"><ShieldCheck aria-hidden="true" className="hidden sm:block" />{t(locale, 'profile.tab.account')}</TabsTrigger>
               </TabsList>
               <TabsContent value="personal" className="pt-1">
-                <h2 className="text-xl font-semibold">Cum te putem contacta</h2>
-                <p className="mt-2 text-sm text-muted-foreground">Păstrează datele actualizate pentru discuțiile cu agenția și programările tale.</p>
+                <h2 className="text-xl font-semibold">{t(locale, 'profile.contactHeading')}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">{t(locale, 'profile.contactLead')}</p>
                 <fieldset disabled={saving} className="mt-6 grid gap-5 sm:grid-cols-2">
                   <div className="space-y-2"><Label htmlFor="profile-name">Nume complet <span className="text-muted-foreground">(obligatoriu)</span></Label>
                     <Input id="profile-name" autoComplete="name" value={draft.fullName} onChange={event => changeField('fullName', event.target.value)} maxLength={120} required aria-invalid={Boolean(saveError && !draft.fullName.trim())} aria-describedby={saveError && !draft.fullName.trim() ? 'profile-save-error' : undefined} className="min-h-11" /></div>
@@ -239,11 +240,11 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
               </TabsContent>
 
               <TabsContent value="preferences" className="pt-1">
-                <h2 className="scroll-mt-36 text-xl font-semibold">Preferințele tale</h2>
-                <fieldset className="mt-6" disabled={saving}><legend className="font-medium">Aspectul aplicației</legend>
-                  <p className="mt-1 text-sm text-muted-foreground">Se aplică imediat în acest browser.</p>
-                  <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label="Aspectul aplicației">
-                    {([{ value: 'light', label: 'Luminos', icon: Sun }, { value: 'dark', label: 'Întunecat', icon: Moon }, { value: 'system', label: 'Automat', icon: Monitor }] as const).map(item => (
+                <h2 className="scroll-mt-36 text-xl font-semibold">{t(locale, 'profile.preferencesHeading')}</h2>
+                <fieldset className="mt-6" disabled={saving}><legend className="font-medium">{t(locale, 'profile.appearance')}</legend>
+                  <p className="mt-1 text-sm text-muted-foreground">{t(locale, 'profile.appearanceHelp')}</p>
+                  <div className="mt-3 grid grid-cols-3 gap-2" role="group" aria-label={t(locale, 'profile.appearance')}>
+                    {([{ value: 'light', label: t(locale, 'profile.theme.light'), icon: Sun }, { value: 'dark', label: t(locale, 'profile.theme.dark'), icon: Moon }, { value: 'system', label: t(locale, 'profile.theme.system'), icon: Monitor }] as const).map(item => (
                       <Button key={item.value} type="button" variant="outline" aria-pressed={theme === item.value} onClick={() => setTheme(item.value)}
                         className={cn('min-h-12 flex-col gap-1 px-1 py-2 text-xs sm:flex-row sm:text-sm', theme === item.value && 'border-primary bg-primary/5 text-primary')}><item.icon className="h-4 w-4" aria-hidden="true" />{item.label}</Button>
                     ))}
@@ -296,8 +297,8 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
               )}
 
               <TabsContent value="account" className="pt-1">
-                <h2 className="text-xl font-semibold">Contul și datele tale</h2>
-                <div className="mt-6"><h3 className="font-medium">Tip de cont: {roleDefinition.label}</h3>
+                <h2 className="text-xl font-semibold">{t(locale, 'profile.accountHeading')}</h2>
+                <div className="mt-6"><h3 className="font-medium">{fillTemplate(locale, 'profile.accountType', { role: t(locale, profile.role === 'OWNER' ? 'account.role.owner' : profile.role === 'AGENT' ? 'account.role.agent' : profile.role === 'ADMIN' ? 'account.role.admin' : 'account.role.client') })}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{roleDefinition.description}</p>
                   {(profile.role === 'CLIENT' || profile.role === 'OWNER') ? <>
                     <p className="mt-3 text-sm text-muted-foreground">{profile.role === 'CLIENT' ? 'Vrei să publici un anunț? Treci la contul Proprietar.' : 'Vrei să te concentrezi pe căutarea unei locuințe? Poți trece la contul Client.'}</p>
@@ -342,21 +343,21 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
               </TabsContent>
             </Tabs>
 
-            {dirty && section !== 'tenant' && section !== 'api' && <p data-profile-draft-guidance className="mt-5 text-xs leading-5 text-muted-foreground">Ciorna se păstrează între pagini. Salvează înainte de reîncărcare sau deconectare.</p>}
+            {dirty && section !== 'tenant' && section !== 'api' && <p data-profile-draft-guidance className="mt-5 text-xs leading-5 text-muted-foreground">{t(locale, 'profile.save.draftGuidance')}</p>}
             {section !== 'tenant' && section !== 'api' && <div data-profile-save-bar className={cn('z-10 mt-3 border-y bg-background py-3', dirty && 'sticky bottom-0')}>
               {saveError && <p id="profile-save-error" role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">{!dirty && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{saving ? 'Salvăm modificările…' : dirty ? 'Ai modificări nesalvate.' : savedMessage || 'Datele tale sunt actualizate.'}</p>
-                <div className="flex gap-2">{dirty && <Button type="button" variant="ghost" disabled={saving} className="min-h-11" onClick={() => { setDraft(saved); setSaveError(''); setSavedMessage('Modificările au fost anulate.') }}>Anulează</Button>}
-                  <Button type="submit" disabled={saving || !dirty} className="min-h-11 flex-1 gap-2 sm:flex-none">{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}Salvează modificările</Button></div>
+                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">{!dirty && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{saving ? t(locale, 'profile.save.saving') : dirty ? t(locale, 'profile.save.dirty') : savedMessage || t(locale, 'profile.save.upToDate')}</p>
+                <div className="flex gap-2">{dirty && <Button type="button" variant="ghost" disabled={saving} className="min-h-11" onClick={() => { setDraft(saved); setSaveError(''); setSavedMessage(t(locale, 'profile.save.discarded')) }}>{t(locale, 'profile.save.cancel')}</Button>}
+                  <Button type="submit" disabled={saving || !dirty} className="min-h-11 flex-1 gap-2 sm:flex-none">{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}{t(locale, 'profile.save.submit')}</Button></div>
               </div>
             </div>}
           </form>
         </div>
 
         <details className="min-w-0 border-t" aria-labelledby="profile-navigation-title">
-          <summary id="profile-navigation-title" className="min-h-12 cursor-pointer scroll-mt-36 py-4 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Paginile contului</summary>
-          <nav aria-label="Navigare din profil" className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          <summary id="profile-navigation-title" className="min-h-12 cursor-pointer scroll-mt-36 py-4 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">{t(locale, 'profile.pagesTitle')}</summary>
+          <nav aria-label={t(locale, 'profile.pagesNavLabel')} className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <item.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </button>)}{nestedNavigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
             <ArrowRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />

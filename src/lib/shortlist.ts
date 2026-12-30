@@ -627,7 +627,7 @@ export function matchReasons(property: Property, filters: SavedSearch['filters']
     )
   }
   if (filters.featuredOnly) {
-    check(property.featured, 'Marcat ca popular', 'Nu e marcat ca popular')
+    check(property.featured, 'Marcat ca evidențiat de proprietar', 'Nu e marcat ca evidențiat')
   }
   if (filters.virtualTourFilter && filters.virtualTourFilter !== 'all') {
     const hasTour = Boolean(property.virtualTour)

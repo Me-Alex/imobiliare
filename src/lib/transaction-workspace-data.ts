@@ -28,6 +28,12 @@ import {
   validateOfferTerms, type OfferTerms,
 } from '@/lib/offer-workflow'
 import { isTrustSchemaMissingError, TRUST_SELECT_COLUMNS } from '@/lib/trust-fields'
+import { isStructuredFeedbackMissingError } from '@/lib/viewing-feedback'
+import {
+  OFFER_ANALYTICS_COLUMNS,
+  OFFER_ANALYTICS_LIMIT,
+  type OfferAnalyticsRow,
+} from '@/lib/offer-analytics'
 import { PIPELINE_DEAL_LIMIT, type PipelineDeal } from '@/lib/crm-pipeline'
 import type { AccountRole } from '@/lib/account-roles'
 import type { DealRequirementInsertRow } from '@/lib/document-templates'
@@ -500,21 +506,28 @@ export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountR
   if (propertyResult.error) throw propertyResult.error
   const properties = (propertyResult.data ?? []) as unknown as WorkspaceProperty[]
   const ids = properties.map((property) => property.id)
-  if (ids.length === 0) return { properties, metrics: [], appointments: [], requirements: [], events: [], comparables: [] }
+  if (ids.length === 0) {
+    return {
+      properties, metrics: [], appointments: [], requirements: [], events: [], comparables: [],
+      offerRows: [] as OfferAnalyticsRow[], offersTruncated: false, offersUnavailable: false,
+    }
+  }
 
   const since = new Date()
   since.setUTCDate(since.getUTCDate() - 29)
 
-  const [metricsResult, appointmentResult, requirementsResult, eventResult, comparableResult] = await Promise.all([
+  const [metricsResult, appointmentResult, requirementsResult, eventResult, comparableResult, offersResult] = await Promise.all([
     supabase
       .from('property_daily_metrics')
       .select('property_id,metric_date,views,favorites,inquiries,viewings')
       .in('property_id', ids)
       .gte('metric_date', since.toISOString().slice(0, 10))
       .order('metric_date', { ascending: true }),
+    // Phase 53 structured columns; pre-migration the query below is
+    // retried without them (see appointmentResult handling).
     supabase
       .from('appointments')
-      .select('id,property_id,status,start_at,requested_at,rating,feedback,would_proceed,agent_id')
+      .select('id,property_id,status,start_at,requested_at,rating,feedback,would_proceed,feedback_condition_rating,feedback_light_rating,feedback_layout_rating,feedback_price_rating,feedback_tags,agent_id')
       .in('property_id', ids)
       .order('requested_at', { ascending: false }),
     supabase
@@ -531,10 +544,29 @@ export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountR
       .select('id,title,city,zone,type,transaction_type,price,currency,area_sqm,status')
       .eq('status', 'PUBLISHED')
       .limit(100),
+    // Phase 54 offer analytics: aggregate-only columns (no user_id,
+    // client name/email, notes), scoped by the caller's own RLS —
+    // participant/admin read on property_offers, never public.
+    // Bounded read; hitting the limit is disclosed as truncation.
+    supabase
+      .from('property_offers')
+      .select(OFFER_ANALYTICS_COLUMNS)
+      .in('property_id', ids)
+      .order('created_at', { ascending: false })
+      .limit(OFFER_ANALYTICS_LIMIT),
   ])
 
   if (metricsResult.error) throw metricsResult.error
-  if (appointmentResult.error) throw appointmentResult.error
+  let appointmentsData = appointmentResult.data
+  if (appointmentResult.error && isStructuredFeedbackMissingError(appointmentResult.error)) {
+    const legacy = await supabase
+      .from('appointments')
+      .select('id,property_id,status,start_at,requested_at,rating,feedback,would_proceed,agent_id')
+      .in('property_id', ids)
+      .order('requested_at', { ascending: false })
+    if (legacy.error) throw legacy.error
+    appointmentsData = legacy.data as typeof appointmentsData
+  } else if (appointmentResult.error) throw appointmentResult.error
   if (requirementsResult.error) throw requirementsResult.error
   if (eventResult.error) throw eventResult.error
   if (comparableResult.error) throw comparableResult.error
@@ -567,13 +599,23 @@ export async function fetchOwnerSnapshot(ownerId: string, role: Extract<AccountR
     }
   })
 
+  // Offer analytics degrade, never break the snapshot: on error the
+  // card says unavailable instead of inventing a zero.
+  if (offersResult.error) {
+    console.warn('Offer analytics unavailable:', offersResult.error.message)
+  }
+  const offerRows = (offersResult.error ? [] : offersResult.data ?? []) as unknown as OfferAnalyticsRow[]
+
   return {
     properties: propertiesWithHistory,
     metrics: (metricsResult.data ?? []) as unknown as PropertyMetric[],
-    appointments: (appointmentResult.data ?? []) as Array<Record<string, unknown>>,
+    appointments: (appointmentsData ?? []) as Array<Record<string, unknown>>,
     requirements: (requirementsResult.data ?? []) as Array<Record<string, unknown>>,
     events: (eventResult.data ?? []) as Array<Record<string, unknown>>,
     comparables: (comparableResult.data ?? []) as unknown as WorkspaceProperty[],
+    offerRows,
+    offersTruncated: offerRows.length >= OFFER_ANALYTICS_LIMIT,
+    offersUnavailable: Boolean(offersResult.error),
   }
 }
 
