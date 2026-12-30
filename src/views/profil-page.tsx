@@ -20,22 +20,26 @@ import { getAccountMenuItems } from '@/lib/navigation-config'
 import { cn } from '@/lib/utils'
 import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
 import { proposeAgentSlug } from '@/lib/public-agents'
-
-const NOTIFICATIONS = [
-  { key: 'newProperties', label: 'Proprietăți noi', description: 'Noutăți despre anunțurile disponibile.', defaultValue: true },
-  { key: 'priceAlerts', label: 'Schimbări de preț', description: 'Actualizări pentru alertele tale de preț.', defaultValue: true },
-  { key: 'viewingUpdates', label: 'Programările mele', description: 'Confirmări și modificări ale vizionărilor.', defaultValue: true },
-  { key: 'weeklyDigest', label: 'Rezumatul ultimelor 7 zile', description: 'Generat la vizită din notificările tale înregistrate; îl poți cere pe email din panoul de notificări, cel mult o dată pe săptămână. Trimiterea automată săptămânală nu este încă programată.', defaultValue: true },
-] as const
+import {
+  NOTIFICATION_PREFERENCE_ROWS,
+  applyPreferenceChange,
+  resolvePreferenceMatrix,
+  type NotificationPreferenceKey,
+} from '@/lib/notification-preferences'
+import {
+  LOCALE_PREFERENCE_KEY,
+  localeFromDisplayPreferences,
+  t,
+  type Locale,
+} from '@/lib/i18n'
 
 function profileDraft(profile: AccountProfile) {
   return {
     fullName: profile.fullName, phone: profile.phone, bio: profile.bio,
     companyName: profile.companyName, licenseNumber: profile.licenseNumber,
-    notificationPreferences: {
-      ...Object.fromEntries(NOTIFICATIONS.map(item => [item.key, item.defaultValue])),
-      ...profile.notificationPreferences,
-    },
+    // Raw stored preferences; the matrix resolves defaults/legacy
+    // fallbacks for display and writes explicit keys on change.
+    notificationPreferences: { ...profile.notificationPreferences },
   }
 }
 
@@ -70,6 +74,10 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const [changingRole, setChangingRole] = useState(false)
   const [publicBusy, setPublicBusy] = useState(false)
   const [publicError, setPublicError] = useState('')
+  const [localeBusy, setLocaleBusy] = useState(false)
+  const [localeError, setLocaleError] = useState('')
+  // Account-stored locale (Phase 38): display_preferences.locale.
+  const locale = localeFromDisplayPreferences(profile.displayPreferences)
   const savingRef = useRef(false)
   const changingRoleRef = useRef(false)
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
@@ -151,6 +159,24 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
       setPublicBusy(false)
     }
   }
+  const changeLocale = async (next: Locale) => {
+    if (localeBusy || next === locale) return
+    setLocaleBusy(true)
+    setLocaleError('')
+    try {
+      const { error } = await updateProfile({
+        displayPreferences: {
+          ...profile.displayPreferences,
+          [LOCALE_PREFERENCE_KEY]: next,
+        },
+      })
+      if (error) setLocaleError(t(locale, 'alerts.localeSaveError'))
+    } catch {
+      setLocaleError(t(locale, 'alerts.localeSaveError'))
+    } finally {
+      setLocaleBusy(false)
+    }
+  }
   const exportProfile = () => {
     const blob = new Blob([JSON.stringify({ profile, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -219,13 +245,37 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                     ))}
                   </div>
                 </fieldset>
-                <fieldset disabled={saving} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">Subiecte de interes</legend>
-                  <p className="clear-both pt-1 text-sm text-muted-foreground">Aceste comutatoare opresc notificările corespunzătoare (în aplicație și pe email) după salvare. Alertele individuale se gestionează separat, la Alerte de preț și Căutări salvate.</p>
-                  <div className="mt-4 divide-y">{NOTIFICATIONS.map(item => <div key={item.key} className="flex items-center justify-between gap-4 py-4">
-                    <Label htmlFor={`profile-${item.key}`} className="block flex-1 cursor-pointer space-y-1 py-1"><span className="block text-sm font-medium">{item.label}</span><span className="block text-sm font-normal leading-relaxed text-muted-foreground">{item.description}</span></Label>
-                    <Switch id={`profile-${item.key}`} checked={Boolean(draft.notificationPreferences[item.key])}
-                      onCheckedChange={checked => { setDraft(current => ({ ...current, notificationPreferences: { ...current.notificationPreferences, [item.key]: checked } })); setSavedMessage('') }} />
-                  </div>)}</div>
+                <fieldset disabled={saving || localeBusy} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">{t(locale, 'alerts.localeLabel')}</legend>
+                  <p className="clear-both pt-1 text-sm text-muted-foreground">{t(locale, 'alerts.localeHelp')} {t(locale, 'alerts.localePendingNote')}</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label={t(locale, 'alerts.localeLabel')}>
+                    {(['ro', 'en'] as const).map(value => (
+                      <Button key={value} type="button" variant="outline" aria-pressed={locale === value} onClick={() => void changeLocale(value)}
+                        className={cn('min-h-12 px-2 py-2 text-sm', locale === value && 'border-primary bg-primary/5 text-primary')}>{value === 'ro' ? t(locale, 'alerts.localeRomanian') : t(locale, 'alerts.localeEnglish')}</Button>
+                    ))}
+                  </div>
+                  {localeError && <p role="alert" className="mt-2 text-sm text-destructive">{localeError}</p>}
+                </fieldset>
+                <fieldset disabled={saving} className="mt-8 border-t pt-6"><legend className="float-left w-full font-medium">{t(locale, 'prefs.notifications')}</legend>
+                  <p className="clear-both pt-1 text-sm text-muted-foreground">{t(locale, 'prefs.help')}</p>
+                  <div className="mt-4 grid grid-cols-[1fr_auto_auto] items-center gap-x-4 border-b pb-2 text-xs font-medium text-muted-foreground" aria-hidden="true">
+                    <span>{t(locale, 'prefs.category')}</span><span className="w-14 text-center">{t(locale, 'prefs.notifications')}</span><span className="w-14 text-center">{t(locale, 'prefs.email')}</span>
+                  </div>
+                  <div className="divide-y">{NOTIFICATION_PREFERENCE_ROWS.map(item => {
+                    const resolved = resolvePreferenceMatrix(draft.notificationPreferences).find(row => row.key === item.key)
+                    const change = (patch: { enabled?: boolean; emailEnabled?: boolean }) => {
+                      setDraft(current => ({ ...current, notificationPreferences: applyPreferenceChange(current.notificationPreferences, item.key as NotificationPreferenceKey, patch) }))
+                      setSavedMessage('')
+                    }
+                    const rowLabel = locale === 'en' ? item.labelEn : item.label
+                    const rowDescription = locale === 'en' ? item.descriptionEn : item.description
+                    return <div key={item.key} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 py-4">
+                      <Label htmlFor={`profile-${item.key}`} className="block min-w-0 cursor-pointer space-y-1 py-1"><span className="block text-sm font-medium">{rowLabel}</span><span className="block text-sm font-normal leading-relaxed text-muted-foreground">{rowDescription}{item.requiresMigration ? t(locale, 'prefs.migrationNote') : ''}</span></Label>
+                      <span className="flex w-14 justify-center"><Switch id={`profile-${item.key}`} aria-label={`${rowLabel}: ${t(locale, 'prefs.notifications')}`} checked={Boolean(resolved?.enabled)} onCheckedChange={checked => change({ enabled: checked })} /></span>
+                      <span className="flex w-14 justify-center">{item.emailColumn
+                        ? <Switch id={`profile-${item.key}-email`} aria-label={`${rowLabel}: ${t(locale, 'prefs.email')}`} checked={Boolean(resolved?.enabled && resolved?.emailEnabled)} disabled={!resolved?.enabled} onCheckedChange={checked => change({ emailEnabled: checked })} />
+                        : <span className="text-xs text-muted-foreground" title={t(locale, 'prefs.noEmailColumnTitle')}>—</span>}</span>
+                    </div>
+                  })}</div>
                 </fieldset>
               </TabsContent>
 

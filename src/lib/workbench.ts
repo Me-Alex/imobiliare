@@ -86,7 +86,10 @@ export function trustCompleteness(property: WorkspaceProperty): TrustCompletenes
     createdAt: property.created_at ?? '',
     updatedAt: property.updated_at ?? '',
   } satisfies Property
-  const items = deriveTrustChecklist(asProperty)
+  // Phase 31: the project item is excluded from completeness — most
+  // homes are not in a named project, so its absence is not a
+  // transparency gap to chase in the workbench.
+  const items = deriveTrustChecklist(asProperty).filter((item) => item.key !== 'proiect')
   const missing = items.filter((item) => item.status === 'necompletat')
   return {
     complete: items.length - missing.length,

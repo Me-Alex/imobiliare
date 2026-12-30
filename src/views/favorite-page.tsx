@@ -5,6 +5,7 @@ import { Heart, Scale } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageContainer, PageHero } from '@/components/layout'
 import { PropertyCard } from '@/components/property/property-card'
+import { ShareShortlistPanel } from '@/components/shortlist/share-shortlist-panel'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { Textarea } from '@/components/ui/textarea'
@@ -144,6 +145,7 @@ export function FavoritePage() {
           />
         ) : (
           <>
+            <ShareShortlistPanel favoriteIds={favorites} metaMap={metaMap} />
             <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="eyebrow">Filtrează după stare</p>

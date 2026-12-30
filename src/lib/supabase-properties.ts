@@ -7,6 +7,11 @@ import {
   summarizePriceHistory,
 } from '@/lib/price-history'
 import { isBlurSchemaMissingError, sanitizeBlurUrls } from '@/lib/gallery-blur'
+import {
+  PRICE_INDEX_HISTORY_LIMIT,
+  priceIndexHistoryRowFromRow,
+  type PriceIndexHistoryRow,
+} from '@/lib/price-index'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import {
   isTrustSchemaMissingError,
@@ -300,4 +305,47 @@ export async function getPublishedSupabasePropertyBySlug(slug: string): Promise<
         }
       : {}),
   }
+}
+
+export interface RecordedPriceHistoryRead {
+  rows: PriceIndexHistoryRow[]
+  /** True when more recordings exist beyond the bounded read. */
+  truncated: boolean
+  /** True when the history table is absent (pre-migration) or unreadable. */
+  unavailable: boolean
+}
+
+/**
+ * Recorded price changes for the zone price index (Phase 32): one bounded
+ * newest-first read across the given published listings. The +1 probe row
+ * detects truncation so the page can state that older recordings exist
+ * beyond the bound instead of silently presenting a partial series as
+ * complete. Pre-migration the table is absent and the index shows its
+ * honest no-recordings state.
+ */
+export async function getRecordedPriceHistoryRows(
+  propertyIds: string[],
+): Promise<RecordedPriceHistoryRead> {
+  if (!isSupabaseConfigured || propertyIds.length === 0) {
+    return { rows: [], truncated: false, unavailable: !isSupabaseConfigured }
+  }
+  const { data, error } = await supabase
+    .from('property_price_history')
+    .select(PRICE_HISTORY_SELECT)
+    .in('property_id', propertyIds)
+    .order('changed_at', { ascending: false })
+    .limit(PRICE_INDEX_HISTORY_LIMIT + 1)
+  if (error) {
+    if (!isPriceHistoryMissingError(error)) {
+      console.warn('Price history unavailable:', error.message)
+    }
+    return { rows: [], truncated: false, unavailable: true }
+  }
+  const raw = data || []
+  const truncated = raw.length > PRICE_INDEX_HISTORY_LIMIT
+  const rows = raw
+    .slice(0, PRICE_INDEX_HISTORY_LIMIT)
+    .map(priceIndexHistoryRowFromRow)
+    .filter((row): row is PriceIndexHistoryRow => row !== null)
+  return { rows, truncated, unavailable: false }
 }

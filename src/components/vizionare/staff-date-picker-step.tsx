@@ -13,6 +13,7 @@ import { DAY_NAMES_SHORT } from '@/lib/constants'
 import {
   addDays,
   bucharestDateOf,
+  bucharestTimeZoneLabel,
   generateViewingSlots,
   isoWeekday,
   PREFERRED_DAY_PARTS,
@@ -197,7 +198,7 @@ export function StaffDatePickerStep({
           })}
         </div>
         <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          Cererea nu rezervă un interval. Un agent o confirmă sau îți propune altă oră.
+          Cererea nu rezervă un interval. Orele sunt {bucharestTimeZoneLabel(today)}. Un agent o confirmă sau îți propune altă oră.
         </p>
       </div>
     </section>
@@ -235,7 +236,7 @@ export function StaffDatePickerStep({
               Intervale publicate de agenți
             </h3>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-              Ore reale, declarate de fiecare agent. Cererea rămâne în așteptare până când agentul o confirmă.
+              Ore reale, declarate de fiecare agent, în fusul {bucharestTimeZoneLabel(recommended[0]?.date ?? today)}. Cererea rămâne în așteptare până când agentul o confirmă.
             </p>
           </div>
         </div>
@@ -287,7 +288,7 @@ export function StaffDatePickerStep({
             <div>
               <p className="text-sm font-semibold">Interval ales, de confirmat</p>
               <p className="text-xs text-muted-foreground">
-                {formatDateRO(selectedSlot.date)}, {selectedSlot.startTime} · {selectedSlot.agentName}
+                {formatDateRO(selectedSlot.date)}, {selectedSlot.startTime} ({bucharestTimeZoneLabel(selectedSlot.date)}) · {selectedSlot.agentName}
               </p>
             </div>
           </div>

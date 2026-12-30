@@ -14,6 +14,11 @@
  * - A unique-violation on insert means a concurrent/previous run already
  *   notified that (alert, change) — counted, never duplicated, and no
  *   second email is attempted for it.
+ * - Copy locale (Phase 38) is the recipient's account preference
+ *   (display_preferences.locale): saved searches read it via the
+ *   service role, price alerts via the notification_locale RPC
+ *   (migration 20261230040000; missing RPC → Romanian, as before).
+ *   Listing titles stay Romanian and English copy labels that.
  */
 
 import {
@@ -28,7 +33,11 @@ import {
 } from '@/lib/alert-delivery'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
+import { fillTemplate, localeFromDisplayPreferences, t, type Locale } from '@/lib/i18n'
 import {
+  emailPreferenceKey,
+  fetchNotificationLocale,
+  isEmailColumnOptedOut,
   isEmailOptedOut,
   isOptedOut,
   preferenceKeyForMatchKind,
@@ -76,6 +85,8 @@ export interface AlertRunReport {
   savedSearchAlertPreferenceMigrationPending: boolean
   /** Matches suppressed by the recipient's profile toggles (slice 8). */
   optedOutSkipped: number
+  /** Phase 37: in-app rows kept, email suppressed by the email column. */
+  emailsSkippedOptedOut: number
 }
 
 const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
@@ -85,6 +96,7 @@ const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
   savedSearchVisitOnlySkipped: 0,
   savedSearchAlertPreferenceMigrationPending: false,
   optedOutSkipped: 0,
+  emailsSkippedOptedOut: 0,
   alertsConsidered: 0,
   eventsConsidered: 0,
   notificationsCreated: 0,
@@ -295,21 +307,30 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
     emailConfigured,
   }
 
+  const localeByEmail = new Map<string, Locale>()
   for (const match of plan.matches) {
     // Profile toggles are real now (slice 8): an opted-out recipient
     // gets no in-app row and no email for this kind. Pre-migration the
     // RPC is missing and the check degrades to prior behaviour.
-    if (
-      await isEmailOptedOut(
-        supabase,
-        match.alert.email,
-        preferenceKeyForMatchKind(match.kind),
-      )
-    ) {
+    const preferenceKey = preferenceKeyForMatchKind(match.kind)
+    if (await isEmailOptedOut(supabase, match.alert.email, preferenceKey)) {
       report.optedOutSkipped += 1
       continue
     }
-    const copy = alertNotificationCopy(match)
+    // Phase 37 email column: in-app row stays (it is the dedupe
+    // record), only the email is suppressed.
+    const emailOptedOut = await isEmailOptedOut(
+      supabase,
+      match.alert.email,
+      emailPreferenceKey(preferenceKey),
+    )
+    const recipientKey = match.alert.email.toLowerCase()
+    let locale = localeByEmail.get(recipientKey)
+    if (!locale) {
+      locale = await fetchNotificationLocale(supabase, match.alert.email)
+      localeByEmail.set(recipientKey, locale)
+    }
+    const copy = alertNotificationCopy(match, locale)
     let notificationId: string
     try {
       const created = await db.alertNotification.create({
@@ -323,8 +344,16 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
           title: copy.title,
           message: copy.message,
           dedupeKey: match.dedupeKey,
-          emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
-          emailError: emailConfigured ? null : 'Email provider not configured',
+          emailStatus: emailOptedOut
+            ? 'SKIPPED_OPTED_OUT'
+            : emailConfigured
+              ? 'PENDING'
+              : 'SKIPPED_NOT_CONFIGURED',
+          emailError: emailOptedOut
+            ? 'Email disabled in notification preferences'
+            : emailConfigured
+              ? null
+              : 'Email provider not configured',
         },
       })
       notificationId = created.id
@@ -338,13 +367,21 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
       continue
     }
 
+    if (emailOptedOut) {
+      report.emailsSkippedOptedOut += 1
+      continue
+    }
     if (!emailConfigured) {
       report.emailsSkippedNotConfigured += 1
       continue
     }
 
     const base = siteUrl()
-    const listingUrl = base ? `${base}/proprietati/${match.listing.slug}` : `/proprietati/${match.listing.slug}`
+    const listingPath =
+      locale === 'en'
+        ? `/en/properties/${match.listing.slug}`
+        : `/proprietati/${match.listing.slug}`
+    const listingUrl = base ? `${base}${listingPath}` : listingPath
     const result = await notify({
       channel: 'email',
       to: match.alert.email,
@@ -352,10 +389,10 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
       body: [
         copy.message,
         '',
-        `Vezi proprietatea: ${listingUrl}`,
+        fillTemplate(locale, 'alerts.emailViewListing', { url: listingUrl }),
         '',
-        'Primești acest email pentru că ai o alertă de preț activă în contul tău HQS Imobiliare.',
-        'O poți dezactiva oricând din cont, la Alerte de preț (autentificare necesară).',
+        t(locale, 'alerts.emailWhyPriceAlert'),
+        t(locale, 'alerts.emailDisablePriceAlert'),
       ].join('\n'),
       template: `price_alert_${match.kind}`,
       metadata: { alertId: match.alert.id, propertyId: match.listing.id },
@@ -449,10 +486,11 @@ async function runSavedSearchMatching(
     const userIds = [...new Set(rows.map((row) => row.user_id))]
     const emailByUser = new Map<string, string>()
     const prefsByUser = new Map<string, unknown>()
+    const localeByUser = new Map<string, Locale>()
     if (userIds.length > 0) {
       const { data: profiles, error: profileError } = await service
         .from('profiles')
-        .select('id,email,notification_preferences')
+        .select('id,email,notification_preferences,display_preferences')
         .in('id', userIds)
       if (profileError) {
         report.savedSearchStatus = 'error'
@@ -463,10 +501,15 @@ async function runSavedSearchMatching(
         id: string
         email: string | null
         notification_preferences: unknown
+        display_preferences: unknown
       }
       for (const profile of (profiles ?? []) as ProfileRow[]) {
         if (profile.email) emailByUser.set(profile.id, profile.email.toLowerCase())
         prefsByUser.set(profile.id, profile.notification_preferences)
+        localeByUser.set(
+          profile.id,
+          localeFromDisplayPreferences(profile.display_preferences),
+        )
       }
     }
 
@@ -563,16 +606,17 @@ async function runSavedSearchMatching(
     report.savedSearchVisitOnlySkipped += plan.visitOnlySkipped
 
     for (const match of plan.matches) {
-      if (
-        isOptedOut(
-          prefsByUser.get(match.search.userId),
-          preferenceKeyForMatchKind(match.kind),
-        )
-      ) {
+      const preferenceKey = preferenceKeyForMatchKind(match.kind)
+      if (isOptedOut(prefsByUser.get(match.search.userId), preferenceKey)) {
         report.optedOutSkipped += 1
         continue
       }
-      const copy = savedSearchNotificationCopy(match)
+      const emailOptedOut = isEmailColumnOptedOut(
+        prefsByUser.get(match.search.userId),
+        preferenceKey,
+      )
+      const locale = localeByUser.get(match.search.userId) ?? 'ro'
+      const copy = savedSearchNotificationCopy(match, locale)
       let notificationId: string
       try {
         const created = await db.alertNotification.create({
@@ -586,8 +630,16 @@ async function runSavedSearchMatching(
             title: copy.title,
             message: copy.message,
             dedupeKey: match.dedupeKey,
-            emailStatus: emailConfigured ? 'PENDING' : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailConfigured ? null : 'Email provider not configured',
+            emailStatus: emailOptedOut
+              ? 'SKIPPED_OPTED_OUT'
+              : emailConfigured
+                ? 'PENDING'
+                : 'SKIPPED_NOT_CONFIGURED',
+            emailError: emailOptedOut
+              ? 'Email disabled in notification preferences'
+              : emailConfigured
+                ? null
+                : 'Email provider not configured',
           },
         })
         notificationId = created.id
@@ -602,14 +654,20 @@ async function runSavedSearchMatching(
         continue
       }
 
+      if (emailOptedOut) {
+        report.emailsSkippedOptedOut += 1
+        continue
+      }
       if (!emailConfigured) {
         report.emailsSkippedNotConfigured += 1
         continue
       }
       const base = siteUrl()
-      const listingUrl = base
-        ? `${base}/proprietati/${match.listing.slug}`
-        : `/proprietati/${match.listing.slug}`
+      const listingPath =
+        locale === 'en'
+          ? `/en/properties/${match.listing.slug}`
+          : `/proprietati/${match.listing.slug}`
+      const listingUrl = base ? `${base}${listingPath}` : listingPath
       const result = await notify({
         channel: 'email',
         to: match.search.email,
@@ -617,10 +675,10 @@ async function runSavedSearchMatching(
         body: [
           copy.message,
           '',
-          `Vezi proprietatea: ${listingUrl}`,
+          fillTemplate(locale, 'alerts.emailViewListing', { url: listingUrl }),
           '',
-          'Primești acest email pentru că ai o căutare salvată în contul tău HQS Imobiliare.',
-          'O poți șterge oricând din cont, la Căutări salvate (autentificare necesară).',
+          t(locale, 'alerts.emailWhySavedSearch'),
+          t(locale, 'alerts.emailDeleteSavedSearch'),
         ].join('\n'),
         template: match.kind,
         metadata: { savedSearchId: match.search.id, propertyId: match.listing.id },

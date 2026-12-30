@@ -49,7 +49,11 @@ function StatusBadge({ status }: { status: TrustStatus }) {
 
 export function TrustChecklist({ property }: { property: Property }) {
   const items = deriveTrustChecklist(property)
-  const missing = items.filter((i) => i.status === 'necompletat').length
+  // Phase 31: project/developer absence is not a missing verification
+  // (most homes are not in a named project) — excluded from the count,
+  // still shown as its own honest item below.
+  const counted = items.filter((i) => i.key !== 'proiect')
+  const missing = counted.filter((i) => i.status === 'necompletat').length
   return (
     <div>
       {property.isDemo ? (
@@ -62,7 +66,7 @@ export function TrustChecklist({ property }: { property: Property }) {
         </div>
       ) : missing > 0 ? (
         <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
-          {missing} din {items.length} verificări nu sunt completate în anunț. Le marcăm explicit,
+          {missing} din {counted.length} verificări nu sunt completate în anunț. Le marcăm explicit,
           ca să știi ce să ceri înainte de vizionare sau ofertă — nu presupunem nimic în locul
           proprietarului.
         </p>

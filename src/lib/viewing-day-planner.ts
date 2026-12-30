@@ -232,7 +232,8 @@ export function bucharestToday(now: Date = new Date()): string {
 
 // ── .ics export ─────────────────────────────────────────────────────────────
 
-const VTIMEZONE = [
+/** Shared with the Phase 35 calendar feed; do not fork the rules. */
+export const BUCHAREST_VTIMEZONE_LINES = [
   'BEGIN:VTIMEZONE',
   'TZID:Europe/Bucharest',
   'BEGIN:DAYLIGHT',
@@ -312,7 +313,7 @@ export function buildViewingIcs(plan: ViewingDayPlan, options: ViewingIcsOptions
     'PRODID:-//HQS Imobiliare//Viewing Day Planner//RO',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    ...VTIMEZONE,
+    ...BUCHAREST_VTIMEZONE_LINES,
   ]
   for (const day of plan.days) {
     const entries = options.includePending ? [...day.confirmed, ...day.pending] : day.confirmed

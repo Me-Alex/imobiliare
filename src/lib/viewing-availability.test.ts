@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bucharestTimeZoneLabel,
   bucharestWallToInstant,
+  expandRecurringExceptions,
   generateViewingSlots,
   isValidPreferredDate,
   recommendedViewingSlots,
   type AvailabilityPayload,
+  type RecurringAvailabilityException,
 } from './viewing-availability'
 
 const agent = { id: 'agent-1', name: 'Agent Real', role: 'AGENT' as const }
@@ -143,5 +146,123 @@ describe('isValidPreferredDate', () => {
     expect(isValidPreferredDate('2027-01-11', mondayMorning)).toBe(true)
     expect(isValidPreferredDate('2027-01-12', mondayMorning)).toBe(false)
     expect(isValidPreferredDate('29-12-2026', mondayMorning)).toBe(false)
+  })
+})
+
+describe('buffer around existing appointments (Phase 35)', () => {
+  it('keeps the declared buffer clear on both sides of a booking', () => {
+    // Window Mon 09:00-13:00, 60-min slots, 30-min buffer => grid
+    // 09:00, 10:30, 12:00. Busy 10:00-11:00 Bucharest (08:00-09:00Z):
+    // 09:00 ends at the booking start and 10:30 starts 30 min before
+    // it ends, so only 12:00 keeps a 30-min gap.
+    const slots = generateViewingSlots(payload({
+      windows: [{
+        agentId: agent.id, weekday: 1, startTime: '09:00', endTime: '13:00',
+        slotMinutes: 60, bufferMinutes: 30,
+      }],
+      busy: [{ agentId: agent.id, startAt: '2026-12-28T08:00:00Z', endAt: '2026-12-28T09:00:00Z' }],
+    }), { now: mondayMorning })
+    expect(slots.filter((slot) => slot.date === '2026-12-28').map((slot) => slot.startTime))
+      .toEqual(['12:00'])
+  })
+
+  it('allows a slot exactly one buffer after a booking ends', () => {
+    const slots = generateViewingSlots(payload({
+      windows: [{
+        agentId: agent.id, weekday: 1, startTime: '09:00', endTime: '13:00',
+        slotMinutes: 60, bufferMinutes: 30,
+      }],
+      // Busy 09:00-10:00 Bucharest; 10:30 is exactly buffer-clear.
+      busy: [{ agentId: agent.id, startAt: '2026-12-28T07:00:00Z', endAt: '2026-12-28T08:00:00Z' }],
+    }), { now: mondayMorning })
+    expect(slots.filter((slot) => slot.date === '2026-12-28').map((slot) => slot.startTime))
+      .toEqual(['10:30', '12:00'])
+  })
+})
+
+describe('recurring exceptions (Phase 35)', () => {
+  const fridayOff: RecurringAvailabilityException = {
+    agentId: agent.id, weekday: 5, intervalWeeks: 1,
+    anchorDate: '2027-01-01', startDate: '2027-01-01', endDate: null,
+    isOff: true, startTime: null, endTime: null,
+    slotMinutes: 60, bufferMinutes: 0,
+  }
+
+  it('expands weekly and biweekly rules inside their bounds only', () => {
+    expect(
+      expandRecurringExceptions([fridayOff], '2026-12-28', '2027-01-15')
+        .map((exception) => exception.date),
+    ).toEqual(['2027-01-01', '2027-01-08', '2027-01-15'])
+    const biweeklySaturday: RecurringAvailabilityException = {
+      ...fridayOff, weekday: 6, intervalWeeks: 2, anchorDate: '2027-01-02',
+      startDate: '2027-01-02', endDate: '2027-01-20', isOff: false,
+      startTime: '10:00', endTime: '12:00',
+    }
+    expect(
+      expandRecurringExceptions([biweeklySaturday], '2026-12-28', '2027-02-28')
+        .map((exception) => exception.date),
+    ).toEqual(['2027-01-02', '2027-01-16'])
+  })
+
+  it('expands invalid rules to nothing instead of guessing', () => {
+    // Anchor 2027-01-02 is a Saturday, not the declared Friday.
+    expect(expandRecurringExceptions(
+      [{ ...fridayOff, anchorDate: '2027-01-02' }], '2026-12-28', '2027-01-31',
+    )).toEqual([])
+    expect(expandRecurringExceptions(
+      [{ ...fridayOff, intervalWeeks: 0 }], '2026-12-28', '2027-01-31',
+    )).toEqual([])
+    expect(expandRecurringExceptions(
+      [{ ...fridayOff, endDate: '2026-12-01' }], '2026-12-28', '2027-01-31',
+    )).toEqual([])
+    expect(expandRecurringExceptions([fridayOff], '2027-01-31', '2026-12-28')).toEqual([])
+  })
+
+  it('recurring day off removes slots; a one-off exception overrides it', () => {
+    const mondayOff: RecurringAvailabilityException = {
+      ...fridayOff, weekday: 1, anchorDate: '2026-12-28', startDate: '2026-12-28',
+    }
+    const slots = generateViewingSlots(
+      payload({ recurringExceptions: [mondayOff] }), { now: mondayMorning },
+    )
+    expect(slots).toEqual([])
+
+    const overridden = generateViewingSlots(payload({
+      recurringExceptions: [mondayOff],
+      exceptions: [{
+        agentId: agent.id, date: '2027-01-04', isOff: false,
+        startTime: '17:00', endTime: '18:00', slotMinutes: 60, bufferMinutes: 0,
+      }],
+    }), { now: mondayMorning })
+    // 2027-01-04: recurring off overridden by the one-off extra window,
+    // and the weekly window that day stays suppressed by neither rule
+    // being "off" anymore — only declared windows produce slots.
+    expect(overridden.filter((slot) => slot.date === '2027-01-04').map((slot) => slot.startTime))
+      .toContain('17:00')
+    expect(overridden.some((slot) => slot.date === '2026-12-28')).toBe(false)
+  })
+
+  it('a day off wins over an extra window the same day', () => {
+    const slots = generateViewingSlots(payload({
+      exceptions: [
+        {
+          agentId: agent.id, date: '2026-12-28', isOff: true,
+          startTime: null, endTime: null, slotMinutes: 60, bufferMinutes: 0,
+        },
+        {
+          agentId: agent.id, date: '2026-12-28', isOff: false,
+          startTime: '17:00', endTime: '18:00', slotMinutes: 60, bufferMinutes: 0,
+        },
+      ],
+    }), { now: mondayMorning })
+    expect(slots.some((slot) => slot.date === '2026-12-28')).toBe(false)
+  })
+})
+
+describe('bucharestTimeZoneLabel (Phase 35)', () => {
+  it('names the zone with the offset actually in force that date', () => {
+    expect(bucharestTimeZoneLabel('2026-12-28')).toBe('Europe/Bucharest (EET, UTC+2)')
+    expect(bucharestTimeZoneLabel('2026-07-01')).toBe('Europe/Bucharest (EEST, UTC+3)')
+    expect(bucharestTimeZoneLabel('not-a-date')).toBe('Europe/Bucharest')
   })
 })

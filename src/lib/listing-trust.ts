@@ -126,6 +126,7 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
       demo('energie', 'Certificat energetic'),
       demo('cadastru', 'Cadastru / intabulare'),
       demo('documente', 'Documente de proprietate'),
+      demo('proiect', 'Proiect / ansamblu și dezvoltator'),
     ]
     if (transactionKind(property.transaction) === 'rent') {
       items.push(
@@ -227,6 +228,16 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
   const furnishedText = furnishedStatus && RENTAL_FURNISHED_LABELS[furnishedStatus]
     ? `Mobilare declarată: ${RENTAL_FURNISHED_LABELS[furnishedStatus].toLocaleLowerCase('ro-RO')}`
     : null
+  // Project/building/developer (Phase 31): declared names only. Absence
+  // is a legitimate state (most homes are not in a named project), so
+  // the missing text says so instead of implying a defect.
+  const projectName = strField(e, 'projectName')
+  const buildingName = strField(e, 'buildingName')
+  const developerName = strField(e, 'developerName')
+  const projectParts = [
+    projectName ? `Proiect declarat: ${projectName}${buildingName ? ` · clădirea ${buildingName}` : ''}` : null,
+    developerName ? `dezvoltator declarat: ${developerName}` : null,
+  ].filter(Boolean)
   const updated = formatDateRo(property.updatedAt)
 
   const items: TrustItem[] = [
@@ -311,6 +322,17 @@ export function deriveTrustChecklist(property: Property): TrustItem[] {
           ),
         ]
       : []),
+    fieldItem(
+      {
+        key: 'proiect',
+        label: 'Proiect / ansamblu și dezvoltator',
+        missingDetail: 'Anunțul nu declară un proiect sau un dezvoltator. Multe locuințe nu fac parte dintr-un ansamblu cu nume — absența nu este un defect, dar nici nu o completăm din descriere.',
+        nextStep: 'Dacă locuința este într-un ansamblu nou, cere numele proiectului, clădirea/faza și dezvoltatorul, plus procesul-verbal de recepție.',
+      },
+      projectParts.length > 0 ? projectParts.join(' · ') : null,
+      verifiedAt,
+      rejectedAt,
+    ),
     fieldItem(
       {
         key: 'energie',

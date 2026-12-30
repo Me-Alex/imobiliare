@@ -242,6 +242,8 @@ export function SiteFooter() {
           <p>&copy; {new Date().getFullYear()} HQS Imobiliare. Toate drepturile rezervate.</p>
           <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 pr-16 sm:w-auto sm:justify-center sm:pr-0">
             <a href="/ghiduri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Ghiduri</a>
+            <a href="/proiecte" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Proiecte</a>
+            <a href="/indice-preturi" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Indice prețuri</a>
             <a href="/agenti" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Agenți</a>
             <a href="/confidentialitate" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Politica de confidențialitate</a>
             <a href="/termeni" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Termeni și condiții</a>

@@ -213,4 +213,32 @@ describe('alertNotificationCopy', () => {
     expect(copy.message).toContain('126.000 €')
     expect(copy.message).toContain('10,0%')
   })
+
+  it('english copy keeps the romanian listing title and labels it (Phase 38)', () => {
+    const match = classifyAlertEvent(
+      alert,
+      listing,
+      event({ oldPrice: 140_000, newPrice: 126_000 }),
+    )
+    const copy = alertNotificationCopy(match!, 'en')
+    expect(copy.title).toContain('Price reduced')
+    expect(copy.message).toContain('Apartament 2 camere')
+    expect(copy.message).toContain('140,000 €')
+    expect(copy.message).toContain('126,000 €')
+    expect(copy.message).toContain('10.0%')
+    expect(copy.message).toContain('not machine-translated')
+  })
+
+  it('english new-listing copy; romanian stays the default', () => {
+    const match = classifyAlertEvent(
+      alert,
+      listing,
+      event({ oldPrice: null, newPrice: 145_000, source: 'initial' }),
+    )
+    expect(alertNotificationCopy(match!, 'en').title).toContain('New property')
+    expect(alertNotificationCopy(match!).title).toContain('Proprietate nouă')
+    expect(alertNotificationCopy(match!).message).not.toContain(
+      'not machine-translated',
+    )
+  })
 })

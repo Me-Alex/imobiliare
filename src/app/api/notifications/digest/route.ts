@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { emailDeliveryState } from '@/lib/alert-delivery'
 import { ensureAlertTables } from '@/lib/alert-runner'
 import { getSafeDb } from '@/lib/edge-db'
+import { localeFromDisplayPreferences, type Locale } from '@/lib/i18n'
 import { isOptedOut } from '@/lib/notification-preferences'
 import { notify } from '@/lib/notifications'
 import { requireAuthenticatedAccount, type AuthenticatedAccount } from '@/lib/server-admin-auth'
@@ -32,6 +33,11 @@ export const dynamic = 'force-dynamic'
  * recorded. The weeklyDigest profile toggle is read from the caller's
  * own profile row (RLS), not the opt-out RPC whose whitelist predates
  * the key.
+ *
+ * Locale (Phase 38): the caller's account preference
+ * (display_preferences.locale, default Romanian) drives the summary
+ * and email copy; the payload states it (`locale`, `localeSource`).
+ * Recorded item copy keeps its creation language.
  */
 
 type Db = NonNullable<Awaited<ReturnType<typeof getSafeDb>>>
@@ -39,6 +45,7 @@ type Db = NonNullable<Awaited<ReturnType<typeof getSafeDb>>>
 /** Explicit row shape for public.profiles (never inferred). */
 interface ProfilePreferencesRow {
   notification_preferences: unknown
+  display_preferences: unknown
 }
 
 /** Explicit row shape for public.saved_searches (never inferred). */
@@ -54,6 +61,8 @@ interface DigestContext {
   savedSearchesState: 'ok' | 'migration_pending' | 'error'
   /** 'unknown' when the profile row could not be read. */
   preference: 'on' | 'off' | 'unknown'
+  /** Account-stored locale; Romanian when unreadable/absent. */
+  locale: Locale
   emailConfigured: boolean
   /** Recorded digest for this ISO week, if any. */
   recordedThisWeek: { emailStatus: string; createdAt: string } | null
@@ -115,15 +124,17 @@ async function loadDigest(
   }
 
   let preference: DigestContext['preference'] = 'unknown'
+  let locale: Locale = 'ro'
   try {
     const { data, error } = await account.client
       .from('profiles')
-      .select('notification_preferences')
+      .select('notification_preferences,display_preferences')
       .eq('id', account.userId)
       .maybeSingle()
     if (!error && data) {
       const row = data as ProfilePreferencesRow
       preference = isOptedOut(row.notification_preferences, 'weeklyDigest') ? 'off' : 'on'
+      locale = localeFromDisplayPreferences(row.display_preferences)
     }
   } catch {
     preference = 'unknown'
@@ -143,6 +154,7 @@ async function loadDigest(
     savedSearchesInAccount,
     savedSearchesState,
     preference,
+    locale,
     emailConfigured: emailDeliveryState(process.env).configured,
     recordedThisWeek,
   }
@@ -151,7 +163,7 @@ async function loadDigest(
 function contextPayload(context: DigestContext) {
   return {
     digest: context.digest,
-    summary: digestSummaryLine(context.digest),
+    summary: digestSummaryLine(context.digest, context.locale),
     basis: {
       source: 'recorded_notifications',
       rowsConsidered: context.digest.rowsConsidered,
@@ -162,6 +174,10 @@ function contextPayload(context: DigestContext) {
       savedSearchesState: context.savedSearchesState,
     },
     preference: context.preference,
+    locale: context.locale,
+    // Account-stored (display_preferences.locale), never browser state:
+    // server senders cannot read browser storage.
+    localeSource: 'account' as const,
     emailConfigured: context.emailConfigured,
     recordedThisWeek: context.recordedThisWeek,
     // No cron/scheduler wiring exists for the digest; generation is
@@ -226,7 +242,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const copy = digestEmailCopy(context.digest, process.env.NEXT_PUBLIC_SITE_URL || '')
+    const copy = digestEmailCopy(context.digest, process.env.NEXT_PUBLIC_SITE_URL || '', context.locale)
     let notificationId: string
     try {
       const created = await db.alertNotification.create({
@@ -238,7 +254,7 @@ export async function POST(request: NextRequest) {
           propertySlug: '',
           kind: DIGEST_KIND,
           title: copy.subject,
-          message: digestSummaryLine(context.digest),
+          message: digestSummaryLine(context.digest, context.locale),
           dedupeKey: digestDedupeKey(account.email, now),
           emailStatus:
             decision === 'record_skipped_not_configured' ? 'SKIPPED_NOT_CONFIGURED' : 'PENDING',

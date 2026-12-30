@@ -28,11 +28,15 @@ type Classification =
 
 const CLASSIFICATION: Record<string, Classification> = {
   'admin/agent-reviews/route.ts': 'admin',
+  'admin/audit-log/route.ts': 'admin',
   'admin/dashboard/route.ts': 'admin',
   'admin/virtual-tours/route.ts': 'admin',
   'agent-reviews/route.ts': 'authenticated',
   'ai-chat/route.ts': 'public-rate-limited',
   'ai-listing-description/route.ts': 'role:OWNER,AGENT,ADMIN',
+  // Bearer-token .ics feed (Phase 35): token is the credential,
+  // stored hashed + revocable; rate-limited, read-only.
+  'calendar-feed/[token]/route.ts': 'public-rate-limited',
   'alerts/run/route.ts': 'secret-or-admin',
   'appointments-v2/[id]/route.ts': 'authenticated',
   'appointments-v2/document-checklists/[id]/route.ts': 'authenticated',

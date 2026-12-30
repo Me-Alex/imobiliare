@@ -2,6 +2,7 @@
 
 import { Calculator, Euro, Percent, Calendar, Info } from 'lucide-react'
 import { MortgageCalculator } from '@/components/features/mortgage-calculator'
+import { MortgageComparison } from '@/components/property/mortgage-comparison'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
 import { PrequalificationPlanner } from '@/components/property/prequalification-planner'
 import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
@@ -42,6 +43,24 @@ export function CalculatorPage() {
 
       {/* Calculator */}
       <MortgageCalculator />
+
+      {/* Mortgage scenario comparison (Phase 33): side-by-side user-entered
+          offers for one price — no bank rates, lender names or ranking;
+          unknown fees stay unknown and deltas need both sides complete. */}
+      <section id="comparatie-credite" className="scroll-mt-24 py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Ofertele tale, alăturate</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Compară scenarii de credit pentru aceeași proprietate</h2>
+            <p className="text-muted-foreground mt-2">
+              Dobândă, perioadă, avans, comisioane și asigurări din ofertele primite de tine —
+              total lunar, dobândă totală, cost total și diferența față de scenariul de
+              referință. Fără dobânzi de bancă, fără clasamente, fără valori inventate.
+            </p>
+          </div>
+          <MortgageComparison />
+        </div>
+      </section>
 
       {/* Prequalification planner (Phase 15): bank-agnostic affordability
           arithmetic + Phase 14 credit document checklist. No eligibility

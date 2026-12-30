@@ -4,6 +4,7 @@ import { getZonesServer } from '@/lib/zone-server'
 import { getPublicAgentsServer } from '@/lib/public-agents-server'
 import { buildSitemapEntries } from '@/lib/seo'
 import { qualifyingZoneTypeCombos, zoneTypeSitemapPaths } from '@/lib/programmatic-seo'
+import { groupListingsByProject, qualifyingProjectPaths } from '@/lib/projects'
 
 // Dynamic: real listings/zones only. Demo catalogue is excluded by
 // buildSitemapEntries; a configured-but-down data source yields the
@@ -22,5 +23,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const zoneTypePaths = qualifyingZoneTypeCombos(catalogue.properties, zones, {
     catalogueIsDemo: catalogue.isDemo,
   }).map(zoneTypeSitemapPaths)
-  return buildSitemapEntries(catalogue.properties, zones, undefined, agents, zoneTypePaths)
+  // Phase 31: project URLs only for groups of n>=3 real published
+  // listings declaring the same project; demo catalogue yields none.
+  const projectPaths = qualifyingProjectPaths(
+    groupListingsByProject(catalogue.properties, { catalogueIsDemo: catalogue.isDemo }),
+  )
+  return buildSitemapEntries(catalogue.properties, zones, undefined, agents, zoneTypePaths, projectPaths)
 }

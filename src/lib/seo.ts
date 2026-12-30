@@ -188,6 +188,10 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/evaluare', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/calculator-ipotecar', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/agenti', priority: 0.6, changeFrequency: 'weekly' },
+  // Projects index (Phase 31); detail paths only for n>=3 groups below.
+  { path: '/proiecte', priority: 0.6, changeFrequency: 'weekly' },
+  // Zone price index (Phase 32); one page, anchors per zone.
+  { path: '/indice-preturi', priority: 0.6, changeFrequency: 'weekly' },
   { path: '/despre-noi', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
   // English read-only foundation (Phase 9 slice 2).
@@ -223,6 +227,9 @@ export function buildSitemapEntries(
   // Phase 18: only qualifying (n>=3 real) zone+type combos, computed by
   // programmatic-seo.ts — ineligible combos never reach this list.
   zoneTypePaths: { ro: string; en: string; lastModified?: Date }[] = [],
+  // Phase 31: only qualifying (n>=3 real) project groups, computed by
+  // projects.ts — demo/thin groups never reach this list.
+  projectPaths: { path: string; lastModified?: Date }[] = [],
 ): SitemapEntry[] {
   const seen = new Set<string>()
   const entries: SitemapEntry[] = []
@@ -260,6 +267,18 @@ export function buildSitemapEntries(
       ...(modified ? { lastModified: modified } : {}),
       changeFrequency: 'weekly',
       priority: 0.6,
+    })
+  }
+  for (const project of projectPaths) {
+    const modified =
+      project.lastModified && !Number.isNaN(project.lastModified.getTime())
+        ? project.lastModified
+        : undefined
+    push({
+      url: `${base}${project.path}`,
+      ...(modified ? { lastModified: modified } : {}),
+      changeFrequency: 'weekly',
+      priority: 0.7,
     })
   }
   for (const property of properties) {

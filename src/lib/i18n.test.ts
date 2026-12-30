@@ -3,7 +3,10 @@ import {
   counterpartPath,
   DICTIONARIES,
   en,
+  fillTemplate,
   languageAlternates,
+  localeFromDisplayPreferences,
+  normalizeLocale,
   ro,
   t,
 } from './i18n'
@@ -26,8 +29,33 @@ describe('dictionary parity', () => {
     const identical = Object.keys(ro).filter(
       (key) => ro[key as keyof typeof ro] === en[key as keyof typeof en],
     )
-    // 'Calculator' is spelled the same in Romanian and English.
-    expect(identical).toEqual(['nav.calculator', 'nav.englishSite'])
+    // 'Calculator'/'Email' are spelled the same in both languages;
+    // the price-drop template is placeholders and punctuation only.
+    expect(identical).toEqual([
+      'nav.calculator',
+      'nav.englishSite',
+      'alerts.priceDropMessage',
+      'prefs.email',
+    ])
+  })
+
+  it('placeholder slots match exactly between locales (Phase 38)', () => {
+    const slots = (value: string) =>
+      [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort()
+    for (const key of Object.keys(ro) as Array<keyof typeof ro>) {
+      expect(slots(en[key]), key).toEqual(slots(ro[key]))
+    }
+  })
+
+  it('alert/digest chrome exists in both locales (Phase 38)', () => {
+    expect(t('en', 'alerts.panelTitle')).toBe('Price alerts')
+    expect(t('ro', 'alerts.panelTitle')).toBe('Alerte de preț')
+    expect(t('en', 'digest.title')).toContain('7 days')
+    expect(t('en', 'alerts.localeHelp')).toContain('saved in your account')
+    expect(t('en', 'alerts.localeHelp')).toContain('not machine-translated')
+    expect(t('en', 'alerts.localePendingNote')).toContain(
+      'after database activation',
+    )
   })
 
   it('listing-content honesty note exists in both locales', () => {
@@ -84,5 +112,32 @@ describe('languageAlternates', () => {
     expect(languageAlternates('/proprietati', '/en/properties').languages.en).toBe(
       '/en/properties',
     )
+  })
+})
+
+describe('account locale preference (Phase 38)', () => {
+  it('only an explicit en opts into English', () => {
+    expect(normalizeLocale('en')).toBe('en')
+    expect(normalizeLocale('ro')).toBe('ro')
+    expect(normalizeLocale('EN')).toBe('ro')
+    expect(normalizeLocale(undefined)).toBe('ro')
+    expect(normalizeLocale(null)).toBe('ro')
+    expect(normalizeLocale(42)).toBe('ro')
+  })
+
+  it('reads display_preferences.locale and degrades to romanian', () => {
+    expect(localeFromDisplayPreferences({ locale: 'en' })).toBe('en')
+    expect(localeFromDisplayPreferences({ locale: 'ro', currency: 'EUR' })).toBe('ro')
+    expect(localeFromDisplayPreferences({ currency: 'EUR' })).toBe('ro')
+    expect(localeFromDisplayPreferences(null)).toBe('ro')
+    expect(localeFromDisplayPreferences('en')).toBe('ro')
+    expect(localeFromDisplayPreferences({ locale: ['en'] })).toBe('ro')
+  })
+
+  it('fillTemplate fills slots and leaves unknown slots visible', () => {
+    expect(
+      fillTemplate('en', 'alerts.savedNewTitle', { name: 'Floreasca' }),
+    ).toBe('New match for “Floreasca”')
+    expect(fillTemplate('en', 'alerts.savedNewTitle', {})).toContain('{name}')
   })
 })
