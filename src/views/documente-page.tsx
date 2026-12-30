@@ -30,6 +30,9 @@ import {
 import { DocumentTableRow, DocumentMobileCard } from '@/components/features/documents/document-card'
 import { DocumentSearchBar, filterDocuments, type DocumentFilterState } from '@/components/features/documents/document-search-bar'
 import { DocumentPreviewModal } from '@/components/features/documents/document-preview-modal'
+import { DocumentVaultPanel } from '@/components/features/documents/document-vault-panel'
+import { markDocumentSuperseded } from '@/lib/document-vault-data'
+import { DOCUMENT_VAULT_PENDING_MESSAGE } from '@/lib/document-vault'
 import { DocumentActionCenter } from '@/components/features/documents/document-action-center'
 import { LegalDocumentBuilderDialog } from '@/components/features/documents/legal-document-builder-dialog'
 import { LegalDocumentRequestDialog } from '@/components/features/documents/legal-document-request-dialog'
@@ -291,6 +294,38 @@ export function DocumentePage() {
       throw error
     }
   }, [profile?.role, refreshDocuments, selectedViewing, user])
+
+  // Phase 55: replace = new version record linked to the old one, then
+  // the old record is marked SUPERSEDED and stays as history. If the
+  // vault migration is pending the file still lands (unlinked) and the
+  // user is told the version link was not recorded.
+  const handleReplaceDocument = async (document: ViewingDocument, file: File) => {
+    if (!user || !selectedViewing) return
+    try {
+      const created = await uploadViewingDocument({
+        user,
+        viewing: selectedViewing,
+        docType: document.docType,
+        file,
+        documentOwnerId: document.userId,
+        title: document.title,
+        expiresAt: document.expiresAt,
+        supersedes: { id: document.id, version: document.version },
+      })
+      if (created.vaultFieldsPending) {
+        toast.warning('Fișierul a fost încărcat, dar legătura de versiune nu a fost înregistrată.', {
+          description: DOCUMENT_VAULT_PENDING_MESSAGE,
+        })
+      } else {
+        await markDocumentSuperseded(document.id, user.id)
+        toast.success(`Versiunea ${created.version} a fost salvată; versiunea veche rămâne în istoric.`)
+      }
+      await refreshDocuments(selectedViewing.id)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Înlocuirea a eșuat.')
+      await refreshDocuments(selectedViewing.id)
+    }
+  }
 
   const handleView = useCallback(async (document: ViewingDocument) => {
     const sequence = ++previewSequence.current
@@ -764,6 +799,15 @@ export function DocumentePage() {
                 )}
               </CardContent>
             </Card>
+            {!documentsLoading && !loadError && (
+              <DocumentVaultPanel
+                documents={documents}
+                currentUserId={user.id}
+                readOnly={selectedWorkspaceClosed}
+                onReplace={handleReplaceDocument}
+                onChanged={() => refreshDocuments(selectedViewing.id)}
+              />
+            )}
             </section>}
             </>}
           </>

@@ -1,4 +1,5 @@
 import type { Property } from '@/lib/types'
+import { getRelatedListings } from '@/lib/search-ranking'
 
 export const PROPERTY_TYPE_LABELS: Record<string, string> = {
   APARTMENT: 'Apartament',
@@ -82,21 +83,9 @@ export function getPropertyFeatures(property: Property): PropertyFeature[] {
 }
 
 export function getRelatedProperties(property: Property, candidates: Property[], limit = 3): Property[] {
-  return candidates
-    .filter((candidate) => candidate.id !== property.id && candidate.status === 'PUBLISHED')
-    .map((candidate) => {
-      let score = 0
-      if (candidate.zone === property.zone) score += 5
-      if (candidate.transaction === property.transaction) score += 3
-      if (candidate.type === property.type) score += 2
-      const priceDifference = Math.abs(candidate.price - property.price) / Math.max(property.price, 1)
-      if (priceDifference <= 0.2) score += 2
-      else if (priceDifference <= 0.4) score += 1
-      return { candidate, score }
-    })
-    .sort((a, b) => b.score - a.score || Number(b.candidate.featured) - Number(a.candidate.featured))
-    .slice(0, limit)
-    .map(({ candidate }) => candidate)
+  // Score + breakdown live in search-ranking.ts (Phase 51). The old
+  // `featured` tie-break was a hidden boost and has been removed.
+  return getRelatedListings(property, candidates, limit).map(({ property: related }) => related)
 }
 
 export function formatPropertyUpdatedAt(value: string): string {

@@ -26,10 +26,11 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { LS_KEYS } from '@/lib/constants'
-import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
 import { getAccountMenuItems, isAccountWorkspacePage, PUBLIC_NAVIGATION, type NavigationItem } from '@/lib/navigation-config'
 import { getPageDestination } from '@/lib/route-config'
 import { LanguageSwitcher } from '@/components/language-switcher'
+import { localeFromDisplayPreferences, t, type ChromeKey } from '@/lib/i18n'
+import type { AccountRole } from '@/lib/account-roles'
 
 function NotificationsBadge() {
   const { session } = useAuth()
@@ -114,8 +115,14 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const inWorkspace = Boolean(user && isAccountWorkspacePage(currentPage))
   const accountRole = profile?.role ?? 'CLIENT'
-  const roleDefinition = ACCOUNT_ROLE_DEFINITIONS[accountRole]
-  const accountMenuItems = getAccountMenuItems(accountRole)
+  // Phase 59: signed-in account chrome follows the account-stored
+  // locale; signed-out header chrome stays Romanian by design.
+  const locale = localeFromDisplayPreferences(profile?.displayPreferences)
+  const roleLabelKey: Record<AccountRole, ChromeKey> = {
+    CLIENT: 'account.role.client', OWNER: 'account.role.owner',
+    AGENT: 'account.role.agent', ADMIN: 'account.role.admin',
+  }
+  const accountMenuItems = getAccountMenuItems(accountRole, locale)
   const visibleAccountMenuItems = isAccountWorkspacePage(currentPage)
     ? accountMenuItems.filter((item) => item.page === 'profil')
     : accountMenuItems
@@ -220,21 +227,21 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className={cn("hidden gap-2 sm:inline-flex", inWorkspace && "sm:hidden")}>
-                Căutare și alerte <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                {t(locale, 'account.searchAndAlerts')} <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuItem onClick={() => navigateTo('cautari-salvate')} className="gap-2 py-3">
-                <Bookmark className="h-4 w-4" /> Căutări salvate
+                <Bookmark className="h-4 w-4" /> {t(locale, 'saved.title')}
                 {savedSearchCount > 0 && <Badge variant="secondary" className="ml-auto">{savedSearchCount}</Badge>}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onOpenPriceAlerts} className="gap-2 py-3"><BellRing className="h-4 w-4" /> Alerte de preț</DropdownMenuItem>
+              <DropdownMenuItem onClick={onOpenPriceAlerts} className="gap-2 py-3"><BellRing className="h-4 w-4" /> {t(locale, 'alerts.panelTitle')}</DropdownMenuItem>
               <DropdownMenuItem onClick={onOpenNotifications} className="gap-2 py-3">
-                <span className="relative"><Bell className="h-4 w-4" /><NotificationsBadge /></span> Notificări
+                <span className="relative"><Bell className="h-4 w-4" /><NotificationsBadge /></span> {t(locale, 'notifications.title')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} className="gap-2 py-3">
-                <Sun className="h-4 w-4 dark:hidden" /><Moon className="hidden h-4 w-4 dark:block" /> Schimbă tema
+                <Sun className="h-4 w-4 dark:hidden" /><Moon className="hidden h-4 w-4 dark:block" /> {t(locale, 'account.changeTheme')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -248,7 +255,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
               onClick={() => navigateTo('adauga-proprietate')}
             >
               <Plus className="h-4 w-4" />
-              Adaugă proprietate
+              {t(locale, 'account.nav.addProperty.label')}
             </Button>
           )}
 
@@ -256,7 +263,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className={cn("relative", !inWorkspace && "hidden sm:inline-flex")} aria-label="Meniu utilizator">
+                <Button variant="ghost" size="icon" className={cn("relative", !inWorkspace && "hidden sm:inline-flex")} aria-label={t(locale, 'account.userMenu')}>
                   <Avatar className="h-7 w-7">
                     <AvatarFallback className="text-xs bg-primary/10 text-primary">
                       {(user.user_metadata?.full_name || user.email || 'U').charAt(0).toUpperCase()}
@@ -267,8 +274,8 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
               <DropdownMenuContent align="end" className="w-56">
                 <div className="px-2 py-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium truncate">{profile?.fullName || user.user_metadata?.full_name || 'Utilizator'}</p>
-                    <Badge variant="secondary" className="shrink-0 text-xs">{roleDefinition.label}</Badge>
+                    <p className="text-sm font-medium truncate">{profile?.fullName || user.user_metadata?.full_name || t(locale, 'account.userFallback')}</p>
+                    <Badge variant="secondary" className="shrink-0 text-xs">{t(locale, roleLabelKey[accountRole])}</Badge>
                   </div>
                   <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                 </div>
@@ -288,16 +295,16 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
                 })}
                 {inWorkspace && <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => navigateTo('proprietati')}>Caută proprietăți</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigateTo('cautari-salvate')}>Căutări salvate</DropdownMenuItem>
-                  <DropdownMenuItem onClick={onOpenPriceAlerts}>Alerte de preț</DropdownMenuItem>
-                  <DropdownMenuItem onClick={onOpenNotifications}>Notificări</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>Schimbă tema</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigateTo('proprietati')}>{t(locale, 'saved.browseProperties')}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigateTo('cautari-salvate')}>{t(locale, 'saved.title')}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={onOpenPriceAlerts}>{t(locale, 'alerts.panelTitle')}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={onOpenNotifications}>{t(locale, 'notifications.title')}</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>{t(locale, 'account.changeTheme')}</DropdownMenuItem>
                 </>}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleSignOut} className="gap-2 text-destructive focus:text-destructive">
                   <LogOut className="h-4 w-4" />
-                  Deconectare
+                  {t(locale, 'account.signOut')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -348,7 +355,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
               <Separator className="my-4" />
               <LanguageSwitcher locale="ro" path={getPageDestination(currentPage)} className="mb-3 px-3" />
               <Button variant="outline" className="mb-3 w-full gap-2" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
-                <Sun className="h-4 w-4 dark:hidden" /><Moon className="hidden h-4 w-4 dark:block" /> Schimbă tema
+                <Sun className="h-4 w-4 dark:hidden" /><Moon className="hidden h-4 w-4 dark:block" /> {t(locale, 'account.changeTheme')}
               </Button>
               <button
                 type="button"
@@ -424,7 +431,7 @@ export function SiteHeader({ onOpenPriceAlerts, onOpenNotifications }: SiteHeade
                       </Avatar>
                       <span className="flex min-w-0 flex-col items-start">
                         <span className="max-w-32 truncate">{profile?.fullName || user.user_metadata?.full_name || 'Contul meu'}</span>
-                        <span className="text-xs text-muted-foreground">{roleDefinition.label}</span>
+                        <span className="text-xs text-muted-foreground">{t(locale, roleLabelKey[accountRole])}</span>
                       </span>
                     </>
                   ) : (

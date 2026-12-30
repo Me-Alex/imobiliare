@@ -280,3 +280,39 @@ describe('savedSearchNotificationCopy locale (Phase 38)', () => {
     expect(ro.message).toContain('150.000 €')
   })
 })
+
+describe('Phase 52 organization rows', () => {
+  const rowBase = {
+    id: 'srv-1', user_id: 'u1', name: 'X', filters: { rooms: 2 },
+    last_checked_at: null, check_snapshot: null,
+    created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
+  }
+
+  it('savedSearchFromRow normalizes folder/tags and tolerates pre-migration rows', () => {
+    const full = savedSearchFromRow({ ...rowBase, folder: '  Investiții ', tags: ['Urgent', 'urgent', 'x'.repeat(30)] })
+    expect(full?.folder).toBe('Investiții')
+    expect(full?.tags).toEqual(['Urgent'])
+    const legacy = savedSearchFromRow(rowBase)
+    expect(legacy?.folder).toBeUndefined()
+    expect(legacy?.tags).toBeUndefined()
+    const nulled = savedSearchFromRow({ ...rowBase, folder: null, tags: [] })
+    expect(nulled?.folder).toBeUndefined()
+    expect(nulled?.tags).toBeUndefined()
+  })
+
+  it('identity ignores folder/tags/alert preference (reorganizing never duplicates)', () => {
+    const a = search({ folder: 'A', tags: ['x'], alertPreference: 'visit-only' })
+    const b = search({ folder: 'B', tags: ['y'], alertPreference: 'runner' })
+    expect(savedSearchIdentity(a)).toBe(savedSearchIdentity(b))
+  })
+
+  it('missing folder/tags columns read as schema-missing (tier fallback trigger)', () => {
+    expect(isShortlistSchemaMissingError({
+      code: 'PGRST204',
+      message: "Could not find the 'folder' column of 'saved_searches' in the schema cache",
+    })).toBe(true)
+    expect(isShortlistSchemaMissingError({
+      message: "column saved_searches.tags does not exist",
+    })).toBe(true)
+  })
+})

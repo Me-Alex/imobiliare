@@ -66,11 +66,11 @@ import {
   getPropertyFeatures,
   getPropertyImages,
   parseGalleryUrls,
-  getRelatedProperties,
   PROPERTY_TYPE_LABELS,
   TRANSACTION_LABELS,
 } from '@/lib/property-details'
 import type { Property } from '@/lib/types'
+import { getRelatedListings } from '@/lib/search-ranking'
 import { virtualTourProviderLabel } from '@/lib/virtual-tours'
 import { recordPropertyView } from '@/lib/transaction-workspace'
 import { useReducedData } from '@/hooks/use-reduced-data'
@@ -102,6 +102,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     setSelectedPropertySlug,
     setLightbox,
     commuteDestination,
+    commuteDestination2,
   } = useAppStore()
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
@@ -119,8 +120,8 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     if (propertyId) void recordPropertyView(propertyId)
   }, [propertyId])
 
-  const relatedProperties = useMemo(
-    () => property ? getRelatedProperties(property, candidateProperties) : [],
+  const relatedListings = useMemo(
+    () => property ? getRelatedListings(property, candidateProperties) : [],
     [candidateProperties, property],
   )
 
@@ -367,7 +368,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                   Timp de drum cu mașina
                 </h3>
                 <div className="mt-3">
-                  <CommuteDetail property={property} destination={commuteDestination} />
+                  <CommuteDetail property={property} destination={commuteDestination} destination2={commuteDestination2} />
                 </div>
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
@@ -457,7 +458,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
           </aside>
         </div>
 
-        {relatedProperties.length > 0 ? (
+        {relatedListings.length > 0 ? (
           <section className="mt-14 border-t pt-10" aria-labelledby="similar-properties-title">
             <div className="mb-6 flex items-end justify-between gap-4">
               <div>
@@ -468,8 +469,22 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                 Vezi toate
               </Button>
             </div>
+            <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
+              Ordonate după un scor de asemănare din 12 puncte: aceeași zonă (5), același tip de
+              tranzacție (3), același tip de proprietate (2), preț apropiat (până la 2). La scor
+              egal, anunțul mai nou apare primul. Evidențierea sau plata nu influențează ordinea.
+            </p>
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {relatedProperties.map((item) => <PropertyCard key={item.id} property={item} />)}
+              {relatedListings.map(({ property: item, breakdown }) => (
+                <div key={item.id}>
+                  <PropertyCard property={item} />
+                  <p className="mt-1 px-1 text-xs text-muted-foreground">
+                    Scor de asemănare {breakdown.score}/{breakdown.maxScore}:{' '}
+                    {breakdown.factors.filter((factor) => factor.points > 0).map((factor) => `${factor.label} (+${factor.points})`).join(' · ') || 'niciun criteriu comun'}
+                    {item.isDemo ? ' · Anunț Demo' : ''}
+                  </p>
+                </div>
+              ))}
             </div>
           </section>
         ) : null}

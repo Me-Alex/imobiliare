@@ -15,7 +15,7 @@ export function CtaSection() {
     { value: zones?.length ?? 0, label: 'zone' },
     {
       value: properties.filter((property) => property.featured).length,
-      label: 'oferte populare',
+      label: 'oferte evidențiate de proprietari',
     },
   ]
 

@@ -201,9 +201,9 @@ export function SiteFooter() {
             </ul>
           </details>
 
-          {/* Popular search shortcuts */}
+          {/* Editorial search shortcuts (static list, not measured popularity) */}
           <details className="border-t pt-1">
-            <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Căutări populare</summary>
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Scurtături de căutare</summary>
             <div className="flex flex-wrap gap-2">
               {searchTerms.map((term) => (
                 <a
@@ -244,6 +244,7 @@ export function SiteFooter() {
             <a href="/ghiduri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Ghiduri</a>
             <a href="/proiecte" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Proiecte</a>
             <a href="/indice-preturi" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Indice prețuri</a>
+            <a href="/reduceri-pret" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Reduceri de preț</a>
             <a href="/raport-piata" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Raport lunar</a>
             <a href="/agenti" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Agenți</a>
             <a href="/confidentialitate" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Politica de confidențialitate</a>

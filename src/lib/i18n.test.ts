@@ -36,6 +36,10 @@ describe('dictionary parity', () => {
       'nav.englishSite',
       'alerts.priceDropMessage',
       'prefs.email',
+      // Phase 59: role names spelled the same in both languages.
+      'account.role.client',
+      'account.role.agent',
+      'account.role.admin',
     ])
   })
 
@@ -56,6 +60,26 @@ describe('dictionary parity', () => {
     expect(t('en', 'alerts.localePendingNote')).toContain(
       'after database activation',
     )
+  })
+
+  it('account chrome exists in both locales (Phase 59)', () => {
+    expect(t('en', 'account.menuTitle')).toBe('Account menu')
+    expect(t('ro', 'account.menuTitle')).toBe('Meniul contului')
+    expect(t('en', 'account.nav.myViewings.label')).toBe('Viewings')
+    expect(t('en', 'account.nav.dealRoom.description')).toContain('next steps')
+    expect(t('en', 'account.signOut')).toBe('Sign out')
+    expect(t('en', 'profile.title')).toBe('My profile')
+    expect(t('en', 'profile.save.dirty')).toContain('unsaved')
+    expect(fillTemplate('en', 'profile.accountType', { role: 'Owner' })).toBe(
+      'Account type: Owner',
+    )
+    // Honesty: user/listing content stays Romanian, labelled as such;
+    // no claim that account page bodies are translated.
+    expect(t('en', 'account.contentNote')).toContain('stay in Romanian')
+    expect(t('en', 'account.contentNote')).toContain('not machine-translated')
+    expect(t('en', 'account.contentNote')).toContain('may still be in Romanian')
+    expect(t('en', 'alerts.localeHelp')).toContain('account menu')
+    expect(t('en', 'footer.note')).toContain('rest of the platform is in Romanian')
   })
 
   it('listing-content honesty note exists in both locales', () => {

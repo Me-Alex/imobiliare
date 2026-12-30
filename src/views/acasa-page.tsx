@@ -37,7 +37,7 @@ export function AcasaPage(_props: AcasaPageProps) {
           <SectionHeader
             eyebrow="Selecția HQS"
             title="Proprietăți alese pentru tine"
-            description="Descoperă ofertele populare și cele mai noi proprietăți publicate în București."
+            description="Mai întâi anunțurile marcate ca evidențiate de proprietari sau agenți (fără plată și fără măsurarea popularității), apoi cele mai noi proprietăți publicate în București. În catalog, ordinea e cea aleasă de tine — evidențierea nu o schimbă."
             actions={(
               <Button variant="outline" onClick={() => navigateTo('proprietati')}>
                 Vezi toate proprietățile

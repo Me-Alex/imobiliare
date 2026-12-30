@@ -28,6 +28,9 @@ function stateFromStore(): CatalogFilterState {
     mapPolygon: s.mapPolygon,
     commuteDestination: s.commuteDestination,
     commuteMaxMinutes: s.commuteMaxMinutes,
+    commuteDestination2: s.commuteDestination2,
+    commuteMaxMinutes2: s.commuteMaxMinutes2,
+    commuteFilterMode: s.commuteFilterMode,
   }
 }
 

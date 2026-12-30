@@ -17,6 +17,7 @@ import type {
   Vizionare,
 } from '@/lib/types'
 import { cleanViewingNotesForDocument, DOCUMENT_BUCKET, relationRow } from './viewing-documents-shared'
+import { isDocumentVaultMissingError } from './document-vault'
 
 function mapSigner(row: Record<string, unknown>): DocumentSigner {
   return {
@@ -75,12 +76,16 @@ function mapDocument(row: Record<string, unknown>): ViewingDocument {
     consumerContract: Boolean(row.consumer_contract),
     fiscalRegistrationDueAt: row.fiscal_registration_due_at ? String(row.fiscal_registration_due_at) : null,
     retentionUntil: row.retention_until ? String(row.retention_until) : null,
+    expiresAt: row.expires_at ? String(row.expires_at) : null,
+    supersedesDocumentId: row.supersedes_document_id
+      ? String(row.supersedes_document_id)
+      : null,
     signers: signerRows.map((item) => mapSigner(item as Record<string, unknown>)),
     events: eventRows.map((item) => mapEvent(item as Record<string, unknown>)),
   }
 }
 
-const DOCUMENT_SELECT = `
+const DOCUMENT_SELECT_LEGACY = `
   id, appointment_id, property_id, template_id, user_id, title, type, status,
   visibility, storage_bucket, storage_path, file_name, mime_type, byte_size,
   checksum, version, created_at, locked_at, signed_at, signature_level,
@@ -90,18 +95,29 @@ const DOCUMENT_SELECT = `
     signature_method, document_checksum, signed_at),
   document_events(id, actor_id, event_type, metadata, created_at)
 `
+// Phase 55 vault columns (migration 20261230120000). Pre-migration the
+// legacy select still lists every document; expiry then reads as
+// unknown and no version chain is shown — both honest, nothing invented.
+const DOCUMENT_SELECT = DOCUMENT_SELECT_LEGACY.replace(
+  'consumer_contract, fiscal_registration_due_at, retention_until,',
+  'consumer_contract, fiscal_registration_due_at, retention_until, expires_at, supersedes_document_id,',
+)
 
 export async function listViewingDocuments(appointmentId?: string): Promise<ViewingDocument[]> {
-  let query = supabase
-    .from('client_documents')
-    .select(DOCUMENT_SELECT)
-    .order('created_at', { ascending: false })
-
-  if (appointmentId) query = query.eq('appointment_id', appointmentId)
-
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-  return (data || []).map((row) => mapDocument(row as Record<string, unknown>))
+  const run = (select: string) => {
+    let query = supabase
+      .from('client_documents')
+      .select(select)
+      .order('created_at', { ascending: false })
+    if (appointmentId) query = query.eq('appointment_id', appointmentId)
+    return query
+  }
+  let result = await run(DOCUMENT_SELECT)
+  if (result.error && isDocumentVaultMissingError(result.error)) {
+    result = await run(DOCUMENT_SELECT_LEGACY)
+  }
+  if (result.error) throw new Error(result.error.message)
+  return (result.data || []).map((row) => mapDocument(row as unknown as Record<string, unknown>))
 }
 
 function sanitizeFileName(value: string): string {
@@ -121,6 +137,10 @@ export interface UploadDocumentInput {
   file: File
   documentOwnerId?: string
   title?: string
+  /** Phase 55 owner-declared validity end (ISO), or null/omitted = unknown. */
+  expiresAt?: string | null
+  /** Phase 55: document this upload replaces; version becomes old + 1. */
+  supersedes?: { id: string; version: number }
   templateId?: string | null
   status?: ViewingDocument['status']
   legal?: {
@@ -141,7 +161,8 @@ export interface UploadDocumentInput {
 export async function uploadViewingDocument(input: UploadDocumentInput): Promise<ViewingDocument> {
   const documentId = crypto.randomUUID()
   const safeName = sanitizeFileName(input.file.name)
-  const storagePath = `${input.user.id}/${input.viewing.id}/${documentId}/v1-${safeName}`
+  const nextVersion = input.supersedes ? input.supersedes.version + 1 : 1
+  const storagePath = `${input.user.id}/${input.viewing.id}/${documentId}/v${nextVersion}-${safeName}`
   const checksum = await sha256(input.file)
   const documentOwnerId = input.documentOwnerId
     || input.viewing.clientId
@@ -158,9 +179,7 @@ export async function uploadViewingDocument(input: UploadDocumentInput): Promise
 
   if (uploadError) throw new Error(uploadError.message)
 
-  const { data, error } = await supabase
-    .from('client_documents')
-    .insert({
+  const insertRow = (vault: boolean) => ({
       id: documentId,
       user_id: documentOwnerId,
       appointment_id: input.viewing.id,
@@ -190,16 +209,39 @@ export async function uploadViewingDocument(input: UploadDocumentInput): Promise
       fiscal_registration_due_at: input.legal?.fiscalRegistrationDueAt || null,
       retention_until: input.legal?.retentionUntil || null,
       jurisdiction: 'RO',
-    })
+      ...(vault
+        ? {
+            expires_at: input.expiresAt ?? null,
+            supersedes_document_id: input.supersedes?.id ?? null,
+          }
+        : {}),
+  })
+  const version = nextVersion
+  let result = await supabase
+    .from('client_documents')
+    .insert({ ...insertRow(true), version })
     .select(DOCUMENT_SELECT)
     .single()
-
+  if (result.error && isDocumentVaultMissingError(result.error)) {
+    // Pre-migration grace: the file still lands exactly as before
+    // (version 1, no expiry/chain recorded). Callers that asked for
+    // vault fields check `vaultFieldsPending` and tell the user.
+    result = await supabase
+      .from('client_documents')
+      .insert(insertRow(false))
+      .select(DOCUMENT_SELECT_LEGACY)
+      .single()
+    if (!result.error && (input.expiresAt || input.supersedes)) {
+      return { ...mapDocument(result.data as unknown as Record<string, unknown>), vaultFieldsPending: true }
+    }
+  }
+  const { data, error } = result
   if (error) {
     await supabase.storage.from(DOCUMENT_BUCKET).remove([storagePath])
     throw new Error(error.message)
   }
 
-  return mapDocument(data as Record<string, unknown>)
+  return mapDocument(data as unknown as Record<string, unknown>)
 }
 
 export async function deleteViewingDocument(document: ViewingDocument): Promise<void> {

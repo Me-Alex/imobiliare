@@ -2,6 +2,7 @@
 
 import { AccountHelp } from '@/components/account/account-help'
 import { OwnerInsightsPanel } from '@/components/account/owner-insights-panel'
+import { OfferAnalyticsCard } from '@/components/account/offer-analytics-card'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -51,10 +52,17 @@ import {
 import { analyzeOwnerProperty, ownerEventSummary } from '@/lib/owner-performance'
 import {
   buildStaleQueue,
-  summarizeFeedback,
   trustCompleteness,
   STALE_AFTER_DAYS,
 } from '@/lib/workbench'
+import {
+  aggregateFeedbackByListing,
+  aggregateListingFeedback,
+  FEEDBACK_AGGREGATE_FLOOR,
+  type ViewingFeedbackRow,
+} from '@/lib/viewing-feedback'
+import { isSuspectedDemo } from '@/lib/demo-detection'
+import { aggregateOffers } from '@/lib/offer-analytics'
 
 type OwnerSnapshot = Awaited<ReturnType<typeof fetchOwnerSnapshot>>
 
@@ -114,15 +122,38 @@ export function OwnerDashboardPage() {
     () => (snapshot ? buildStaleQueue(snapshot.properties, snapshot.metrics) : []),
     [snapshot],
   )
-  const feedbackSummary = useMemo(() => summarizeFeedback(appointments), [appointments])
+  const demoPropertyIds = useMemo(
+    () => new Set((snapshot?.properties ?? []).filter((item) => isSuspectedDemo(item)).map((item) => item.id)),
+    [snapshot],
+  )
+  const selectedIsDemo = demoPropertyIds.has(selectedId)
+  const feedbackSummary = useMemo(
+    () => aggregateListingFeedback(appointments as unknown as ViewingFeedbackRow[], selectedId || null),
+    [appointments, selectedId],
+  )
+  const feedbackByListing = useMemo(
+    () => aggregateFeedbackByListing(
+      (snapshot?.appointments ?? []) as unknown as ViewingFeedbackRow[],
+      demoPropertyIds,
+    ),
+    [snapshot, demoPropertyIds],
+  )
+  const offerAnalytics = useMemo(
+    () => aggregateOffers(snapshot?.offerRows ?? [], { propertyId: selectedId || null }),
+    [snapshot, selectedId],
+  )
+  const portfolioOfferAnalytics = useMemo(
+    () => aggregateOffers(snapshot?.offerRows ?? [], { excludedPropertyIds: demoPropertyIds }),
+    [snapshot, demoPropertyIds],
+  )
   const trust = useMemo(() => (property ? trustCompleteness(property) : null), [property])
   const lowQualityCount = useMemo(
     () => (snapshot ? snapshot.properties.filter((item) => listingQuality(item).score < 70).length : 0),
     [snapshot],
   )
   const totalFeedbackResponses = useMemo(
-    () => (snapshot ? summarizeFeedback(snapshot.appointments).responses : 0),
-    [snapshot],
+    () => feedbackByListing.reduce((sum, item) => sum + item.responses, 0),
+    [feedbackByListing],
   )
 
   if (authLoading || loading) return <div className="flex min-h-[65vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
@@ -142,7 +173,7 @@ export function OwnerDashboardPage() {
 
   const totals = sumMetrics(metrics)
   const openSelectedDeal = () => navigateTo('deal-room')
-  const feedbackRows = appointments.filter((item) => (typeof item.rating === 'number' && item.rating > 0) || (typeof item.feedback === 'string' && item.feedback.trim().length > 0) || typeof item.would_proceed === 'boolean')
+  const feedbackCount = selectedIsDemo ? 0 : feedbackSummary.responses
   const missingDocuments = requirements.filter((item) => !['APPROVED', 'WAIVED'].includes(String(item.status)))
   const ownerPriority = getOwnerDashboardPriority({
     qualityScore: quality.score,
@@ -152,7 +183,7 @@ export function OwnerDashboardPage() {
     views: totals.views,
     inquiries: totals.inquiries,
     viewings: totals.viewings,
-    feedbackCount: feedbackRows.length,
+    feedbackCount,
   })
   if (ownerPriority.guidance.target === 'documents') {
     ownerPriority.guidance.title = `${missingDocuments.length} documente de verificat`
@@ -165,7 +196,7 @@ export function OwnerDashboardPage() {
     views: totals.views,
     inquiries: totals.inquiries,
     viewings: totals.viewings,
-    feedbackCount: feedbackRows.length,
+    feedbackCount,
     missingDocuments: missingDocuments.length,
   })
   const openSelectedDocuments = () => navigateTo('documente')
@@ -229,7 +260,7 @@ export function OwnerDashboardPage() {
           <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
             <QueueCount label="Anunțuri învechite" value={staleQueue.length} detail={`publicate de ${STALE_AFTER_DAYS}+ zile, fără cereri sau vizionări în ultimele 30 de zile`} onClick={() => scrollToOwnerSection('owner-stale')} />
             <QueueCount label="Calitate sub 70/100" value={lowQualityCount} detail="anunțuri cu criterii de completat" onClick={() => scrollToOwnerSection('owner-listing-quality')} />
-            <QueueCount label="Răspunsuri după vizionări" value={totalFeedbackResponses} detail="evaluări, comentarii sau decizii înregistrate" onClick={() => scrollToOwnerSection('owner-feedback')} />
+            <QueueCount label="Răspunsuri după vizionări" value={totalFeedbackResponses} detail="răspunsuri după vizionări finalizate, fără anunțurile suspecte demo" onClick={() => scrollToOwnerSection('owner-feedback')} />
             <QueueCount label="Documente de rezolvat" value={missingDocuments.length} detail="cerințe nefinalizate pentru proprietatea selectată" onClick={openSelectedDocuments} />
           </div>
         </section>
@@ -315,23 +346,59 @@ export function OwnerDashboardPage() {
           <Card id="owner-feedback" className="scroll-mt-36">
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Star className="h-4 w-4 text-primary" /> Feedback după vizionări</CardTitle></CardHeader>
             <CardContent>
-              {feedbackSummary.responses ? <>
-                <div className="flex items-end gap-2"><span className="text-3xl font-bold tabular-nums">{feedbackSummary.averageRating !== null ? feedbackSummary.averageRating.toFixed(1) : '—'}</span><span className="pb-1 text-sm text-muted-foreground">{feedbackSummary.ratedCount ? `din 5 · n=${feedbackSummary.ratedCount} evaluări` : 'fără evaluări numerice'} · {feedbackSummary.responses} răspunsuri</span></div>
+              {selectedIsDemo ? <p className="text-sm leading-6 text-muted-foreground">Anunț suspect demo: feedbackul lui este exclus din agregate și nu este afișat aici.</p>
+              : feedbackSummary.responses ? <>
+                <div className="flex items-end gap-2"><span className="text-3xl font-bold tabular-nums">{feedbackSummary.averageRating !== null ? feedbackSummary.averageRating.toFixed(1) : '—'}</span><span className="pb-1 text-sm text-muted-foreground">{feedbackSummary.ratedCount ? `din 5 · n=${feedbackSummary.ratedCount} evaluări` : 'fără evaluări numerice'} · n={feedbackSummary.responses} răspunsuri după vizionări finalizate</span></div>
                 <dl className="mt-4 grid grid-cols-3 gap-3 border-y py-3 text-center text-sm tabular-nums">
                   <div><dt className="text-xs text-muted-foreground">Vor să continue</dt><dd className="mt-1 font-semibold">{feedbackSummary.wouldProceed}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Nu continuă</dt><dd className="mt-1 font-semibold">{feedbackSummary.wouldNotProceed}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Fără decizie</dt><dd className="mt-1 font-semibold">{feedbackSummary.undecided}</dd></div>
                 </dl>
+                {feedbackSummary.sufficient ? <>
+                  <h3 className="mt-4 text-sm font-medium">Pe dimensiuni (medie din 5)</h3>
+                  <dl className="mt-2 space-y-1 text-sm tabular-nums">
+                    {feedbackSummary.dimensions.map((dimension) => (
+                      <div key={dimension.key} className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">{dimension.label}</dt>
+                        <dd className="font-medium">{dimension.average !== null ? `${dimension.average.toFixed(1)} · n=${dimension.n}` : `date insuficiente · n=${dimension.n} (necesar n≥${FEEDBACK_AGGREGATE_FLOOR})`}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {feedbackSummary.tags.length ? <div className="mt-3 flex flex-wrap gap-2">{feedbackSummary.tags.map((tag) => (
+                    <span key={tag.key} className="rounded-full border px-2.5 py-1 text-xs tabular-nums">{tag.label} · {tag.count} din n={feedbackSummary.responses} ({Math.round(tag.share * 100)}%)</span>
+                  ))}</div> : <p className="mt-3 text-sm text-muted-foreground">Nicio etichetă înregistrată încă.</p>}
+                </> : <p className="mt-3 text-sm leading-6 text-muted-foreground">Date insuficiente pentru dimensiuni și etichete: n={feedbackSummary.responses}, necesar n≥{FEEDBACK_AGGREGATE_FLOOR} răspunsuri. Până atunci nu afișăm medii pe dimensiuni, ca un singur răspuns să nu pară un tipar.</p>}
                 {feedbackSummary.comments.length ? <div className="mt-2 divide-y">{feedbackSummary.comments.slice(0, 4).map((comment, index) => (
                   <figure key={index} className="py-3 text-sm">
                     <blockquote className="leading-6">„{comment.text}”</blockquote>
                     <figcaption className="mt-1 text-xs text-muted-foreground">{comment.at ? formatDate(comment.at) : 'Dată nespecificată'}{comment.rating ? ` · ${comment.rating}/5` : ''}</figcaption>
                   </figure>
                 ))}</div> : <p className="mt-3 text-sm text-muted-foreground">Răspunsuri fără comentarii scrise.</p>}
-                <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Comentariile sunt afișate exact cum au fost înregistrate, fără datele de contact ale clientului.</p>
-              </> : <Empty message="Feedbackul apare după vizionările finalizate, fără datele de contact ale clientului." />}
+                <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">Comentariile sunt afișate exact cum au fost înregistrate, fără numele sau datele de contact ale clientului. Dimensiunile și etichetele apar doar agregat, de la n≥{FEEDBACK_AGGREGATE_FLOOR}.</p>
+              </> : <Empty message="Feedbackul apare după vizionările finalizate, fără numele sau datele de contact ale clientului." />}
+              <h3 className="mt-5 border-t pt-4 text-sm font-medium">Pe anunțuri</h3>
+              <ul className="mt-2 divide-y">
+                {snapshot.properties.map((item) => {
+                  const aggregate = feedbackByListing.find((entry) => entry.propertyId === item.id)
+                  const isDemo = demoPropertyIds.has(item.id)
+                  return <li key={item.id}>
+                    <button type="button" onClick={() => setSelectedId(item.id)} className="flex min-h-11 w-full items-center justify-between gap-3 py-2 text-left text-sm">
+                      <span className="min-w-0 truncate">{item.title}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{isDemo ? 'suspect demo · exclus' : aggregate && aggregate.responses ? `n=${aggregate.responses}${aggregate.averageRating !== null ? ` · ${aggregate.averageRating.toFixed(1)}/5` : ''}${aggregate.sufficient ? '' : ' · date insuficiente'}` : 'n=0'}</span>
+                    </button>
+                  </li>
+                })}
+              </ul>
             </CardContent>
           </Card>
+
+          <OfferAnalyticsCard
+            selected={offerAnalytics}
+            portfolio={portfolioOfferAnalytics}
+            selectedIsDemo={selectedIsDemo}
+            unavailable={snapshot.offersUnavailable}
+            truncated={snapshot.offersTruncated}
+          />
 
           <Card>
             <CardHeader className="pb-3"><div className="flex items-center justify-between"><CardTitle className="flex items-center gap-2 text-base"><FileWarning className="h-4 w-4 text-primary" /> Documente din toate dosarele</CardTitle><Badge variant={missingDocuments.length ? 'destructive' : 'secondary'}>{missingDocuments.length} de rezolvat</Badge></div></CardHeader>

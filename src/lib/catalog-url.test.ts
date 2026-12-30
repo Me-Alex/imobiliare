@@ -77,3 +77,68 @@ it('keeps legacy harta/lista links working and rejects invalid area params', () 
   expect(invalid.mapRadius).toBeNull()
   expect(parseCatalogParams(new URLSearchParams('zona-vizibila=abc')).mapBounds).toBeNull()
 })
+
+it('round-trips two commute destinations with each-mode caps and combined sort', () => {
+  const state = {
+    ...DEFAULT_CATALOG_STATE,
+    sort: 'commuteSumAsc',
+    commuteDestination: { lat: 44.4268, lng: 26.1025 },
+    commuteMaxMinutes: 20,
+    commuteDestination2: { lat: 44.467, lng: 26.099 },
+    commuteMaxMinutes2: 30,
+    commuteFilterMode: 'each' as const,
+  }
+  const params = serializeCatalogParams(state)
+  expect(params.get('destinatie')).toBe('44.4268,26.1025')
+  expect(params.get('destinatie-2')).toBe('44.467,26.099')
+  expect(params.get('timp-max')).toBe('20')
+  expect(params.get('timp-max-2')).toBe('30')
+  expect(params.get('mod-timp')).toBeNull()
+  expect(params.get('sortare')).toBe('timp-drum-suma')
+  expect(parseCatalogParams(params)).toEqual(state)
+})
+
+it('round-trips sum mode as one total cap and drops the per-leg second cap', () => {
+  const parsed = parseCatalogParams(new URLSearchParams(
+    'destinatie=44.4268,26.1025&destinatie-2=44.467,26.099&mod-timp=suma&timp-max=240&timp-max-2=30&sortare=timp-drum-maxim',
+  ))
+  expect(parsed.commuteFilterMode).toBe('sum')
+  expect(parsed.commuteMaxMinutes).toBe(240)
+  expect(parsed.commuteMaxMinutes2).toBeNull()
+  expect(parsed.sort).toBe('commuteMaxAsc')
+  const params = serializeCatalogParams(parsed)
+  expect(params.get('mod-timp')).toBe('suma')
+  expect(params.get('timp-max-2')).toBeNull()
+  expect(parseCatalogParams(params)).toEqual(parsed)
+})
+
+it('keeps single-destination links working and promotes a lone destinatie-2', () => {
+  const single = parseCatalogParams(new URLSearchParams(
+    'destinatie=44.4268,26.1025&timp-max=30&sortare=timp-drum',
+  ))
+  expect(single.commuteDestination).toEqual({ lat: 44.4268, lng: 26.1025 })
+  expect(single.commuteDestination2).toBeNull()
+  expect(single.commuteMaxMinutes).toBe(30)
+  expect(single.sort).toBe('commuteAsc')
+
+  const promoted = parseCatalogParams(new URLSearchParams(
+    'destinatie-2=44.467,26.099&timp-max-2=25&mod-timp=suma&sortare=timp-drum-2',
+  ))
+  expect(promoted.commuteDestination).toEqual({ lat: 44.467, lng: 26.099 })
+  expect(promoted.commuteDestination2).toBeNull()
+  expect(promoted.commuteMaxMinutes).toBe(25)
+  expect(promoted.commuteFilterMode).toBe('each')
+  expect(promoted.sort).toBe('commuteAsc')
+})
+
+it('falls back honestly when combined commute params lack the second destination', () => {
+  const parsed = parseCatalogParams(new URLSearchParams(
+    'destinatie=44.4268,26.1025&mod-timp=suma&timp-max=240&sortare=timp-drum-suma',
+  ))
+  expect(parsed.commuteFilterMode).toBe('each')
+  expect(parsed.commuteMaxMinutes).toBeNull()
+  expect(parsed.sort).toBe('commuteAsc')
+  const noDestination = parseCatalogParams(new URLSearchParams('sortare=timp-drum-maxim&timp-max=30'))
+  expect(noDestination.sort).toBe('')
+  expect(noDestination.commuteMaxMinutes).toBeNull()
+})

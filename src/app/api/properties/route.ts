@@ -5,6 +5,7 @@ import { getPublishedSupabaseProperties } from '@/lib/supabase-properties'
 import { withDemoVirtualTours } from '@/lib/demo-virtual-tours'
 import type { Property } from '@/lib/types'
 import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
+import { sortCatalogProperties } from '@/lib/search-ranking'
 
 const PROPERTY_TYPE_ALIASES: Record<string, string> = {
   APARTAMENT: 'APARTMENT',
@@ -124,19 +125,10 @@ export async function GET(request: NextRequest) {
     ].some((value) => comparableValue(value).includes(normalizedQuery)))
   }
 
-  switch (sort) {
-    case 'priceAsc':
-      filtered.sort((a, b) => a.price - b.price)
-      break
-    case 'priceDesc':
-      filtered.sort((a, b) => b.price - a.price)
-      break
-    case 'areaDesc':
-      filtered.sort((a, b) => b.areaSqm - a.areaSqm)
-      break
-    default:
-      filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-  }
+  // Plain field sort with a disclosed deterministic tie-break (newer first,
+  // then id). No relevance score, no featured/paid boost — see
+  // src/lib/search-ranking.ts, which also powers the UI explanation.
+  filtered = sortCatalogProperties(filtered, sort)
 
   const total = filtered.length
   const start = (page - 1) * pageSize
