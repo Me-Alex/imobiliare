@@ -568,6 +568,14 @@ html {
   }
 }
 
+/* Phase 49: toasts sit above the mobile bottom nav / sticky action
+   bar (<lg); desktop keeps Sonner's default offset. */
+@media (max-width: 1023px) {
+  [data-sonner-toaster] {
+    --offset-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

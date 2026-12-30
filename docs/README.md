@@ -3,10 +3,10 @@
 Start with the root [`README.md`](../README.md) for setup, quality checks,
 authentication and deployment. The documents below are the durable
 references; if code and a document disagree, that is a bug in one of them.
-Every `docs/*.md` file is indexed below (verified in the Phase 40 sweep;
-Phases 31–39 added projects, price index, mortgage comparison, shortlist
-sharing, agent availability, listing import/export, notification center,
-alerts/digest i18n and the admin audit log).
+Every `docs/*.md` file is indexed below (guard-tested since the Phase 50
+sweep; Phases 41–49 added valuation depth, zone comparison, the listing
+quality coach, tenant profiles, the rent ledger, deal milestones, the
+market report, the agent API/webhooks and mobile UX).
 
 ## Canonical references
 
@@ -79,6 +79,45 @@ alerts/digest i18n and the admin audit log).
 - [`admin-audit-log.md`](admin-audit-log.md) — admin audit viewer over
   the two real audit tables, exact-count pagination, injection-safe
   CSV export, allowlisted details, coverage gaps stated (Phase 39).
+- [`valuation.md`](valuation.md) — comparable-based valuation:
+  dispersion + empirical bands (not confidence intervals), sensitivity
+  table with n=/deltas, CSV/text report export, demo excluded and
+  counted, insufficient-data state (Phases 7 + 41).
+- [`zone-comparison.md`](zone-comparison.md) — side-by-side comparison
+  of 2–4 zones on `/zone?compara=…`: computed medians/deltas with n=
+  on both sides, IQR-overlap and weak-basis flags, OSM counts with
+  basis, no ranking, demo excluded/labelled (Phase 42).
+- [`listing-quality-coach.md`](listing-quality-coach.md) — owner
+  fix-it flow over the 11-criterion quality rubric: grouped progress,
+  ordered repairs with real evidence and edit-dialog deep links,
+  photo checklist (unknowns excluded, never assumed), amenities made
+  reachable, map-pin scoring fixed, demo labelled/excluded (Phase 43).
+- [`tenant-profile.md`](tenant-profile.md) — renter application
+  profile, private by default, field-level opt-in share link
+  (hash-stored token, expiry/revoke/rotate), email/phone only when
+  explicitly ticked, self-declared with no verification or score
+  (Phase 44).
+- [`rent-ledger.md`](rent-ledger.md) — manual landlord rent ledger
+  (due/received/expenses/deposits), on-open due list, landlord-driven
+  .ics + copyable reminder text, CSV export; no payment processing,
+  no scheduler, nothing sent by HQS (Phase 45).
+- [`deal-milestones.md`](deal-milestones.md) — configurable deal
+  milestone templates on the case file (anchor + editable offsets),
+  done only from a dosar record or a labelled manual confirmation,
+  on-open due list, user-driven .ics + copyable reminder text;
+  no scheduler, nothing sent by HQS (Phase 46).
+- [`market-report.md`](market-report.md) — monthly market report
+  generator on `/raport-piata?luna=YYYY-MM` from recorded price changes
+  only: in-month direction/median change, zone index point, labelled
+  generation snapshot, gaps stated, print/PDF via browser, CSV/text
+  export; not an archived edition (Phase 47).
+- [`agent-api.md`](agent-api.md) — agent API keys (hash-only, scoped,
+  expiring, revocable, shown once) + signed webhooks (SSRF guards,
+  real one-attempt test ping; automatic event dispatch not active
+  yet, residuals stated) (Phase 48).
+- [`mobile-ux.md`](mobile-ux.md) — mobile bottom navigation, discrete
+  gallery swipe, sticky property actions, reduced-data gallery policy
+  (Phase 49).
 - [`account-single-entry.md`](account-single-entry.md),
   [`account-simplification.md`](account-simplification.md),
   [`account-process-reconstruction.md`](account-process-reconstruction.md) —

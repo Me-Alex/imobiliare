@@ -36,7 +36,12 @@ export function sanitizeHistory(raw: unknown): ValuationHistoryEntry[] {
   for (const item of raw) {
     if (!isRecord(item) || !isRecord(item.formData) || !isRecord(item.result)) continue
     if (typeof item.id !== 'string' || typeof item.date !== 'string') continue
-    const legacy = item.result.method !== 'comparables-v1'
+    // comparables-v1 (Phase 7) and comparables-v2 (Phase 41 bands /
+    // sensitivity table / export) are both comparable-based; anything
+    // else is the pre-Phase-7 AI estimator.
+    const legacy =
+      item.result.method !== 'comparables-v1' &&
+      item.result.method !== 'comparables-v2'
     entries.push({
       id: item.id,
       date: item.date,

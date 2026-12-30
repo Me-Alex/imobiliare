@@ -78,7 +78,7 @@ export function PwaManager() {
     <div
       role="region"
       aria-label="Aplicație HQS Imobiliare"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-lg border border-border bg-card p-4 shadow-md sm:inset-x-auto sm:right-4"
+      className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-lg border border-border bg-card p-4 shadow-md sm:inset-x-auto sm:right-4 lg:bottom-4"
     >
       {waitingWorker ? (
         <div className="flex items-start gap-3">

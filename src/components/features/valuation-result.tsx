@@ -9,12 +9,20 @@ import {
   ArrowRight,
   Info,
   TriangleAlert,
+  Download,
+  FileText,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/store/use-app-store'
 import type { ValuationFormData } from './valuation-form'
 import type { ValuationResult as ValuationResultModel } from '@/lib/valuation'
+import {
+  buildValuationReportCsv,
+  buildValuationReportText,
+  valuationReportFilename,
+  type ValuationReportSubject,
+} from '@/lib/valuation-report'
 
 /**
  * Comparable-based valuation result (Phase 7 slice 3). Every figure is
@@ -34,6 +42,41 @@ interface ValuationResultProps {
 
 function formatEur(value: number, rent: boolean) {
   return `${value.toLocaleString('ro-RO')} EUR${rent ? '/lună' : ''}`
+}
+
+function reportSubject(formData: ValuationFormData): ValuationReportSubject {
+  return {
+    type: formData.type,
+    transaction: formData.transaction,
+    zone: formData.zone,
+    sector: formData.sector || null,
+    areaSqm: formData.areaSqm,
+    rooms: formData.rooms,
+    floor: formData.floor,
+    yearBuilt: formData.yearBuilt,
+    condition: formData.condition || null,
+  }
+}
+
+function downloadReport(
+  result: ValuationResultData,
+  formData: ValuationFormData,
+  extension: 'csv' | 'txt',
+) {
+  const subject = reportSubject(formData)
+  const content =
+    extension === 'csv'
+      ? buildValuationReportCsv(result, subject)
+      : buildValuationReportText(result, subject)
+  const blob = new Blob([content], {
+    type: extension === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8',
+  })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = valuationReportFilename(result, subject, extension)
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function formatDate(iso: string) {
@@ -100,11 +143,29 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
             Următorul pas util: cere o evaluare de la un agent care cunoaște zona sau
             urmărește anunțurile similare până când eșantionul crește.
           </p>
-          <Button onClick={() => navigateTo('proprietati')} className="mt-4 h-11 print:hidden">
-            <Search className="mr-2 h-4 w-4" />
-            Vezi anunțurile din catalog
-            <ArrowRight className="ml-1 h-4 w-4" />
-          </Button>
+          <div className="mt-4 flex flex-col gap-3 print:hidden sm:flex-row">
+            <Button onClick={() => navigateTo('proprietati')} className="h-11">
+              <Search className="mr-2 h-4 w-4" />
+              Vezi anunțurile din catalog
+              <ArrowRight className="ml-1 h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => downloadReport(result, formData, 'csv')}
+              className="h-11"
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Descarcă raportul (CSV)
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => downloadReport(result, formData, 'txt')}
+              className="h-11"
+            >
+              <FileText className="mr-2 h-4 w-4" />
+              Descarcă raportul (text)
+            </Button>
+          </div>
         </div>
       </div>
     )
@@ -186,13 +247,118 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
         </div>
       </div>
 
-      {(result.sensitivity.length > 0 || result.unquantifiedFactors.length > 0) && (
+      {result.dispersion && result.confidenceBands && (
+        <div className="glass-card rounded-2xl p-6">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold">Dispersie și benzi empirice</h3>
+            <Badge variant="outline" className="text-xs">
+              {result.dispersion.gradeLabel} · n={result.dispersion.sample}
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Gradul descrie eșantionul, nu e o probabilitate: {result.dispersion.gradeBasis}.
+            {result.dispersion.iqrPricePerSqm !== null &&
+            result.dispersion.relativeIqrPercent !== null
+              ? ` IQR ${result.dispersion.iqrPricePerSqm.toLocaleString('ro-RO')} EUR/m² (${result.dispersion.relativeIqrPercent
+                  .toFixed(1)
+                  .replace('.', ',')}% din mediană), minim–maxim ${result.dispersion.minPricePerSqm.toLocaleString('ro-RO')}–${result.dispersion.maxPricePerSqm.toLocaleString('ro-RO')} EUR/m².`
+              : ` Minim–maxim ${result.dispersion.minPricePerSqm.toLocaleString('ro-RO')}–${result.dispersion.maxPricePerSqm.toLocaleString('ro-RO')} EUR/m²; fără cuartile la acest n.`}
+          </p>
+          <div className="-mx-6 mt-4 overflow-x-auto px-6">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/60">
+                  <th className="py-2 text-left font-medium text-muted-foreground">Bandă</th>
+                  <th className="py-2 text-right font-medium text-muted-foreground">€/m²</th>
+                  <th className="py-2 text-right font-medium text-muted-foreground">Valoare</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.confidenceBands.map((band) => (
+                  <tr key={band.key} className="border-b border-border/30 last:border-0">
+                    <td className="py-2.5 pr-3">
+                      <span className="font-medium">{band.label}</span>
+                      <span className="block text-muted-foreground">{band.coverageLabel}</span>
+                    </td>
+                    <td className="py-2.5 text-right tabular-nums">
+                      {band.lowPricePerSqm.toLocaleString('ro-RO')}–
+                      {band.highPricePerSqm.toLocaleString('ro-RO')}
+                    </td>
+                    <td className="py-2.5 text-right tabular-nums">
+                      {formatEur(band.lowValue, rent)} – {formatEur(band.highValue, rent)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {result.outerBandUnavailableReason && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {result.outerBandUnavailableReason}
+            </p>
+          )}
+          <p className="mt-3 text-sm text-muted-foreground">
+            Benzile descriu unde se află anunțurile comparabile observate; nu sunt
+            intervale statistice de încredere pentru această proprietate.
+          </p>
+        </div>
+      )}
+
+      {((result.sensitivityTable?.length ?? 0) > 0 ||
+        result.sensitivity.length > 0 ||
+        result.unquantifiedFactors.length > 0) && (
         <div className="glass-card rounded-2xl p-6">
           <div className="mb-3 flex items-center gap-2">
             <Info className="h-5 w-5 text-primary" />
             <h3 className="text-base font-semibold">Cum se citește estimarea</h3>
           </div>
-          {result.sensitivity.length > 0 && (
+          {result.sensitivityTable && result.sensitivityTable.length > 0 ? (
+            <div className="-mx-6 overflow-x-auto px-6">
+              <table className="w-full text-sm">
+                <caption className="pb-2 text-left text-sm text-muted-foreground">
+                  Tabel de sensibilitate: fiecare rând e un subgrup al aceluiași
+                  eșantion (n={result.sample}), afișat, nu aplicat cifrei principale.
+                </caption>
+                <thead>
+                  <tr className="border-b border-border/60">
+                    <th className="py-2 text-left font-medium text-muted-foreground">Scenariu</th>
+                    <th className="py-2 text-right font-medium text-muted-foreground">n</th>
+                    <th className="py-2 text-right font-medium text-muted-foreground">Mediană €/m²</th>
+                    <th className="py-2 text-right font-medium text-muted-foreground">Valoare implicită</th>
+                    <th className="py-2 text-right font-medium text-muted-foreground">Δ față de principal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.sensitivityTable.map((row) => (
+                    <tr
+                      key={row.key}
+                      className={`border-b border-border/30 last:border-0 ${row.isHeadline ? 'font-medium' : ''}`}
+                    >
+                      <td className="py-2.5 pr-3">{row.scenario}</td>
+                      <td className="py-2.5 text-right tabular-nums">{row.sample}</td>
+                      <td className="py-2.5 text-right tabular-nums">
+                        {row.medianPricePerSqm.toLocaleString('ro-RO')}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums">
+                        {formatEur(row.impliedValue, rent)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums">
+                        {row.isHeadline
+                          ? '—'
+                          : `${row.deltaValue >= 0 ? '+' : '−'}${formatEur(Math.abs(row.deltaValue), rent)}${
+                              row.deltaPercent === null
+                                ? ''
+                                : ` (${row.deltaPercent >= 0 ? '+' : '−'}${Math.abs(row.deltaPercent)
+                                    .toFixed(1)
+                                    .replace('.', ',')}%)`
+                            }`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : result.sensitivity.length > 0 ? (
             <ul className="space-y-2 text-sm text-muted-foreground">
               {result.sensitivity.map((line) => (
                 <li key={line.label} className="flex flex-wrap justify-between gap-2">
@@ -206,7 +372,7 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
                 </li>
               ))}
             </ul>
-          )}
+          ) : null}
           {result.unquantifiedFactors.length > 0 && (
             <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
               {result.unquantifiedFactors.map((factor) => (
@@ -272,6 +438,22 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
         <Button variant="outline" onClick={() => window.print()} className="h-11 flex-1">
           <Printer className="mr-2 h-4 w-4" />
           Printează raportul
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => downloadReport(result, formData, 'csv')}
+          className="h-11 flex-1"
+        >
+          <Download className="mr-2 h-4 w-4" />
+          Exportă raportul (CSV)
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => downloadReport(result, formData, 'txt')}
+          className="h-11 flex-1"
+        >
+          <FileText className="mr-2 h-4 w-4" />
+          Exportă raportul (text)
         </Button>
         <Button onClick={() => navigateTo('proprietati')} className="h-11 flex-1">
           <Search className="mr-2 h-4 w-4" />

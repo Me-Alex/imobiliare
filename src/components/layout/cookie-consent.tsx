@@ -32,7 +32,7 @@ export function CookieConsent() {
   return (
     <>
       {visible && (
-        <div className="animate-slide-up-in fixed inset-x-3 bottom-3 z-50 sm:inset-x-6">
+        <div className="animate-slide-up-in fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 sm:inset-x-6 lg:bottom-3">
           <div className="mx-auto max-w-3xl overflow-hidden rounded-lg border border-border bg-card shadow-md">
             <div className="px-4 py-3 sm:px-5 sm:py-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

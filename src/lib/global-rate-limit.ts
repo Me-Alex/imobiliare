@@ -33,6 +33,12 @@ export interface GlobalRateLimitOptions {
   windowMs: number
   max: number
   onStoreFailure: RateLimitFailureMode
+  /**
+   * Bucket identity override (Phase 48: per-API-key limits). Hashed
+   * into the bucket key exactly like the IP; the raw value is never
+   * stored. Defaults to the client IP.
+   */
+  identity?: string
 }
 
 export interface GlobalRateLimitResult extends RateLimitResult {
@@ -208,7 +214,7 @@ export async function checkGlobalRateLimit(
   options: GlobalRateLimitOptions,
   deps: GlobalRateLimitDeps = {},
 ): Promise<GlobalRateLimitResult> {
-  const ip = getClientIp(request)
+  const ip = options.identity ?? getClientIp(request)
   const now = deps.now ?? Date.now()
   const d1 = deps.d1 !== undefined ? deps.d1 : await resolveD1Binding()
 

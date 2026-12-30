@@ -3,6 +3,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { FallbackImage } from '@/components/property/fallback-image'
+import { useReducedData } from '@/hooks/use-reduced-data'
+import {
+  resolveSwipe,
+  shouldPreloadGalleryNeighbours,
+  shouldRenderGalleryThumbnailImages,
+  stepGalleryIndex,
+  type SwipePoint,
+} from '@/lib/mobile-ux'
 
 interface GalleryLightboxProps {
   images: string[]
@@ -16,7 +24,9 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
   const [imageLoaded, setImageLoaded] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 })
-  const [swipeStart, setSwipeStart] = useState<{ x: number; y: number } | null>(null)
+  const [swipeStart, setSwipeStart] = useState<SwipePoint | null>(null)
+  const reducedData = useReducedData()
+  const reducedEnabled = reducedData.ready && reducedData.enabled
   const containerRef = useRef<HTMLDivElement>(null)
   const thumbnailStripRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -24,13 +34,13 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
   const goToNext = useCallback(() => {
     setZoomed(false)
     setImageLoaded(false)
-    setCurrentIndex((prev) => (prev + 1) % images.length)
+    setCurrentIndex((prev) => stepGalleryIndex(prev, images.length, 'next'))
   }, [images.length])
 
   const goToPrev = useCallback(() => {
     setZoomed(false)
     setImageLoaded(false)
-    setCurrentIndex((prev) => (prev - 1 + images.length) % images.length)
+    setCurrentIndex((prev) => stepGalleryIndex(prev, images.length, 'prev'))
   }, [images.length])
 
   const goToIndex = useCallback((index: number) => {
@@ -108,7 +118,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
     if (thumbnailStripRef.current) {
       const activeThumb = thumbnailStripRef.current.children[currentIndex] as HTMLElement | undefined
       if (activeThumb) {
-        activeThumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+        activeThumb.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' })
       }
     }
   }, [currentIndex])
@@ -145,22 +155,21 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
 
   const handlePointerUp = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     if (!swipeStart) return
-    const clientX = 'changedTouches' in e ? e.changedTouches[0]?.clientX ?? 0 : e.clientX
-    const diff = clientX - swipeStart.x
-    const absDiff = Math.abs(diff)
-
-    if (absDiff > 60) {
-      if (diff > 0) {
-        goToPrev()
-      } else {
-        goToNext()
-      }
-    }
+    const touch = 'changedTouches' in e ? e.changedTouches[0] : undefined
+    const end = { x: touch?.clientX ?? ('clientX' in e ? e.clientX : swipeStart.x), y: touch?.clientY ?? ('clientY' in e ? e.clientY : swipeStart.y) }
     setSwipeStart(null)
-  }, [swipeStart, goToNext, goToPrev])
+    // While zoomed a drag pans/inspects; it must not flip the photo.
+    if (zoomed) return
+    const direction = resolveSwipe({ start: swipeStart, end })
+    if (direction === 'next') goToNext()
+    else if (direction === 'prev') goToPrev()
+  }, [swipeStart, zoomed, goToNext, goToPrev])
 
-  // Preload adjacent images
+  // Preload adjacent images — speculative requests, skipped in
+  // reduced-data mode (Phase 49). Opening the lightbox was explicit,
+  // so the current photo always loads.
   useEffect(() => {
+    if (!shouldPreloadGalleryNeighbours({ reducedDataEnabled: reducedEnabled })) return
     const preload = (url: string) => {
       const img = new Image()
       img.src = url
@@ -173,7 +182,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
       if (nextImage) preload(nextImage)
       if (prevImage) preload(prevImage)
     }
-  }, [currentIndex, images])
+  }, [currentIndex, images, reducedEnabled])
 
   if (images.length === 0) return null
 
@@ -187,7 +196,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
           role="dialog"
           aria-modal="true"
           aria-label={`Galerie foto, imaginea ${currentIndex + 1} din ${images.length}`}
-          className="animate-fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/90 backdrop-blur-md"
+          className="animate-fade-in fixed inset-0 z-[100] flex touch-pan-y flex-col items-center justify-center bg-black/90 backdrop-blur-md"
           onClick={handleBackdropClick}
           onMouseDown={handlePointerDown}
           onMouseMove={handlePointerMove}
@@ -207,8 +216,8 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                 onClose()
               }
             }}
-            className="absolute top-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg"
-            aria-label="Inchide galeria"
+            className="absolute top-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+            aria-label="Închide galeria"
           >
             <X className="h-5 w-5" />
           </button>
@@ -225,7 +234,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
               <button
                 onClick={(e) => { e.stopPropagation(); goToPrev() }}
                 className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg"
-                aria-label="Imaginea anterioara"
+                aria-label="Imaginea anterioară"
               >
                 <ChevronLeft className="h-6 w-6" />
               </button>
@@ -239,14 +248,14 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
               {/* Loading spinner */}
               {!imageLoaded && (
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-white/60" />
+                  <Loader2 className="h-8 w-8 animate-spin text-white/60 motion-reduce:animate-none" />
                 </div>
               )}
               <FallbackImage loading="eager" decoding="async"
                 key={currentImage}
                 src={currentImage}
                 alt={`Imaginea ${currentIndex + 1}`}
-                className={`max-h-[calc(100vh-160px)] max-w-full object-contain rounded-sm select-none transition-transform duration-200 ${
+                className={`max-h-[calc(100dvh-160px)] max-w-full object-contain rounded-sm select-none transition-transform duration-200 motion-reduce:transition-none ${
                   zoomed ? 'scale-150' : ''
                 }`}
                 style={zoomed ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` } : undefined}
@@ -264,7 +273,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
               <button
                 onClick={(e) => { e.stopPropagation(); goToNext() }}
                 className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg"
-                aria-label="Imaginea urmatoare"
+                aria-label="Imaginea următoare"
               >
                 <ChevronRight className="h-6 w-6" />
               </button>
@@ -285,19 +294,24 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                       e.stopPropagation()
                       goToIndex(i)
                     }}
-                    className={`shrink-0 w-16 h-12 rounded-md overflow-hidden transition-all duration-200 ${
+                    className={`flex shrink-0 w-16 h-12 items-center justify-center rounded-md overflow-hidden text-sm font-medium tabular-nums text-white transition-all duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                       i === currentIndex
                         ? 'ring-2 ring-white ring-offset-2 ring-offset-black/90 opacity-100'
                         : 'opacity-50 hover:opacity-80'
                     }`}
                     aria-label={`Imaginea ${i + 1}`}
+                    aria-current={i === currentIndex ? 'true' : undefined}
                   >
-                    <FallbackImage loading="lazy" decoding="async"
-                      src={img}
-                      alt=""
-                      className="w-full h-full object-cover"
-                      draggable={false}
-                    />
+                    {shouldRenderGalleryThumbnailImages({ reducedDataEnabled: reducedEnabled, userLoaded: false }) ? (
+                      <FallbackImage loading="lazy" decoding="async"
+                        src={img}
+                        alt=""
+                        className="w-full h-full object-cover"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span aria-hidden="true">{i + 1}</span>
+                    )}
                   </button>
                 ))}
               </div>

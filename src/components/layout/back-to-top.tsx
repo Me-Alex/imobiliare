@@ -24,14 +24,14 @@ export function BackToTop() {
   }, [handleScroll])
 
   const scrollToTop = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [])
 
   return (
     <>
       {visible && (
         <div
-          className="animate-scale-in fixed bottom-6 right-6 z-30"
+          className="animate-scale-in fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-6 lg:right-6"
           aria-label="Inapoi sus"
           role="region"
         >

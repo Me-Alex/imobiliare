@@ -244,6 +244,7 @@ export function SiteFooter() {
             <a href="/ghiduri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Ghiduri</a>
             <a href="/proiecte" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Proiecte</a>
             <a href="/indice-preturi" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Indice prețuri</a>
+            <a href="/raport-piata" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Raport lunar</a>
             <a href="/agenti" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Agenți</a>
             <a href="/confidentialitate" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Politica de confidențialitate</a>
             <a href="/termeni" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Termeni și condiții</a>

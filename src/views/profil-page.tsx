@@ -20,6 +20,8 @@ import { getAccountMenuItems } from '@/lib/navigation-config'
 import { cn } from '@/lib/utils'
 import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
 import { proposeAgentSlug } from '@/lib/public-agents'
+import { TenantProfilePanel } from '@/components/account/tenant-profile-panel'
+import { AgentApiPanel } from '@/components/account/agent-api-panel'
 import {
   NOTIFICATION_PREFERENCE_ROWS,
   applyPreferenceChange,
@@ -206,9 +208,11 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
 
           <form onSubmit={save} noValidate aria-label="Setările profilului">
             <Tabs value={section} onValueChange={setSection} className="gap-6">
-              <TabsList aria-label="Secțiunile profilului" className="grid h-auto w-full grid-cols-3 gap-1 p-1">
+              <TabsList aria-label="Secțiunile profilului" className={cn("grid h-auto w-full gap-1 p-1", "grid-cols-2 sm:grid-cols-4")}>
                 <TabsTrigger value="personal" className="min-h-12 gap-2 whitespace-normal px-2"><UserRound aria-hidden="true" className="hidden sm:block" />Date personale</TabsTrigger>
                 <TabsTrigger value="preferences" className="min-h-12 gap-2"><Bell aria-hidden="true" className="hidden sm:block" />Preferințe</TabsTrigger>
+                {(profile.role === 'CLIENT' || profile.role === 'OWNER') && <TabsTrigger value="tenant" className="min-h-12 gap-2 whitespace-normal px-2">Profil de chiriaș</TabsTrigger>}
+                {(profile.role === 'AGENT' || profile.role === 'ADMIN') && <TabsTrigger value="api" className="min-h-12 gap-2 whitespace-normal px-2">API și webhook-uri</TabsTrigger>}
                 <TabsTrigger value="account" className="min-h-12 gap-2"><ShieldCheck aria-hidden="true" className="hidden sm:block" />Cont și date</TabsTrigger>
               </TabsList>
               <TabsContent value="personal" className="pt-1">
@@ -279,6 +283,18 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                 </fieldset>
               </TabsContent>
 
+              {(profile.role === 'CLIENT' || profile.role === 'OWNER') && (
+                <TabsContent value="tenant" className="pt-1">
+                  <TenantProfilePanel userId={profile.id} contactName={profile.fullName} contactEmail={profile.email} contactPhone={profile.phone} />
+                </TabsContent>
+              )}
+
+              {(profile.role === 'AGENT' || profile.role === 'ADMIN') && (
+                <TabsContent value="api" className="pt-1">
+                  <AgentApiPanel />
+                </TabsContent>
+              )}
+
               <TabsContent value="account" className="pt-1">
                 <h2 className="text-xl font-semibold">Contul și datele tale</h2>
                 <div className="mt-6"><h3 className="font-medium">Tip de cont: {roleDefinition.label}</h3>
@@ -326,15 +342,15 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
               </TabsContent>
             </Tabs>
 
-            {dirty && <p data-profile-draft-guidance className="mt-5 text-xs leading-5 text-muted-foreground">Ciorna se păstrează între pagini. Salvează înainte de reîncărcare sau deconectare.</p>}
-            <div data-profile-save-bar className={cn('z-10 mt-3 border-y bg-background py-3', dirty && 'sticky bottom-0')}>
+            {dirty && section !== 'tenant' && section !== 'api' && <p data-profile-draft-guidance className="mt-5 text-xs leading-5 text-muted-foreground">Ciorna se păstrează între pagini. Salvează înainte de reîncărcare sau deconectare.</p>}
+            {section !== 'tenant' && section !== 'api' && <div data-profile-save-bar className={cn('z-10 mt-3 border-y bg-background py-3', dirty && 'sticky bottom-0')}>
               {saveError && <p id="profile-save-error" role="alert" className="mb-3 text-sm text-destructive">{saveError}</p>}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">{!dirty && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}{saving ? 'Salvăm modificările…' : dirty ? 'Ai modificări nesalvate.' : savedMessage || 'Datele tale sunt actualizate.'}</p>
                 <div className="flex gap-2">{dirty && <Button type="button" variant="ghost" disabled={saving} className="min-h-11" onClick={() => { setDraft(saved); setSaveError(''); setSavedMessage('Modificările au fost anulate.') }}>Anulează</Button>}
                   <Button type="submit" disabled={saving || !dirty} className="min-h-11 flex-1 gap-2 sm:flex-none">{saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}Salvează modificările</Button></div>
               </div>
-            </div>
+            </div>}
           </form>
         </div>
 

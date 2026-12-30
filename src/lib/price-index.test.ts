@@ -236,6 +236,9 @@ describe('priceIndexHistoryRowFromRow', () => {
       currency: 'EUR',
       changedAt: '2026-01-15T10:00:00Z',
       source: 'admin',
+      // Phase 47: previous price carried for report change direction.
+      oldPrice: 210_000,
+      oldCurrency: null,
     })
   })
 

@@ -192,6 +192,9 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/proiecte', priority: 0.6, changeFrequency: 'weekly' },
   // Zone price index (Phase 32); one page, anchors per zone.
   { path: '/indice-preturi', priority: 0.6, changeFrequency: 'weekly' },
+  // Monthly market report (Phase 47); one generator page, ?luna= variants
+  // canonicalise to it.
+  { path: '/raport-piata', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/despre-noi', priority: 0.5, changeFrequency: 'monthly' },
   { path: '/contact', priority: 0.5, changeFrequency: 'monthly' },
   // English read-only foundation (Phase 9 slice 2).

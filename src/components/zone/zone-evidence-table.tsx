@@ -209,6 +209,11 @@ export function ZoneEvidenceTable() {
                       <Button size="sm" variant="ghost" asChild>
                         <a href={buildCatalogUrl({ selectedZone: zone.name })}>Anunțuri</a>
                       </Button>
+                      <Button size="sm" variant="ghost" asChild>
+                        <a href={`/zone?compara=${encodeURIComponent(zone.slug)}#comparare-zone`}>
+                          Compară
+                        </a>
+                      </Button>
                     </div>
                   </td>
                 </tr>

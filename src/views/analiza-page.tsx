@@ -83,7 +83,12 @@ export function AnalizaPage() {
             Dovezile pe fiecare zonă — mediană, eșantion, inventar și anunțuri legate —
             sunt pe paginile de zonă, nu repetate aici.
           </p>
-          <Button onClick={() => navigateTo('zone')}>Vezi zonele cu dovezi</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => navigateTo('zone')}>Vezi zonele cu dovezi</Button>
+            <Button asChild variant="outline">
+              <a href="/raport-piata">Raport lunar de piață</a>
+            </Button>
+          </div>
         </div>
       </PageContainer>
     </>

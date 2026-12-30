@@ -226,6 +226,7 @@ export interface UserProperty {
   cover_url?: string
   galleryUrls?: string[]
   galleryBlurUrls?: (string | null)[]
+  amenities?: string[]
   virtual_tour?: VirtualTour | null
   [key: string]: unknown
 }

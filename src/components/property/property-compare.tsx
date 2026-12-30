@@ -85,7 +85,7 @@ function PropertyCompare() {
     <>
         {compareVisible && compareList.length >= 1 && (
           <div
-            className="animate-slide-up-in fixed bottom-0 left-0 right-0 z-40 p-4"
+            className="animate-slide-up-in fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 p-4 lg:bottom-0"
           >
             <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 rounded-lg border bg-background px-6 py-4 shadow-md">
               <div className="flex min-w-0 items-center gap-3">

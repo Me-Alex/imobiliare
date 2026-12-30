@@ -129,7 +129,7 @@ export function AIChatWidget({ open, onOpenChange, hideLauncher = false }: AICha
   )
 
   return (
-    <div className="fixed bottom-6 right-6 z-35 flex flex-col items-end gap-3" style={{ zIndex: 35 }}>
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-35 flex flex-col items-end gap-3 lg:bottom-6 lg:right-6" style={{ zIndex: 35 }}>
         {open && (
           <div
             className="animate-rise-in w-[calc(100vw-2rem)] sm:w-[380px] rounded-xl border border-border/50 bg-background shadow-2xl flex flex-col overflow-hidden"

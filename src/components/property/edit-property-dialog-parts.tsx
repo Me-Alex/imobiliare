@@ -36,6 +36,8 @@ export interface EditFormData {
   featured: boolean
   galleryUrls: string[]
   galleryBlurUrls: (string | null)[]
+  /** Comma-separated amenities text (Phase 43 coach fix field). */
+  amenities: string
   trust: TrustFormFields
 }
 
@@ -44,7 +46,7 @@ export function emptyForm(): EditFormData {
     title: '', description: '', type: '', transaction: 'VANZARE',
     price: '', currency: 'EUR', areaSqm: '', rooms: '', bathrooms: '',
     floor: '', totalFloors: '', yearBuilt: '', address: '',
-    zone: '', sector: '', featured: false, galleryUrls: [], galleryBlurUrls: [],
+    zone: '', sector: '', featured: false, galleryUrls: [], galleryBlurUrls: [], amenities: '',
     trust: createEmptyTrustFormFields(),
   }
 }
@@ -90,6 +92,7 @@ export function propertyToForm(prop: UserProperty): EditFormData {
     featured: !!(prop.featured),
     galleryUrls,
     galleryBlurUrls,
+    amenities: Array.isArray(prop.amenities) ? prop.amenities.join(', ') : '',
     trust: trustFormFieldsFromProperty(prop as unknown as PropertyTrustFields),
   }
 }

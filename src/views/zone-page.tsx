@@ -1,7 +1,7 @@
 'use client'
 
 import { MapPin } from 'lucide-react'
-import { ZoneEvidenceTable } from '@/components/zone/zone-evidence-table'
+import { ZoneCompare, ZoneEvidenceTable } from '@/components/zone'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function ZonePage() {
@@ -14,6 +14,7 @@ export function ZonePage() {
         breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Zone' }]}
       />
       <ZoneEvidenceTable />
+      <ZoneCompare />
     </>
   )
 }
