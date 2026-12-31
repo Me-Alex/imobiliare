@@ -4,13 +4,14 @@ Start with the root [`README.md`](../README.md) for setup, quality checks,
 authentication and deployment. The documents below are the durable
 references; if code and a document disagree, that is a bug in one of them.
 Every `docs/*.md` file is indexed below (guard-tested since the Phase 50
-sweep, re-verified in the Phase 60 sweep). Phases 51–59 added no new
-`docs/*.md` files: search-ranking transparency (51), saved-search
-folders/tags (52), structured viewing feedback (53), offer analytics
-(54), document-vault expiry/versions/shares (55), the opt-in agent
-leaderboard (56), the recorded price-drop board (57) and EN account
-chrome (59) are documented in their module headers and UI copy;
-two-destination commute (58) updated `commute.md` below.
+sweep, re-verified in the Phase 60 and Phase 70 sweeps). Phases 51–59
+added no new `docs/*.md` files (documented in module headers/UI copy;
+two-destination commute (58) updated `commute.md`). Phases 61–69 added
+`listing-history.md` (61), `duplicate-detection.md` (62),
+`lead-routing.md` (63), `viewing-reminders.md` (64), `rent-index.md`
+(65), `energy-cost-transparency.md` (66), `performance.md` bundle
+budgets (68) and `data-export-gdpr.md` (69); keyboard shortcuts (67)
+updated `accessibility.md`.
 
 ## Canonical references
 
@@ -36,13 +37,18 @@ two-destination commute (58) updated `commute.md` below.
   destinations (Phase 58, driving-only, one OSRM table call); production
   needs a self-hosted/commercial `OSRM_API_URL`.
 - [`pwa.md`](pwa.md) — conservative PWA scope and limits.
+- [`performance.md`](performance.md) — lazy-loading rules and route bundle budgets.
+- [`data-export-gdpr.md`](data-export-gdpr.md) — own-data JSON export
+  with honest manifest, deletion-request-only flow, 29th migration
+  (Phase 69).
 - [`content-guides.md`](content-guides.md) — editorial guides hub
   (`/ghiduri`, `/en/guides`): general-information rules, no invented
   figures, RO/EN parity.
 - [`observability.md`](observability.md) — health probe, privacy-safe
   client error aggregate, external uptime monitor setup (Phase 29).
 - [`accessibility.md`](accessibility.md) — keyboard map alternative,
-  form error summaries, reduced-data mode (Phase 28).
+  form error summaries, reduced-data mode (Phase 28); keyboard
+  shortcuts help + focus-order audit (Phase 67).
 
 ## Product / UX notes
 
@@ -53,14 +59,29 @@ two-destination commute (58) updated `commute.md` below.
 - [`viewing-day-planner.md`](viewing-day-planner.md) — per-day viewing
   plan, gap/overlap flags, `.ics` export; distance ≠ travel time
   (Phase 24).
+- [`viewing-reminders.md`](viewing-reminders.md) — on-open reminder
+  list (7-day horizon) + `.ics` VALARMs; no scheduler, the user's
+  calendar app does the reminding (Phase 64).
 - [`offer-workflow.md`](offer-workflow.md) — structured offer terms,
   expiry, counter chain over `property_offers` (Phase 25).
 - [`agent-crm.md`](agent-crm.md) — lead pipeline board + follow-up
   discipline over Supabase `leads`/`crm_follow_ups` (Phase 26).
+- [`lead-routing.md`](lead-routing.md) — configurable lead routing
+  rules (ordered zone/source/score rules, strategies, capacity),
+  per-decision audit with explicit unassigned reasons, pre-migration
+  grace (Phase 63).
 - [`projects.md`](projects.md) — declared project/building/developer
   fields and `/proiecte` grouping of real listings (Phase 31).
 - [`price-index.md`](price-index.md) — zone price index over time from
   recorded price changes only, n= per point, gaps stated (Phase 32).
+- [`rent-index.md`](rent-index.md) — `/indice-chirii`: platform recorded
+  rent series (Phase 32 engine pooled) with gap summary, kept separate
+  from the current asking-rent snapshot; deposit/advance separate
+  (Phase 65).
+- [`energy-cost-transparency.md`](energy-cost-transparency.md) —
+  `/transparenta-costuri`: declared energy class/certificate, monthly
+  costs and commission aggregates with coverage denominators and
+  unknowns counted; declared apart from verified (Phase 66).
 - [`mortgage-comparison.md`](mortgage-comparison.md) — side-by-side
   user-entered mortgage scenarios, unknown fees stay unknown, deltas
   only when both sides complete (Phase 33).
@@ -71,6 +92,14 @@ two-destination commute (58) updated `commute.md` below.
   exceptions, buffer enforcement around bookings, explicit
   Europe/Bucharest labels, token-guarded read-only .ics feed
   (hash-only storage, revocable, pull not sync) (Phase 35).
+- [`listing-history.md`](listing-history.md) — public listing history
+  timeline from recorded changes only (publication/creation, recorded
+  price rows, verification, last update with unknown cause), gaps
+  stated, demo excluded (Phase 61).
+- [`duplicate-detection.md`](duplicate-detection.md) — duplicate
+  detection depth: canonical photo-identity + exact blur-placeholder
+  fingerprints (explicitly not perceptual hashing), 3+ clusters,
+  advisory merge suggestions with field plan, no auto-merge (Phase 62).
 - [`listing-import-export.md`](listing-import-export.md) — own-listings
   CSV export (demo-suspect labelled, formula-injection escaped) and
   dry-run-first CSV import through the existing publish insert,

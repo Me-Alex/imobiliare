@@ -14,6 +14,7 @@ import {
   Clock3,
   FileText,
   Heart,
+  History,
   ImageOff,
   Info,
   Mail,
@@ -47,6 +48,7 @@ import {
   PriceContextBlock,
   TrustChecklist,
 } from '@/components/property/listing-trust'
+import { ListingHistoryTimeline } from '@/components/property/listing-history-timeline'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
 import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
 import { transactionKind } from '@/lib/zone-evidence'
@@ -55,10 +57,10 @@ import { FallbackImage } from '@/components/property/fallback-image'
 import { blurForImageUrl } from '@/lib/gallery-blur'
 import { OsmNearby } from '@/components/osm-nearby'
 import { CommuteDetail } from '@/components/property/commute-panel'
-import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
-import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
+import dynamic from 'next/dynamic'
 import { AgentProfileLink } from '@/components/agent-profile-link'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
+
 import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
 import {
   formatPropertyUpdatedAt,
@@ -81,6 +83,11 @@ import {
   stepGalleryIndex,
   type SwipePoint,
 } from '@/lib/mobile-ux'
+
+// Phase 68: contact dialog (zod + react-hook-form) and the virtual-tour
+// viewer load on demand; neither is needed to read the listing.
+const ContactFormDialog = dynamic(() => import('@/components/dialogs/contact-form-dialog').then((m) => m.ContactFormDialog))
+const VirtualTourViewer = dynamic(() => import('@/components/property/virtual-tour-viewer').then((m) => m.VirtualTourViewer))
 
 interface PropertyPageProps {
   initialSlug?: string
@@ -108,6 +115,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
   const { onFavorite, onUnfavorite } = useCoinActions()
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
+  const [contactMounted, setContactMounted] = useState(false)
   const [contactIntent, setContactIntent] = useState<ContactIntent>('general')
   const [virtualTourOpen, setVirtualTourOpen] = useState(false)
 
@@ -169,6 +177,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
   const openContact = (intent: ContactIntent = 'general') => {
     setContactIntent(intent)
+    setContactMounted(true)
     setContactOpen(true)
   }
 
@@ -310,6 +319,10 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
             <Section title="Context de preț" icon={Scale}>
               <PriceContextBlock property={property} candidates={candidateProperties} />
+            </Section>
+
+            <Section title="Istoricul anunțului" icon={History}>
+              <ListingHistoryTimeline property={property} />
             </Section>
 
             <Section title="Verificări și transparență" icon={ShieldCheck}>
@@ -513,6 +526,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
         </div>
       </div>
 
+      {contactMounted ? (
       <ContactFormDialog
         open={contactOpen}
         onOpenChange={setContactOpen}
@@ -523,6 +537,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
         initialPhone={profile?.phone || ''}
         initialMessage={contactMessage}
       />
+      ) : null}
       <Dialog open={virtualTourOpen} onOpenChange={setVirtualTourOpen}>
         <DialogContent className="h-[min(92vh,900px)] max-w-[min(96vw,1440px)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0">
           <DialogHeader className="border-b px-5 py-4 pr-14">

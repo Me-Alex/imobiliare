@@ -19,6 +19,15 @@
  */
 
 import { isSuspectedDemo } from './demo-detection'
+import {
+  canonicalPhotoIdentity,
+  comparePhotoFingerprints,
+  duplicateClusters,
+  galleryUrlList,
+  photoFingerprintCoverage,
+  type DuplicateCluster,
+  type PhotoFingerprintCoverage,
+} from './duplicate-depth'
 
 export const DQ_SCAN_LIMIT = 200
 export const DUPLICATE_MIN_SCORE = 50
@@ -71,6 +80,9 @@ export interface DataQualityProperty {
   rental_lease_term_months?: number | string | null
   rental_utilities_status?: string | null
   trust_verification_status?: string | null
+  // Exact blur-placeholder fingerprints (Phase 62), computed server-side
+  // by the admin dashboard route; absent pre-migration / unprocessed.
+  gallery_blur_fingerprints?: (string | null)[] | null
 }
 
 export interface DataQualityLead {
@@ -168,38 +180,24 @@ export function haversineMeters(
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-/** Photo identity = origin + path; query strings (resize params) ignored. */
+/**
+ * Photo identity (Phase 62): canonical URL identity — query stripped,
+ * Supabase Storage public/render/signed variants of one object unified,
+ * path case preserved. NOT a perceptual hash; see duplicate-depth.ts.
+ */
 export function normalizePhotoUrl(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed || trimmed.startsWith('data:')) return null
-  try {
-    const url = new URL(trimmed)
-    return `${url.origin.toLocaleLowerCase()}${url.pathname.toLocaleLowerCase()}`
-  } catch {
-    const withoutQuery = trimmed.split(/[?#]/)[0]?.trim().toLocaleLowerCase()
-    return withoutQuery || null
-  }
+  return canonicalPhotoIdentity(value)
 }
 
 export function photoUrlSet(row: DataQualityProperty): Set<string> {
-  const urls: string[] = []
-  if (row.cover_image_url) urls.push(row.cover_image_url)
-  if (Array.isArray(row.gallery_urls)) {
-    urls.push(...row.gallery_urls.filter((url): url is string => typeof url === 'string'))
-  } else if (typeof row.gallery_urls === 'string' && row.gallery_urls.trim()) {
-    try {
-      const parsed = JSON.parse(row.gallery_urls) as unknown
-      if (Array.isArray(parsed)) {
-        urls.push(...parsed.filter((url): url is string => typeof url === 'string'))
-      }
-    } catch {
-      urls.push(...row.gallery_urls.split(','))
-    }
-  }
   const set = new Set<string>()
-  for (const url of urls) {
-    const normalized = normalizePhotoUrl(url)
-    if (normalized) set.add(normalized)
+  if (row.cover_image_url) {
+    const identity = canonicalPhotoIdentity(row.cover_image_url)
+    if (identity) set.add(identity)
+  }
+  for (const url of galleryUrlList(row)) {
+    const identity = canonicalPhotoIdentity(url)
+    if (identity) set.add(identity)
   }
   return set
 }
@@ -214,7 +212,7 @@ function relativeDiff(a: number, b: number): number {
 /* ------------------------------------------------------------------ */
 
 export interface DuplicateSignal {
-  id: 'cadastral' | 'address' | 'coords' | 'photos' | 'price' | 'area' | 'title'
+  id: 'cadastral' | 'address' | 'coords' | 'photos' | 'blur-fingerprint' | 'price' | 'area' | 'title'
   label: string
   points: number
   detail: string
@@ -237,9 +235,9 @@ export function pairKey(aId: string, bId: string): string {
 }
 
 /**
- * Transparent scoring, max 100. Weights:
+ * Transparent scoring, max 100 (capped). Weights:
  * cadastral 35 · address 30/15 · coords 20/10 · photos 20/15 ·
- * price 15/8 · area 10/5 · title 10/5.
+ * exact blur fingerprint 20/15 · price 15/8 · area 10/5 · title 10/5.
  * A pair queues at >= 50 points from at least two signal categories,
  * so one shared trait (e.g. same building address) never queues alone.
  */
@@ -310,11 +308,34 @@ export function scoreDuplicatePair(
   if (sharedPhotos > 0) {
     const smaller = Math.min(photosA.size, photosB.size)
     const strong = sharedPhotos >= 3 || (smaller > 0 && sharedPhotos / smaller >= 0.5)
+    const identicalSet = photosA.size === photosB.size && sharedPhotos === photosA.size
     signals.push({
       id: 'photos',
-      label: 'Fotografii comune',
+      label: identicalSet ? 'Galerie identică (URL canonic)' : 'Fotografii comune',
       points: strong ? 20 : 15,
-      detail: `${sharedPhotos} ${sharedPhotos === 1 ? 'fotografie comună' : 'fotografii comune'} (același URL, fără parametri de redimensionare).`,
+      detail:
+        `${sharedPhotos} ${sharedPhotos === 1 ? 'fotografie comună' : 'fotografii comune'} ` +
+        `după URL canonic (n=${photosA.size} vs n=${photosB.size}; variantele public/render/semnat ` +
+        'ale aceluiași obiect din stocare contează ca una). Nu este hash perceptual: aceeași ' +
+        'fotografie reîncărcată cu alt URL nu este detectată.',
+    })
+  }
+
+  // Exact blur-placeholder fingerprint match (Phase 62): the stored
+  // 16px placeholder was generated from the actual pixels at upload,
+  // so an exact hash match is pixel-derived evidence — but only exact:
+  // a re-encode that changes the placeholder will not match.
+  const photoComparison = comparePhotoFingerprints(a, b)
+  if (photoComparison.sharedBlurFingerprints > 0) {
+    signals.push({
+      id: 'blur-fingerprint',
+      label: 'Miniaturi blur identice exact',
+      points: photoComparison.identicalBlurSet ? 20 : 15,
+      detail:
+        `${photoComparison.sharedBlurFingerprints} miniaturi blur generate la încărcare sunt ` +
+        `identice exact (amprentă calculată din miniatura stocată, n=${photoComparison.a.blurCount} ` +
+        `vs n=${photoComparison.b.blurCount}). Nu este hash perceptual: reîncărcarea cu altă ` +
+        'miniatură nu ar fi detectată.',
     })
   }
 
@@ -781,6 +802,12 @@ export function staleQueue(
 
 export interface DataQualityReport {
   duplicates: DuplicateScan
+  /** Clusters of 3+ listings among queued pairs (Phase 62). */
+  duplicateClusters: DuplicateCluster[]
+  /** Photo-fingerprint coverage over scanned non-demo operational rows. */
+  photoCoverage: PhotoFingerprintCoverage
+  /** Same coverage for suspected-demo rows, kept separate. */
+  demoPhotoCoverage: PhotoFingerprintCoverage
   stale: StaleQueue
   missingTrust: MissingTrustQueue
   /** Operational rows in the scan that look like demo/seed data. */
@@ -802,12 +829,19 @@ export function buildDataQualityReport(
   const duplicates = findDuplicatePairs(properties)
   const stale = staleQueue(properties, leads, appointments, now)
   const missingTrust = missingTrustQueue(properties)
-  const demoSuspectedCount = properties
+  const scannedOperational = properties
     .filter((row) => OPERATIONAL_STATUSES.has(row.status))
     .slice(0, DQ_SCAN_LIMIT)
-    .filter((row) => isSuspectedDemo(row)).length
+  const demoSuspectedCount = scannedOperational.filter((row) => isSuspectedDemo(row)).length
   return {
     duplicates,
+    duplicateClusters: duplicateClusters(duplicates.pairs),
+    photoCoverage: photoFingerprintCoverage(
+      scannedOperational.filter((row) => !isSuspectedDemo(row)),
+    ),
+    demoPhotoCoverage: photoFingerprintCoverage(
+      scannedOperational.filter((row) => isSuspectedDemo(row)),
+    ),
     stale,
     missingTrust,
     demoSuspectedCount,

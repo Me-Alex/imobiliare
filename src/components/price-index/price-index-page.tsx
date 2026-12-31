@@ -22,7 +22,8 @@ export function monthLabel(month: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
-function SeriesTable({ series }: { series: PriceIndexSeries }) {
+/** Shared with the rent index (Phase 65) so both series render identically. */
+export function SeriesTable({ series }: { series: PriceIndexSeries }) {
   const sale = series.kind === 'sale'
   return (
     <div className="mt-4">
@@ -124,6 +125,13 @@ export function PriceIndexPage({
         </Link>{' '}
         <span className="text-muted-foreground">
           — aceeași sursă înregistrată, pentru o lună aleasă, printabil/PDF, CSV și text.
+        </span>
+        {' · '}
+        <Link href="/indice-chirii" className="font-medium underline-offset-4 hover:underline">
+          Indicele chiriilor înregistrate
+        </Link>{' '}
+        <span className="text-muted-foreground">
+          — seria de chirii pe toată platforma, separat de chiriile cerute acum.
         </span>
       </p>
 

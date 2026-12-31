@@ -29,7 +29,7 @@ export function ListingSection({
   const Icon = icon
 
   return (
-    <div id={id} tabIndex={-1} className="scroll-mt-32 focus:outline-none">
+    <div id={id} tabIndex={-1} className="scroll-mt-32 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <PageSurface as="section" className="overflow-hidden rounded-xl" tone="default">
         <div className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
           <div className="flex min-w-0 gap-3">

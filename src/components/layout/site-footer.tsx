@@ -14,6 +14,7 @@ import { PUBLIC_NAVIGATION } from '@/lib/navigation-config'
 import { getPageDestination } from '@/lib/route-config'
 import { buildCatalogUrl } from '@/lib/catalog-url'
 import { ReducedDataToggle } from './reduced-data-toggle'
+import { OPEN_SHORTCUTS_HELP_EVENT } from './keyboard-shortcuts'
 
 const propertyTypes = ['Apartamente', 'Case', 'Vile', 'Terenuri', 'Spații comerciale', 'Apartamente 1+ cameră']
 
@@ -244,6 +245,8 @@ export function SiteFooter() {
             <a href="/ghiduri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Ghiduri</a>
             <a href="/proiecte" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Proiecte</a>
             <a href="/indice-preturi" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Indice prețuri</a>
+            <a href="/indice-chirii" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Indice chirii</a>
+            <a href="/transparenta-costuri" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Transparență costuri</a>
             <a href="/reduceri-pret" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Reduceri de preț</a>
             <a href="/raport-piata" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Raport lunar</a>
             <a href="/agenti" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Agenți</a>
@@ -251,11 +254,13 @@ export function SiteFooter() {
             <a href="/termeni" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Termeni și condiții</a>
             <button type="button" onClick={handleCookiePreferences} className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Preferințe cookies</button>
             <ReducedDataToggle />
+            <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SHORTCUTS_HELP_EVENT))} className="inline-flex min-h-11 items-center hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Scurtături de tastatură</button>
             <Separator orientation="vertical" className="hidden sm:block h-4" />
             <button
               type="button"
               onClick={() => {
                 window.scrollTo({ top: 0, behavior: preferredScrollBehavior() })
+                document.getElementById('main-content')?.focus({ preventScroll: true })
               }}
               className="inline-flex min-h-11 items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors"
               aria-label="Înapoi sus"

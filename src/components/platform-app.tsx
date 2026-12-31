@@ -12,6 +12,7 @@ import { shouldShowBottomNav } from '@/lib/mobile-ux'
 import { AccountWorkspaceNav } from '@/components/layout/account-workspace-nav'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { CookieConsent } from '@/components/layout/cookie-consent'
+import { KeyboardShortcutsHelp } from '@/components/layout/keyboard-shortcuts'
 import { BackToTop } from '@/components/layout/back-to-top'
 import { MessageCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -203,6 +204,10 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       <a href="#main-content" className="skip-link">
         Treci la conținutul principal
       </a>
+      {/* Consent banner is fixed to the viewport bottom but sits early
+          in DOM/tab order (Phase 67): keyboard users reach it right
+          after the skip link instead of after the whole footer. */}
+      <CookieConsent />
       {!isFocusedPage && <AnnouncementBanner />}
       <SiteHeader onOpenFavorites={() => setFavoritesOpen(true)} onOpenPriceAlerts={() => setPriceAlertsOpen(true)} onOpenNotifications={() => setNotificationsOpen(true)} onOpenSavedSearches={() => setSavedSearchesOpen(true)} />
       <div className={isAccountWorkspacePage(currentPage) && user && profile ? 'mx-auto w-full flex-1' : 'flex-1'}>
@@ -237,7 +242,7 @@ function AppContent({ initialPage = 'acasa' }: { initialPage?: PageKey }) {
       {savedSearchesOpen && <SavedSearchesPanel open={savedSearchesOpen} onOpenChange={setSavedSearchesOpen} />}
       {saveSearchDialogOpen && <SaveSearchDialog open={saveSearchDialogOpen} onOpenChange={setSaveSearchDialogOpen} />}
       <MobileBottomNav />
-      <CookieConsent />
+      <KeyboardShortcutsHelp />
       {lightboxImages.length > 0 && <GalleryLightbox
         key={lightboxImages.join(',')}
         images={lightboxImages}

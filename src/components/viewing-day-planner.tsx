@@ -180,7 +180,10 @@ export function ViewingDayPlanner({ viewings }: { viewings: Vizionare[] }) {
           </Button>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Fișierul .ics folosește fusul Europe/Bucharest și include adresa numai dacă este înregistrată; fără date de contact.
+          Fișierul .ics folosește fusul Europe/Bucharest, include adresa numai dacă este înregistrată
+          (fără date de contact) și conține alarme cu o zi și cu o oră înainte — mementoul îl
+          afișează aplicația ta de calendar, dacă acceptă alarmele; HQS nu trimite mementouri
+          automate. Copia descărcată este statică: descarcă din nou după orice schimbare sau anulare.
         </p>
       </section>
       <div className="hidden print:block" aria-hidden="true">

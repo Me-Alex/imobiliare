@@ -286,6 +286,8 @@ export interface Property extends PropertyTrustFields {
   /** Assigned staff profile id (Supabase rows); absent for demo/D1 rows. */
   agentId?: string | null
   createdAt: string
+  /** `properties.published_at` when recorded; absent/null = unknown, never inferred from createdAt (Phase 61). */
+  publishedAt?: string | null
   updatedAt: string
 }
 

@@ -908,6 +908,21 @@ function DesktopDropdown({
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    openerRef.current = document.activeElement as HTMLElement | null
+    const panel = ref.current
+    panel?.focus({ preventScroll: true })
+    return () => {
+      const active = document.activeElement
+      const focusInside = Boolean(panel && active && panel.contains(active))
+      if (focusInside || active === document.body) {
+        openerRef.current?.focus?.({ preventScroll: true })
+      }
+    }
+  }, [open])
 
   // Close on click outside
   useEffect(() => {
@@ -944,7 +959,11 @@ function DesktopDropdown({
       {open && (
         <div
           ref={ref}
-          className="fixed right-4 top-14 z-50 w-80 origin-top-right rounded-lg border bg-popover text-popover-foreground p-4 shadow-lg"
+          role="dialog"
+          aria-modal="false"
+          aria-label="Notificări"
+          tabIndex={-1}
+          className="fixed right-4 top-14 z-50 w-80 origin-top-right rounded-lg border bg-popover text-popover-foreground p-4 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <div className="animate-scale-in">{children}</div>
         </div>

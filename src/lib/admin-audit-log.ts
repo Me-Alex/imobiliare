@@ -45,8 +45,11 @@ export const ADMIN_AUDIT_ACTIONS = [
   'REVIEW_TRUST',
   'RESOLVE_REDEMPTION',
   'SET_LEAD_SLA',
+  'SET_LEAD_ROUTING',
   'DELETE_LEGACY',
   'TOGGLE_ALERT',
+  // Phase 69: written by the account_deletion_requests audit trigger.
+  'ACCOUNT_DELETION_REQUESTED',
 ] as const
 
 /** Actions allowed by the document_audit_log CHECK constraint. */
@@ -71,6 +74,7 @@ export const AUDIT_COVERAGE_GAPS: readonly string[] = [
   'Moderarea tururilor virtuale (PATCH /api/admin/virtual-tours) și moderarea recenziilor de agent (RPC moderate_agent_review) nu scriu în admin_audit_log.',
   'Scrierea în admin_audit_log este best-effort, după mutație și fără tranzacție comună: o inserare eșuată lasă acțiunea efectuată, dar neînregistrată.',
   'Modificările făcute direct în Supabase/SQL, evenimentele de autentificare și acțiunile utilizatorilor non-admin nu apar aici.',
+  'Deciziile de rutare automată a lead-urilor (Phase 63) sunt în tabelul lead_routing_decisions, nu aici; aici apare doar schimbarea configurației (SET_LEAD_ROUTING).',
   'Notele libere din detalii (motiv respingeri etc.) sunt stocate, dar nu sunt expuse în vizualizator sau export, pentru că textul liber poate conține date personale.',
 ]
 
@@ -89,6 +93,9 @@ export const AUDIT_DETAIL_ALLOWLIST: readonly string[] = [
   'previousActive',
   'previousRole',
   'previousStatus',
+  'ruleCount',
+  'enabledRuleCount',
+  'routingEnabled',
   'published_at',
   'role',
   'status',

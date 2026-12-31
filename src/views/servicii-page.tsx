@@ -392,7 +392,7 @@ export function ServiciiPage() {
               <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={form.privacyAccepted} onChange={(event) => setForm((current) => ({ ...current, privacyAccepted: event.target.checked }))} />
               <span>Am citit <a href="/confidentialitate" target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">informarea privind protecția datelor</a> și sunt de acord să fiu contactat în legătură cu această solicitare.</span>
             </label>
-            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" disabled={submitting} onClick={() => setSelection(null)}>Renunță</Button>
               <Button type="submit" disabled={submitting}>{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Trimite solicitarea</Button>
             </div>

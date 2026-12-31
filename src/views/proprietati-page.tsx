@@ -235,8 +235,8 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         <div className="mt-6">
           {splitViewMode ? (
             <div key="split" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(400px,44%)]">
-              <div className="order-2 min-w-0 lg:order-1">{areaList('split')}</div>
-              <div className="order-1 lg:order-2">
+              <div className="min-w-0">{areaList('split')}</div>
+              <div>
                 <div className="lg:sticky lg:top-24">
                   {mapPanel('h-80 sm:h-96 lg:h-[calc(100vh-9rem)]')}
                 </div>

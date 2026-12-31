@@ -34,6 +34,10 @@ const CLASSIFICATION: Record<string, Classification> = {
   'admin/dashboard/route.ts': 'admin',
   'admin/virtual-tours/route.ts': 'admin',
   'agent-reviews/route.ts': 'authenticated',
+  // GDPR export + deletion request (Phase 69): authenticated,
+  // own-data only, per-account rate-limited.
+  'account/data-export/route.ts': 'authenticated',
+  'account/deletion-request/route.ts': 'authenticated',
   // Agent API (Phase 48): session-authenticated key/webhook
   // management for AGENT/ADMIN; v1 reads authenticate with the
   // hashed, scoped, expiring API key itself (requireAgentApiKey).

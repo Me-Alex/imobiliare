@@ -177,7 +177,9 @@ describe('auditEntriesToCsv (injection escaping)', () => {
 describe('coverage honesty', () => {
   it('known actions match the real writers / CHECK constraint', () => {
     expect(knownAuditActions('admin')).toContain('REVIEW_TRUST')
-    expect(knownAuditActions('admin')).toHaveLength(7)
+    expect(knownAuditActions('admin')).toContain('SET_LEAD_ROUTING')
+    expect(knownAuditActions('admin')).toContain('ACCOUNT_DELETION_REQUESTED')
+    expect(knownAuditActions('admin')).toHaveLength(9)
     expect(knownAuditActions('document')).toEqual(
       ['VIEW', 'DOWNLOAD', 'VERIFY', 'REJECT', 'DELETE'],
     )

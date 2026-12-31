@@ -7,6 +7,7 @@ import {
   summarizePriceHistory,
 } from '@/lib/price-history'
 import { isBlurSchemaMissingError, sanitizeBlurUrls } from '@/lib/gallery-blur'
+import { isPublishedAtMissingError } from '@/lib/listing-history'
 import {
   PRICE_INDEX_HISTORY_LIMIT,
   priceIndexHistoryRowFromRow,
@@ -79,6 +80,7 @@ interface RawProperty {
   gallery_blur_urls?: unknown
   agent_id?: string | null
   created_at: string | null
+  published_at?: string | null
   updated_at: string | null
   virtual_tours?: RawTour[] | RawTour | null
 }
@@ -97,19 +99,23 @@ const PROPERTY_BASE_SELECT = `
 `
 
 /**
- * Trust columns ride along when the Phase 5 migration is applied. Until
+ * Trust columns (and `published_at`, Phase 61) ride along when present. Until
  * then the select fails with a missing-column error and callers retry
  * with PROPERTY_BASE_SELECT, so the catalog keeps working and trust
  * fields stay honestly absent.
  */
 const PROPERTY_SELECT = PROPERTY_BASE_SELECT.replace(
   'created_at,updated_at,',
-  `created_at,updated_at,gallery_blur_urls,${TRUST_SELECT_COLUMNS.join(',')},`,
+  `created_at,published_at,updated_at,gallery_blur_urls,${TRUST_SELECT_COLUMNS.join(',')},`,
 )
 
 /** Extended select (trust + blur) missing pre-migration → base retry. */
 function isExtendedSelectMissingError(error: unknown): boolean {
-  return isTrustSchemaMissingError(error) || isBlurSchemaMissingError(error)
+  return (
+    isTrustSchemaMissingError(error) ||
+    isBlurSchemaMissingError(error) ||
+    isPublishedAtMissingError(error)
+  )
 }
 
 function firstTour(value: RawProperty['virtual_tours']): RawTour | null {
@@ -200,6 +206,7 @@ function normalizeProperty(row: RawProperty): Property {
     virtualTour: normalizeTour(firstTour(row.virtual_tours)),
     ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
     createdAt: row.created_at || now,
+    publishedAt: row.published_at ?? null,
     updatedAt: row.updated_at || row.created_at || now,
   }
 }

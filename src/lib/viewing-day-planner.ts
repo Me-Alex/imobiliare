@@ -14,7 +14,9 @@
  *   gap is flagged against an explicit threshold, not a travel estimate.
  * - .ics export uses TZID=Europe/Bucharest with a VTIMEZONE (EET/EEST),
  *   includes LOCATION only when an address is recorded, and never includes
- *   contact details or private notes.
+ *   contact details or private notes. VALARM entries (Phase 64) are
+ *   instructions for the user's own calendar app, which may honour or
+ *   ignore them — HQS runs no scheduler and sends no reminder itself.
  */
 import { haversineKm } from './map-area'
 
@@ -294,6 +296,31 @@ export function recordedLocation(input: ViewingDayInput): string | null {
     .join(', ')
 }
 
+/** Alarm offsets written into viewing .ics events (Phase 64). */
+export const VIEWING_ICS_ALARM_TRIGGERS = ['-P1D', '-PT1H'] as const
+
+export const VIEWING_ICS_ALARM_HONESTY =
+  'Mementourile din acest fișier (cu o zi și cu o oră înainte) le '
+  + 'afișează aplicația ta de calendar, dacă le acceptă; HQS nu trimite '
+  + 'mementouri automate. Copia descărcată este statică: dacă vizionarea '
+  + 'se schimbă sau se anulează, descarcă fișierul din nou.'
+
+/**
+ * VALARM lines for one viewing event. Shared by the day-planner export
+ * (Phase 24), the agent calendar feed (Phase 35) and the reminder
+ * export (Phase 64) so the alarm rules never fork. Pending events get
+ * the same alarms but their text says unconfirmed.
+ */
+export function viewingValarmLines(summary: string): string[] {
+  return VIEWING_ICS_ALARM_TRIGGERS.flatMap((trigger) => [
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${escapeIcsText(summary)}`,
+    `TRIGGER:${trigger}`,
+    'END:VALARM',
+  ])
+}
+
 export interface ViewingIcsOptions {
   /** Injected clock for DTSTAMP (tests / determinism). */
   now?: Date
@@ -326,15 +353,18 @@ export function buildViewingIcs(plan: ViewingDayPlan, options: ViewingIcsOptions
       lines.push(`DTSTAMP:${icsStamp(now)}`)
       lines.push(`DTSTART;TZID=Europe/Bucharest:${icsLocal(day.date, input.startTime)}`)
       lines.push(`DTEND;TZID=Europe/Bucharest:${icsLocal(day.date, input.endTime)}`)
-      lines.push(`SUMMARY:${escapeIcsText(`Vizionare: ${input.propertyTitle}${pending ? ' (în așteptare)' : ''}`)}`)
+      const summary = `Vizionare: ${input.propertyTitle}${pending ? ' (în așteptare)' : ''}`
+      lines.push(`SUMMARY:${escapeIcsText(summary)}`)
       lines.push(`STATUS:${pending ? 'TENTATIVE' : 'CONFIRMED'}`)
       const location = recordedLocation(input)
       if (location) lines.push(`LOCATION:${escapeIcsText(location)}`)
       const description = [
         pending ? 'Solicitare în așteptare — neconfirmată.' : 'Vizionare confirmată.',
         input.staffName?.trim() ? `Agent: ${input.staffName.trim()}` : null,
+        VIEWING_ICS_ALARM_HONESTY,
       ].filter(Boolean).join('\n')
       lines.push(`DESCRIPTION:${escapeIcsText(description)}`)
+      lines.push(...viewingValarmLines(summary))
       lines.push('END:VEVENT')
     }
   }

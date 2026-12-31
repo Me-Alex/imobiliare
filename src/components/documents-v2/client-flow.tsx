@@ -305,7 +305,7 @@ interface SubmitRowProps {
 
 function SubmitRow({ submitting, canSubmit, label, onSubmit, onBack, backLabel }: SubmitRowProps) {
   return (
-    <div className="flex flex-col-reverse items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
       {onBack ? (
         <Button type="button" variant="ghost" onClick={onBack} disabled={submitting}>
           {backLabel ?? 'Înapoi'}

@@ -114,7 +114,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
           <Label htmlFor="catalog-search" className="mb-2 block">Unde cauți?</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="catalog-search" type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
+            <Input id="catalog-search" data-shortcut-search="true" type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="Zonă, adresă sau cuvânt cheie" className="h-12 pl-10" />
           </div>
         </div>

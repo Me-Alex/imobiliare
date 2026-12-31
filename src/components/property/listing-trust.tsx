@@ -6,12 +6,7 @@ import { Calculator, CheckCircle2, CircleAlert, FileText, Info, ShieldCheck } fr
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  PRICE_HISTORY_DETAIL_LIMIT,
-  PRICE_HISTORY_SOURCE_LABELS,
-  priceChangePercent,
-  summarizePriceHistory,
-} from '@/lib/price-history'
+import { summarizePriceHistory } from '@/lib/price-history'
 import { formatDateRO, formatPrice, formatPricePerSqm } from '@/lib/utils'
 import type { Property } from '@/lib/types'
 import { computeZoneEvidence, transactionKind } from '@/lib/zone-evidence'
@@ -94,8 +89,6 @@ export function TrustChecklist({ property }: { property: Property }) {
   )
 }
 
-const HISTORY_SHOWN = 10
-
 function percentLabel(percent: number): string {
   const sign = percent > 0 ? '+' : ''
   return `${sign}${percent.toLocaleString('ro-RO', { maximumFractionDigits: 1 })}%`
@@ -163,74 +156,6 @@ function PriceHistoryCell({ property }: { property: Property }) {
   )
 }
 
-function PriceHistoryList({ property }: { property: Property }) {
-  if (property.isDemo || !property.priceHistory || property.priceHistory.length === 0) {
-    return null
-  }
-  const summary = summarizePriceHistory(property.priceHistory)
-  if (summary.onlyInitial) return null
-  const shown = summary.entries.slice(0, HISTORY_SHOWN)
-  const hiddenCount = summary.entries.length - shown.length
-  const boundedOut =
-    summary.entries.length >= PRICE_HISTORY_DETAIL_LIMIT && summary.recordingSince === null
-  return (
-    <div className="mt-4 border-t border-border pt-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-        Modificări de preț înregistrate
-      </p>
-      <ul className="mt-2 divide-y divide-border">
-        {shown.map((entry, index) => {
-          const percent = priceChangePercent(
-            entry.oldPrice,
-            entry.newPrice,
-            entry.oldCurrency ?? entry.currency,
-            entry.currency,
-          )
-          return (
-            <li
-              key={entry.id ?? `${entry.changedAt}-${index}`}
-              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm"
-            >
-              <span className="text-muted-foreground tabular-nums">
-                {formatDateRO(entry.changedAt.slice(0, 10))}
-              </span>
-              {entry.source === 'initial' || entry.oldPrice === null ? (
-                <span className="tabular-nums">
-                  Preț inițial înregistrat: {formatPrice(entry.newPrice, entry.currency)}
-                </span>
-              ) : (
-                <span className="tabular-nums">
-                  {formatPrice(entry.oldPrice, entry.oldCurrency ?? entry.currency)} →{' '}
-                  <strong>{formatPrice(entry.newPrice, entry.currency)}</strong>
-                  {percent !== null ? (
-                    <span className={percent < 0 ? 'font-semibold text-primary' : 'font-semibold'}>
-                      {' '}
-                      ({percentLabel(percent)})
-                    </span>
-                  ) : null}
-                </span>
-              )}
-              <span className="w-full text-xs text-muted-foreground sm:w-auto">
-                {PRICE_HISTORY_SOURCE_LABELS[entry.source]}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        {hiddenCount > 0
-          ? `+ încă ${hiddenCount} ${hiddenCount === 1 ? 'înregistrare mai veche' : 'înregistrări mai vechi'}. `
-          : null}
-        {boundedOut
-          ? `Afișăm cele mai recente ${PRICE_HISTORY_DETAIL_LIMIT} de înregistrări. `
-          : summary.recordingSince
-            ? `Înregistrare din ${formatDateRO(summary.recordingSince.slice(0, 10))}; modificările dinaintea activării istoricului nu sunt cunoscute.`
-            : 'Modificările dinaintea activării istoricului nu sunt cunoscute.'}
-      </p>
-    </div>
-  )
-}
-
 export function PriceContextBlock({
   property,
   candidates,
@@ -276,8 +201,6 @@ export function PriceContextBlock({
         </div>
         <PriceHistoryCell property={property} />
       </div>
-
-      <PriceHistoryList property={property} />
 
       <div className="mt-4 border-t border-border pt-4 text-sm leading-relaxed">
         {property.isDemo ? (
