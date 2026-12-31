@@ -3,6 +3,7 @@ import type {
   LeadRoutingConfig,
   LeadRoutingDecisionRow,
 } from '@/lib/lead-routing'
+import type { AgentActivationReport } from '@/lib/agent-activation'
 
 export const ADMIN_PROPERTY_STATUSES = ['DRAFT', 'PUBLISHED', 'SOLD', 'RENTED', 'ARCHIVED'] as const
 export type AdminPropertyStatus = (typeof ADMIN_PROPERTY_STATUSES)[number]
@@ -264,6 +265,11 @@ export interface AdminDashboardData {
     decisions: LeadRoutingDecisionRow[]
     serviceAreas: AdminAgentServiceAreaRow[]
   }
+  /**
+   * Agent activation report (Phase 80): real AGENT/ADMIN rows only,
+   * pre-migration states unknown. Optional so older payloads parse.
+   */
+  agentActivation?: AgentActivationReport
   contacts: AdminContact[]
   newsletters: AdminNewsletter[]
   alerts: AdminPriceAlert[]
@@ -316,6 +322,13 @@ export interface AdminDashboardData {
     warnings: string[]
     /** Config variable names/states only — never values (Phase 29). */
     config: Array<{ name: string; state: 'ok' | 'missing' | 'invalid'; required: boolean }>
+    /** Phase 99: admin-only dependency probes; public health is config-only. */
+    depth?: string
+    probes?: {
+      supabase: 'ok' | 'unavailable' | 'not_configured'
+      d1: 'ok' | 'unavailable' | 'not_configured'
+      summary: string
+    }
     /** Client-error aggregate (30d); null counts = not stored, not zero. */
     clientErrors: {
       state: 'd1' | 'log-only' | 'unavailable'

@@ -15,6 +15,7 @@ import {
 } from '@/lib/commute'
 import { Car } from 'lucide-react'
 import { listingSortFactor } from '@/lib/search-ranking'
+import { ZeroResultsRescue } from '@/components/property/zero-results-rescue'
 
 interface PropertyGridProps {
   /** Pre-filtered properties (map/split/area search). Skips the paginated query. */
@@ -28,12 +29,14 @@ interface PropertyGridProps {
   commuteResults?: Map<string, CommuteResult>
   /** Second-destination times; null/undefined = no second destination. */
   commuteResults2?: Map<string, CommuteResult> | null
+  /** Map-area/commute filter active: zero-results diagnosis states its limit. */
+  areaOrCommuteActive?: boolean
 }
 
-export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover, commuteResults, commuteResults2 }: PropertyGridProps = {}) {
+export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full', highlightedId, onCardHover, commuteResults, commuteResults2, areaOrCommuteActive }: PropertyGridProps = {}) {
   const {
     selectedType, selectedZone, searchQuery, priceRange, viewMode,
-    rooms, transaction, featuredOnly, sort, minArea, maxArea, virtualTourFilter, resetFilters,
+    rooms, transaction, featuredOnly, sort, minArea, maxArea, virtualTourFilter,
   } = useAppStore()
 
   const filters: PropertyFilters = {}
@@ -102,14 +105,7 @@ export function PropertyGrid({ overrideProperties, overrideTotal, layout = 'full
   }
 
   if (properties.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <SearchX className="h-12 w-12 text-muted-foreground/40 mb-4" />
-        <h3 className="text-lg font-semibold mb-1">Niciun rezultat</h3>
-<p className="mt-2 max-w-md text-base text-muted-foreground">Încearcă o altă zonă sau un buget mai larg. Poți șterge filtrele pentru a vedea toate ofertele.</p>
-        <Button className="mt-5" onClick={resetFilters}>Șterge filtrele și vezi proprietățile</Button>
-      </div>
-    )
+    return <ZeroResultsRescue areaOrCommuteActive={areaOrCommuteActive} />
   }
 
   return (

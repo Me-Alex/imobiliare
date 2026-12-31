@@ -32,6 +32,10 @@ const CLASSIFICATION: Record<string, Classification> = {
   'admin/agent-reviews/route.ts': 'admin',
   'admin/audit-log/route.ts': 'admin',
   'admin/dashboard/route.ts': 'admin',
+  // Phase 87: admin funnel aggregates (counts + denominators only).
+  'admin/funnel/route.ts': 'admin',
+  // Phase 82: admin moderation queue/decisions.
+  'admin/listing-reports/route.ts': 'admin',
   'admin/virtual-tours/route.ts': 'admin',
   'agent-reviews/route.ts': 'authenticated',
   // GDPR export + deletion request (Phase 69): authenticated,
@@ -66,14 +70,20 @@ const CLASSIFICATION: Record<string, Classification> = {
   'client-errors/route.ts': 'public-rate-limited',
   'commute/route.ts': 'public-rate-limited',
   'contact/route.ts': 'public-rate-limited',
+  // Phase 83: reveal authenticated+rate-limited; opt-in AGENT/ADMIN own.
+  'contact-reveal/route.ts': 'authenticated',
   // Shared document download (Phase 55): bearer token is the
   // credential, stored hashed + expiring + revocable; rate-limited,
   // read-only, neutral 404.
   'document-share/[token]/route.ts': 'public-rate-limited',
   'deals/messages/notify/route.ts': 'authenticated',
   'deals/offers/notify/route.ts': 'authenticated',
+  // Phase 87: funnel intake, allowlist-only aggregate counters, no PII.
+  'funnel/route.ts': 'public-rate-limited',
   'geocode/route.ts': 'public-rate-limited',
   'health/route.ts': 'public-read',
+  // Phase 82: report (attributable) + own-listing appeal, authenticated.
+  'listing-reports/route.ts': 'authenticated',
   'leads/[id]/route.ts': 'staff',
   'leads/route.ts': 'staff',
   'market-data/route.ts': 'public-read',
@@ -87,6 +97,8 @@ const CLASSIFICATION: Record<string, Classification> = {
   'properties/[slug]/osm/route.ts': 'public-read',
   'properties/[slug]/route.ts': 'public-read',
   'properties/compare/route.ts': 'public-readonly-post',
+  // Phase 81: confirm-still-available, OWNER own / AGENT assigned / ADMIN.
+  'properties/freshness/route.ts': 'role:OWNER,AGENT,ADMIN',
   'properties/route.ts': 'public-read',
   'properties/trust/route.ts': 'role:OWNER,AGENT,ADMIN',
   'search/suggestions/route.ts': 'public-read',

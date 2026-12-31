@@ -18,6 +18,7 @@ import {
   type ListingImportRowResult,
 } from '@/lib/listing-import-export'
 import { createImportedListing } from '@/lib/managed-properties'
+import { assessImportPreview } from '@/lib/listing-readiness'
 import { suspectedDemoReasons } from '@/lib/demo-detection'
 import type { UserProperty } from '@/lib/types'
 
@@ -95,6 +96,13 @@ export function ListingImportExportPanel({
           }).length > 0,
       ).length,
     [properties],
+  )
+
+  // Phase 79 dry-run quality gate: warnings only, never blocks a
+  // valid row and never invents data (trust/photos/price sanity).
+  const readiness = useMemo(
+    () => (preview ? assessImportPreview(preview) : null),
+    [preview],
   )
 
   const handleFile = async (file: File | undefined) => {
@@ -214,6 +222,16 @@ export function ListingImportExportPanel({
                 {preview.summary.total} rânduri: {preview.summary.valid} valide,{' '}
                 {preview.summary.invalid} invalide, {preview.summary.duplicate} duplicate (sărite).
               </p>
+              {readiness && readiness.assessed > 0 && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Poarta de calitate (doar avertismente, nu blochează):{' '}
+                  {readiness.ready} gata, {readiness.review} de verificat
+                  {readiness.warningCounts.length > 0
+                    ? ` — ${readiness.warningCounts.map((entry) => `${entry.id} ×${entry.count}`).join(', ')}`
+                    : ''}
+                  . Detaliile sunt pe fiecare rând; nimic nu e completat automat.
+                </p>
+              )}
               <ul className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
                 {preview.rows.map((row) => (
                   <li key={row.rowNumber} className="rounded-lg border p-3 text-sm">
@@ -237,6 +255,11 @@ export function ListingImportExportPanel({
                     ))}
                     {row.warnings.map((warning) => (
                       <p key={warning} className="mt-1 text-xs text-muted-foreground">{warning}</p>
+                    ))}
+                    {(readiness?.byRow.get(row.rowNumber)?.warnings ?? []).map((warning) => (
+                      <p key={warning.id} className="mt-1 text-xs text-muted-foreground">
+                        Pregătire: {warning.message}
+                      </p>
                     ))}
                   </li>
                 ))}

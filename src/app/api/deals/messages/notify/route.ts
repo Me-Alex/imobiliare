@@ -18,6 +18,14 @@ import {
   emailPreferenceKey,
   isEmailOptedOut,
 } from '@/lib/notification-preferences'
+import {
+  emailSuppressionDecision,
+  fetchQuietHoursEnabled,
+  suppressionRecord,
+} from '@/lib/quiet-hours'
+import { quotaExceededMessage, quotaOptions } from '@/lib/account-quotas'
+import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
+import { rateLimitResponse } from '@/lib/rate-limit'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { relationOne } from '@/lib/transaction-workspace-core'
 
@@ -66,6 +74,12 @@ function isUniqueViolation(error: unknown): boolean {
 export async function POST(request: NextRequest) {
   const account = await requireAuthenticatedAccount(request)
   if ('response' in account) return account.response
+
+  // Phase 97: per-account quota on the notification fan-out a sender
+  // can trigger (message/offer rows are RLS inserts; see
+  // docs/abuse-quotas.md for the honest scope).
+  const limit = await checkGlobalRateLimit(request, quotaOptions('deal-message-notify', account.userId))
+  if (limit.limited) return rateLimitResponse(limit, quotaExceededMessage('deal-message-notify'))
 
   let body: unknown
   try {
@@ -138,6 +152,7 @@ export async function POST(request: NextRequest) {
   let notified = 0
   let alreadyNotified = 0
   let optedOutSkipped = 0
+  let quietHoursSkipped = 0
   try {
     await ensureAlertTables(db)
     for (const recipient of recipients) {
@@ -153,6 +168,15 @@ export async function POST(request: NextRequest) {
         recipient.email,
         emailPreferenceKey('dealMessages'),
       )
+      // Phase 96: quiet hours suppress only the email (in-app row
+      // stays); pre-migration RPC grace = off, prior behaviour.
+      const decision = emailSuppressionDecision({
+        emailOptedOut,
+        quietHoursEnabled: await fetchQuietHoursEnabled(account.client, recipient.email),
+        emailConfigured,
+        now: new Date(),
+      })
+      const record = suppressionRecord(decision)
       let notificationId: string
       try {
         const created = await db.alertNotification.create({
@@ -168,16 +192,8 @@ export async function POST(request: NextRequest) {
             title: copy.title,
             message: copy.message,
             dedupeKey: dealMessageDedupeKey(message.id, recipient.email),
-            emailStatus: emailOptedOut
-              ? 'SKIPPED_OPTED_OUT'
-              : emailConfigured
-                ? 'PENDING'
-                : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailOptedOut
-              ? 'Email disabled in notification preferences'
-              : emailConfigured
-                ? null
-                : 'Email provider not configured',
+            emailStatus: record.emailStatus,
+            emailError: record.emailError,
           },
         })
         notificationId = created.id
@@ -191,7 +207,7 @@ export async function POST(request: NextRequest) {
         continue
       }
 
-      if (emailOptedOut || !emailConfigured) continue
+      if (decision !== 'send') { if (decision === 'skipped_quiet_hours') quietHoursSkipped += 1; continue }
       const result = await notify({
         channel: 'email',
         to: recipient.email,
@@ -226,5 +242,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'error', notified })
   }
 
-  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped })
+  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped, quietHoursSkipped })
 }

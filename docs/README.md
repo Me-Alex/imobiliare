@@ -23,16 +23,50 @@ updated `accessibility.md`.
 
 ## Launch runbooks (manual steps, not code)
 
+- [`deploy-runbook.md`](deploy-runbook.md) — exact deploy preparation:
+  one path only (GitHub Actions or Workers Builds), names-only
+  preflight (`bun run check:go-live`), post-deploy smoke; NOT deployed
+  (Phase 71).
+- [`migrations-apply.md`](migrations-apply.md) — ordered apply pack
+  for the 33 queued Supabase migrations with per-file smoke checks;
+  validator `bun run check:migrations`; NOT applied (Phase 72).
+- [`token-rotation.md`](token-rotation.md) — revoke/rotate the tokens
+  pasted in chat on 2026-12-27 plus every provider secret by name;
+  checklist only, no values (Phase 74).
 - [`legal-launch.md`](legal-launch.md) — real legal text/facts still needed
   for `/termeni` and `/confidentialitate` (labelled, `noindex` until done).
 - [`demo-cleanup.md`](demo-cleanup.md) — removing/flagging demo rows seeded
   in the real database before calling the site public.
 - [`listing-photo-standards.md`](listing-photo-standards.md) — photo quality
   bar for real listings.
+- [`photography-preparation.md`](photography-preparation.md) — real-shoot
+  checklist + readiness warnings; no stock substitution (Phase 84).
+- [`conversion-audit.md`](conversion-audit.md) — stranger-test script,
+  contact/viewing friction checklists, measurable criteria; preparation
+  only, NOT run on the live site (Phase 88); `bun run check:conversion`.
+- [`revenue-decision.md`](revenue-decision.md) — revenue options,
+  trade-offs, requirements, readiness inventory; no pricing invented,
+  awaiting user decision (Phase 89).
+- [`featured-and-fees.md`](featured-and-fees.md) — disclosed-featured
+  labelling rules + fee/commission display honesty audit; not a
+  payment system (Phase 90).
 - [`alert-delivery.md`](alert-delivery.md) — alert runner, email provider,
   scheduler, saved-search matching, weekly digest semantics.
+- [`live-verification.md`](live-verification.md) — post-deploy smoke
+  pack `bun run smoke:live <origin>` (routes/health/OG/sitemap/
+  robots/noindex/admin-401); NOT run against production (Phase 78).
+- [`auth-runbook.md`](auth-runbook.md) — Supabase allow-list URLs per
+  origin, provider setup, live-verification sequence, password-reset
+  gap stated; check `bun run check:auth-readiness`; NOT live-tested
+  (Phase 77).
+- [`email-scheduler-runbook.md`](email-scheduler-runbook.md) — operator
+  sequence to enable email + the hourly alert scheduler; names-only
+  check `bun run check:email-scheduler`; NOT configured (Phase 76).
 - [`signing-provider.md`](signing-provider.md) — eIDAS signing vendor choice
   (still open; signing is SIMPLE-only until then).
+- [`signing-decision.md`](signing-decision.md) — click-to-sign vs vendor
+  decision prep: template inventory, criteria, readiness checklist
+  (awaiting owner; no adapter, no vendor pricing) (Phase 91).
 - [`commute.md`](commute.md) — driving-time commute to one or two
   destinations (Phase 58, driving-only, one OSRM table call); production
   needs a self-hosted/commercial `OSRM_API_URL`.
@@ -44,6 +78,9 @@ updated `accessibility.md`.
 - [`content-guides.md`](content-guides.md) — editorial guides hub
   (`/ghiduri`, `/en/guides`): general-information rules, no invented
   figures, RO/EN parity.
+- [`seo-internal-linking.md`](seo-internal-linking.md) — thin-zone
+  noindex + sitemap floor (n≥3 real listings), inventory-backed
+  zone/project/guide internal links with n=, hreflang audit (Phase 95).
 - [`observability.md`](observability.md) — health probe, privacy-safe
   client error aggregate, external uptime monitor setup (Phase 29).
 - [`accessibility.md`](accessibility.md) — keyboard map alternative,
@@ -70,6 +107,9 @@ updated `accessibility.md`.
   rules (ordered zone/source/score rules, strategies, capacity),
   per-decision audit with explicit unassigned reasons, pre-migration
   grace (Phase 63).
+- [`lead-discipline.md`](lead-discipline.md) — routing/SLA/reminder
+  inventory, weekly first-response median report (n= floors, honest
+  empty) in CRM + admin, tuning guidance (Phase 94).
 - [`projects.md`](projects.md) — declared project/building/developer
   fields and `/proiecte` grouping of real listings (Phase 31).
 - [`price-index.md`](price-index.md) — zone price index over time from
@@ -85,9 +125,17 @@ updated `accessibility.md`.
 - [`mortgage-comparison.md`](mortgage-comparison.md) — side-by-side
   user-entered mortgage scenarios, unknown fees stay unknown, deltas
   only when both sides complete (Phase 33).
+- [`buyer-plan.md`](buyer-plan.md) — one browser-local saved plan
+  combining budget/prequalification, offer & acquisition costs and
+  monthly costs; unknowns labelled, partial totals, no migration
+  (Phase 92).
 - [`shortlist-sharing.md`](shortlist-sharing.md) — read-only shortlist
   share link (ids + public title only, private notes never travel),
   browser-local comments labelled as unsynced (Phase 34).
+- [`agent-activation.md`](agent-activation.md) — admin activation
+  report over real AGENT/ADMIN rows (opt-in/availability/areas,
+  pre-migration unknown, honest empty state); no agents invented
+  (Phase 80).
 - [`agent-availability.md`](agent-availability.md) — recurring
   exceptions, buffer enforcement around bookings, explicit
   Europe/Bucharest labels, token-guarded read-only .ics feed
@@ -96,10 +144,18 @@ updated `accessibility.md`.
   timeline from recorded changes only (publication/creation, recorded
   price rows, verification, last update with unknown cause), gaps
   stated, demo excluded (Phase 61).
+- [`seller-pricing-scenarios.md`](seller-pricing-scenarios.md) —
+  owner-dashboard price scenarios at user-chosen percents with recorded
+  drops + feedback context (n= floors); scenarios, not predictions
+  (Phase 93).
 - [`duplicate-detection.md`](duplicate-detection.md) — duplicate
   detection depth: canonical photo-identity + exact blur-placeholder
   fingerprints (explicitly not perceptual hashing), 3+ clusters,
   advisory merge suggestions with field plan, no auto-merge (Phase 62).
+- [`real-listings-readiness.md`](real-listings-readiness.md) — dry-run
+  readiness quality gate for imported/own listings (warnings only,
+  price heuristics labelled, trust unknown on import) + operator
+  sequence; no inventory added (Phase 79).
 - [`listing-import-export.md`](listing-import-export.md) — own-listings
   CSV export (demo-suspect labelled, formula-injection escaped) and
   dry-run-first CSV import through the existing publish insert,
@@ -107,6 +163,19 @@ updated `accessibility.md`.
 - [`notification-center.md`](notification-center.md) — day/type
   grouping, filters, verified mark-all-read, preference matrix wired
   only to verified senders (Phase 37).
+- [`retention-notifications.md`](retention-notifications.md) — quiet
+  hours 22:00–08:00 (opt-in, email skipped not delayed), sender
+  inventory, cadence honesty, unsubscribe footer (Phase 96).
+- [`abuse-quotas.md`](abuse-quotas.md) — per-account/per-IP quota
+  registry (guard-tested), honest scope limits, moderation
+  repeat/duplicate signals (Phase 97).
+- [`backup-restore-runbook.md`](backup-restore-runbook.md) — store
+  inventory, owner-run export + `check:backup` manifest verifier,
+  scratch restore drill + incident checklist; NOT drilled (Phase 98).
+- [`uptime-cost-monitoring.md`](uptime-cost-monitoring.md) — health
+  depth audit (public config-only, admin dependency probes),
+  external monitor runbook, cost checklist names-only; no uptime
+  claimed (Phase 99).
 - [`alerts-digest-i18n.md`](alerts-digest-i18n.md) — English
   alert/digest UI + sender copy, account-stored locale, dictionary
   parity, Romanian listing content labelled (Phase 38).

@@ -1,6 +1,7 @@
 'use client'
 
 import { AccountHelp } from '@/components/account/account-help'
+import { FEATURED_LABEL } from '@/lib/featured-disclosure'
 
 import { useState, useCallback, useEffect } from 'react'
 import {
@@ -238,7 +239,7 @@ function PropertyPreviewDialog({
                 {form?.type || 'Tip nespecificat'}
               </Badge>
               {form?.featured ? (
-                <Badge className="border-0 bg-amber-700 text-white hover:bg-amber-700">Evidențiat</Badge>
+                <Badge className="border-0 bg-amber-700 text-white hover:bg-amber-700">{FEATURED_LABEL}</Badge>
               ) : null}
             </div>
           </div>

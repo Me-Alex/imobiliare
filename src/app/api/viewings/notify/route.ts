@@ -5,6 +5,11 @@ import { ensureAlertTables } from '@/lib/alert-runner'
 import { getSafeDb } from '@/lib/edge-db'
 import { notify } from '@/lib/notifications'
 import { emailPreferenceKey, isEmailOptedOut } from '@/lib/notification-preferences'
+import {
+  emailSuppressionDecision,
+  fetchQuietHoursEnabled,
+  suppressionRecord,
+} from '@/lib/quiet-hours'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { isAvailabilityMissingError } from '@/lib/viewing-availability'
 
@@ -114,6 +119,7 @@ export async function POST(request: NextRequest) {
   let notified = 0
   let alreadyNotified = 0
   let optedOutSkipped = 0
+  let quietHoursSkipped = 0
   try {
     await ensureAlertTables(db)
     for (const email of recipients) {
@@ -128,6 +134,15 @@ export async function POST(request: NextRequest) {
         email,
         emailPreferenceKey('viewingUpdates'),
       )
+      // Phase 96: quiet hours suppress only the email (in-app row
+      // stays); pre-migration RPC grace = off, prior behaviour.
+      const decision = emailSuppressionDecision({
+        emailOptedOut,
+        quietHoursEnabled: await fetchQuietHoursEnabled(account.client, email),
+        emailConfigured,
+        now: new Date(),
+      })
+      const record = suppressionRecord(decision)
       let notificationId: string
       try {
         const created = await db.alertNotification.create({
@@ -142,16 +157,8 @@ export async function POST(request: NextRequest) {
             title,
             message,
             dedupeKey: `viewing:${appointment.id}:${email.toLowerCase()}`,
-            emailStatus: emailOptedOut
-              ? 'SKIPPED_OPTED_OUT'
-              : emailConfigured
-                ? 'PENDING'
-                : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailOptedOut
-              ? 'Email disabled in notification preferences'
-              : emailConfigured
-                ? null
-                : 'Email provider not configured',
+            emailStatus: record.emailStatus,
+            emailError: record.emailError,
           },
         })
         notificationId = created.id
@@ -165,7 +172,7 @@ export async function POST(request: NextRequest) {
         continue
       }
 
-      if (emailOptedOut || !emailConfigured) continue
+      if (decision !== 'send') { if (decision === 'skipped_quiet_hours') quietHoursSkipped += 1; continue }
       const result = await notify({
         channel: 'email',
         to: email,
@@ -200,5 +207,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ status: 'error', notified })
   }
 
-  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped })
+  return NextResponse.json({ status: 'ok', notified, alreadyNotified, optedOutSkipped, quietHoursSkipped })
 }

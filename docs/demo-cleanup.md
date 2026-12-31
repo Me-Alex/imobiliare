@@ -19,14 +19,38 @@ Admin → Operațiuni shows an urgent work item with the suspected count
 whenever it is above zero. Suspected ≠ confirmed: a real listing could
 legitimately use a stock photo or predate 2025.
 
+## Offline dry-run report (Phase 73, before touching the database)
+
+Export `public.properties` rows as JSON (Supabase table editor or a
+`select id, slug, title, description, cover_image_url, gallery_urls,
+created_at, status …` export), then:
+
+```bash
+bun run report:demo-cleanup -- <export.json>
+```
+
+The tool reads only that local file — no database connection, no
+deletion, and it refuses `--apply`/`--delete`-style flags. It splits
+rows into **strong** (section B below would delete them), **weak**
+(suspected by the app heuristic, manual review only) and **clean**.
+Note the deliberate asymmetry it preserves: the app heuristic also
+flags `demo —`/`(demo)` text, but section B deletes only on demo slug
+or `demonstrativ` text + Unsplash photos, so those rows report as
+weak, never strong. The report is a review aid; section A in the SQL
+editor remains the source of truth at cleanup time.
+
 ## Procedure
 
 1. **Backup first** (Supabase point-in-time recovery or a dump).
 2. Open `supabase/manual/demo-cleanup.sql` in the Supabase SQL editor.
 3. Run **section A** (read-only). Eyeball every row and its `motive`.
-4. Check the deal-rooms query in the comment: `deal_rooms.property_id`
-   is `ON DELETE RESTRICT`, so demo properties with deal rooms refuse
-   deletion. Investigate those by hand; do not force.
+   Then **section A2** (read-only): strong/weak counts — the strong
+   count is section B's exact blast radius — plus the deal-rooms
+   blocker query.
+4. The A2 deal-rooms query must return zero rows:
+   `deal_rooms.property_id` is `ON DELETE RESTRICT`, so demo
+   properties with deal rooms refuse deletion. Investigate those by
+   hand; do not force.
 5. Run **section B**. It deletes only strong-marker rows (demo slug,
    or demo text + stock photos) inside a transaction ending in
    `ROLLBACK`, returning the affected rows. If every returned row is

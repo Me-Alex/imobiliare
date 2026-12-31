@@ -55,6 +55,7 @@ import {
 } from '@/lib/shortlist'
 import type { Property, SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 import { formatDateRO, formatPrice } from '@/lib/utils'
+import { diagnoseSavedSearchHealth } from '@/lib/zero-results'
 import { useAppStore } from '@/store/use-app-store'
 
 function useSavedSearches(): SavedSearch[] | null {
@@ -587,6 +588,10 @@ function SavedSearchCard({
     [matches, check],
   )
   const demoCount = matches?.filter((entry) => entry.property.isDemo).length ?? 0
+  const health = useMemo(
+    () => diagnoseSavedSearchHealth(catalogue, search),
+    [catalogue, search],
+  )
 
   return (
     <li className="rounded-lg border bg-card p-5">
@@ -637,6 +642,14 @@ function SavedSearchCard({
               acum
               {demoCount > 0 ? ` (dintre care ${demoCount} demo)` : ''}.
             </p>
+            {(health.state === 'zero' || health.state === 'demo-only' || health.state === 'few') && (
+              <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50/60 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+                <span className="font-medium">Diagnostic căutare:</span> {health.label}
+                {health.diagnosis && health.diagnosis.relaxations.length > 0
+                  ? ` Relaxări posibile: ${health.diagnosis.relaxations.slice(0, 3).map((r) => `${r.label} → ${r.count}`).join('; ')}. Deschide căutarea în catalog pentru a le aplica.`
+                  : ''}
+              </p>
+            )}
 
             {diff && !diff.isFirstCheck && (
               <div className="mt-2 space-y-1 text-sm">

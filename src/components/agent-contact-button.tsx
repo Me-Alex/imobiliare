@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import dynamic from 'next/dynamic'
+import { emitFunnelEvent } from '@/lib/funnel-client'
 
 // Phase 68: the dialog pulls zod + react-hook-form; load it only when a
 // visitor actually asks to contact the agent, not with the profile page.
@@ -26,7 +27,7 @@ export function AgentContactButton({
   const [mounted, setMounted] = useState(false)
   return (
     <>
-      <Button className="h-11 gap-2" onClick={() => { setMounted(true); setOpen(true) }}>
+      <Button className="h-11 gap-2" onClick={() => { emitFunnelEvent('contact_started'); setMounted(true); setOpen(true) }}>
         <MessageSquare className="h-4 w-4" aria-hidden="true" />
         Contactează agentul
       </Button>

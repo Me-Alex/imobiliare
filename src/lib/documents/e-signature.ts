@@ -288,7 +288,10 @@ export class InternalSigningProvider implements ESignatureProvider {
  */
 export class UnconfiguredExternalProvider implements ESignatureProvider {
   readonly id = 'external' as const
-  readonly maxLevel = 'QUALIFIED' as const
+  // Phase 91 guard: this placeholder produces no signature at all, so it
+  // must not advertise QUALIFIED. SIMPLE is the type's floor; every
+  // operation below still throws. A real adapter sets its true level.
+  readonly maxLevel = 'SIMPLE' as const
   constructor(readonly name: string) {}
 
   private fail(): never {

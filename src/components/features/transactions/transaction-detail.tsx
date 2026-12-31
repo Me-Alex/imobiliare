@@ -10,6 +10,7 @@ import type { AccountProfile } from '@/contexts/auth-context'
 import { formatLocalDateTimeInput, parseLocalDateTimeInput } from '@/lib/date-time-input'
 import { formatTransactionMoney, getRoleLabel, getStatusLabel, getStatusTone } from '@/lib/presentation'
 import { getTransactionProcess } from '@/lib/transaction-process'
+import { emitFunnelEvent } from '@/lib/funnel-client'
 import {
   DEAL_STAGES, addDealDocumentRequirements, canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor,
   getDealRequirementState, getDealStageGate, relationOne, requestDealOfferNotifications, submitDealOffer,
@@ -176,6 +177,7 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
         room, userId, userName: profile.fullName, userEmail, amount, kind: offerKind,
         parentOfferId: activeOffer?.id, actor, notes: draft.offerNotes, terms: validation.terms,
       })
+      emitFunnelEvent('offer_submitted')
       void requestDealOfferNotifications({ dealId: room.id })
       if (result.parentTransitionPending) return {
         warning: 'Oferta nouă este salvată, dar starea ofertei anterioare nu a putut fi actualizată. Verifică ofertele înainte de a continua.',

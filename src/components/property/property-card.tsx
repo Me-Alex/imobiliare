@@ -12,12 +12,14 @@ import { useAuth } from '@/contexts/auth-context'
 import { useCoinActions } from '@/hooks/use-coin-actions'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { toast } from 'sonner'
+import { FEATURED_DISCLOSURE, FEATURED_LABEL } from '@/lib/featured-disclosure'
 import type { Property } from '@/lib/types'
 import { getPropertyImages, parseGalleryUrls } from '@/lib/property-details'
 import { blurForImageUrl } from '@/lib/gallery-blur'
 import { FALLBACK_IMAGE_SRC, fallbackSrcFor } from '@/lib/image-processing'
 import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useReducedData } from '@/hooks/use-reduced-data'
+import { assessFreshness } from '@/lib/listing-freshness'
 
 interface PropertyCardProps {
   property: Property
@@ -130,7 +132,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
         )}
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
           <Badge className="border-border bg-card text-foreground">{transactionLabels[property.transaction] || property.transaction}</Badge>
-          {Boolean(property.featured) && <Badge className="border-0 bg-primary text-primary-foreground">Evidențiat</Badge>}
+          {Boolean(property.featured) && <Badge className="border-0 bg-primary text-primary-foreground" title={FEATURED_DISCLOSURE}>{FEATURED_LABEL}</Badge>}
           {property.isDemo && <Badge className="border-0 bg-amber-700 text-white">Demo</Badge>}
         </div>
         <Button variant="secondary" size="icon" className="absolute right-3 top-3 z-20 h-10 w-10 rounded-md border bg-card text-foreground hover:bg-accent"
@@ -165,6 +167,16 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
         {freshnessLabel(property.createdAt) && (
           <p className="mt-2 text-xs text-muted-foreground">{freshnessLabel(property.createdAt)}{property.isDemo ? ' · anunț demonstrativ' : ''}</p>
         )}
+        {(() => {
+          const freshness = assessFreshness(property)
+          if (freshness.state === 'demo' || freshness.state === 'recent') return null
+          return (
+            <p className={`mt-1 text-xs ${freshness.state === 'confirmed' ? 'text-emerald-700 dark:text-emerald-400' : 'font-medium text-amber-700 dark:text-amber-400'}`} title={freshness.detail}>
+              {freshness.label}
+              {freshness.ageDays !== null ? ` · acum ${freshness.ageDays} zile` : ''}
+            </p>
+          )
+        })()}
         <div className="relative z-20 mt-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" className="h-10 flex-1 gap-2" onClick={handleSchedule}><CalendarCheck className="h-4 w-4" />Vizionare</Button>
           <Button variant={isCompare ? 'secondary' : 'ghost'} className="h-10 gap-2" onClick={() => toggleCompare(property.id)} aria-pressed={isCompare}>

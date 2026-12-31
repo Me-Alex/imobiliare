@@ -16,9 +16,11 @@ import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import {
+  assessPhotoReadiness,
   PHOTO_GUIDANCE,
   PHOTO_MAX_COUNT,
   PHOTO_MAX_FILE_BYTES,
+  PHOTO_SHOOT_CHECKLIST,
 } from '@/lib/photo-standards'
 import {
   IMAGE_ENCODE_QUALITY,
@@ -491,6 +493,36 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
           </div>
         </div>
       </div>
+
+      <details className="mt-3 rounded-xl border bg-muted/30 p-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Pregătirea fotografiilor — listă de verificare înainte de încărcare
+        </summary>
+        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
+          {PHOTO_SHOOT_CHECKLIST.map((step) => (
+            <li key={step.id}>
+              <span className="font-medium text-foreground">{step.title}.</span> {step.detail}
+            </li>
+          ))}
+        </ol>
+        {(() => {
+          const readiness = assessPhotoReadiness({
+            photoCount: urls.length,
+            hasCover: urls.length > 0,
+          })
+          return readiness.warnings.length > 0 ? (
+            <ul className="mt-3 space-y-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+              {readiness.warnings.map((warning) => (
+                <li key={warning.id}>{warning.message}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Galeria îndeplinește recomandările de număr; conținutul fotografiilor rămâne responsabilitatea ta.
+            </p>
+          )
+        })()}
+      </details>
 
       <input
         ref={fileInputRef}

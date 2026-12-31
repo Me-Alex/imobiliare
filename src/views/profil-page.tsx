@@ -23,12 +23,14 @@ import { proposeAgentSlug } from '@/lib/public-agents'
 import { TenantProfilePanel } from '@/components/account/tenant-profile-panel'
 import { DataRightsPanel } from '@/components/account/data-rights-panel'
 import { AgentApiPanel } from '@/components/account/agent-api-panel'
+import { ContactRevealPanel } from '@/components/account/contact-reveal-panel'
 import {
   NOTIFICATION_PREFERENCE_ROWS,
   applyPreferenceChange,
   resolvePreferenceMatrix,
   type NotificationPreferenceKey,
 } from '@/lib/notification-preferences'
+import { QUIET_HOURS_COPY, isQuietHoursEnabled } from '@/lib/quiet-hours'
 import {
   fillTemplate,
   LOCALE_PREFERENCE_KEY,
@@ -273,6 +275,10 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                         : <span className="text-xs text-muted-foreground" title={t(locale, 'prefs.noEmailColumnTitle')}>—</span>}</span>
                     </div>
                   })}</div>
+                  <div className="mt-2 flex items-start justify-between gap-4 border-t py-4">
+                    <Label htmlFor="profile-quiet-hours" className="block min-w-0 cursor-pointer space-y-1 py-1"><span className="block text-sm font-medium">{locale === 'en' ? QUIET_HOURS_COPY.labelEn : QUIET_HOURS_COPY.label}</span><span className="block text-sm font-normal leading-relaxed text-muted-foreground">{locale === 'en' ? QUIET_HOURS_COPY.descriptionEn : QUIET_HOURS_COPY.description}</span></Label>
+                    <Switch id="profile-quiet-hours" aria-label={locale === 'en' ? QUIET_HOURS_COPY.labelEn : QUIET_HOURS_COPY.label} checked={isQuietHoursEnabled(draft.notificationPreferences)} onCheckedChange={checked => { setDraft(current => ({ ...current, notificationPreferences: { ...current.notificationPreferences, quietHours: checked } })); setSavedMessage('') }} />
+                  </div>
                 </fieldset>
               </TabsContent>
 
@@ -283,7 +289,8 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
               )}
 
               {(profile.role === 'AGENT' || profile.role === 'ADMIN') && (
-                <TabsContent value="api" className="pt-1">
+                <TabsContent value="api" className="space-y-6 pt-1">
+                  <ContactRevealPanel />
                   <AgentApiPanel />
                 </TabsContent>
               )}

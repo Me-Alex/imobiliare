@@ -6,6 +6,9 @@ import {
   validateReviewDraft,
   type ReviewEligibilityRow,
 } from '@/lib/agent-reviews'
+import { quotaExceededMessage, quotaOptions } from '@/lib/account-quotas'
+import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
+import { rateLimitResponse } from '@/lib/rate-limit'
 import { requireAuthenticatedAccount, type AuthenticatedAccount } from '@/lib/server-admin-auth'
 
 export const dynamic = 'force-dynamic'
@@ -75,6 +78,10 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const account = await requireAuthenticatedAccount(request)
   if ('response' in account) return account.response
+
+  // Phase 97: per-account quota (previously none).
+  const limit = await checkGlobalRateLimit(request, quotaOptions('agent-review-create', account.userId))
+  if (limit.limited) return rateLimitResponse(limit, quotaExceededMessage('agent-review-create'))
 
   let body: { appointmentId?: unknown; rating?: unknown; body?: unknown }
   try {

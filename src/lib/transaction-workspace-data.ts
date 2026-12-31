@@ -716,6 +716,29 @@ export async function fetchOwnerInsights(property: WorkspaceProperty): Promise<O
   }
 }
 
+/**
+ * Recorded price history for one listing (Phase 93 seller scenarios).
+ * Null when recording is unavailable (pre-migration table absent or read
+ * error) — callers must say "unavailable", never "no drops".
+ */
+export async function fetchPropertyPriceHistory(
+  propertyId: string,
+): Promise<PriceHistoryEntry[] | null> {
+  const result = await supabase
+    .from('property_price_history')
+    .select('id,property_id,old_price,new_price,currency,old_currency,changed_at,source')
+    .eq('property_id', propertyId)
+    .order('changed_at', { ascending: false })
+    .limit(PRICE_HISTORY_DETAIL_LIMIT)
+  if (result.error) {
+    if (!isPriceHistoryMissingError(result.error)) {
+      console.warn('Price history unavailable:', result.error.message)
+    }
+    return null
+  }
+  return normalizePriceHistory(result.data, PRICE_HISTORY_DETAIL_LIMIT)
+}
+
 export async function recordPropertyView(propertyId: string) {
   if (typeof window === 'undefined' || !/^[0-9a-f-]{36}$/i.test(propertyId)) return
   const storageKey = 'hqs-anonymous-viewer-key'

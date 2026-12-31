@@ -103,13 +103,17 @@ const sections = [
     title: '8. Cookie-uri și stocare locală',
     content: (
       <>
-        În prezent platforma nu folosește cookie-uri sau instrumente de urmărire,
-        analiză de trafic ori marketing. Folosește doar stocare locală în browser
+        Platforma nu folosește cookie-uri de urmărire sau marketing și niciun
+        instrument extern de analiză. Folosește stocare locală în browser
         (localStorage) necesară funcționării: sesiunea de autentificare,
         preferințele de afișare, favoritele și căutările salvate local și
-        înregistrarea alegerii privind această informare. [DE COMPLETAT: dacă se
-        adaugă vreodată analiză de trafic sau marketing, secțiunea și bannerul de
-        consimțământ trebuie actualizate înainte de activare.]
+        înregistrarea alegerii privind această informare. Numai dacă accepți
+        explicit în banner, platforma înregistrează și statistici anonime
+        agregate proprii: numărători zilnice per etapă (căutare, anunț deschis,
+        contact început, vizionare solicitată, ofertă trimisă), fără
+        identificatori, fără adrese IP stocate, fără textul căutărilor și fără
+        posibilitatea de a lega etapele de o persoană. Alegerea „Doar necesare”
+        oprește complet aceste numărători.
       </>
     ),
   },

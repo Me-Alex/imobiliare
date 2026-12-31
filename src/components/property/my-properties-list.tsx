@@ -12,6 +12,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
+import { ConfirmAvailabilityButton } from '@/components/property/confirm-availability-button'
+import { ListingAppealPanel } from '@/components/property/listing-appeal-panel'
 import type { UserProperty } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -50,6 +52,7 @@ export function MyPropertiesList({
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-muted/15 p-4 sm:p-5">
+          <div className="mb-3"><ListingAppealPanel /></div>
           {properties.length === 0 ? (
             <div
               role="status"
@@ -151,7 +154,14 @@ export function MyPropertiesList({
                   <CalendarDays className="h-3.5 w-3.5" />
                   Publicat la {new Date(property.created_at as string).toLocaleDateString('ro-RO')}
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ConfirmAvailabilityButton
+                    propertyId={property.id as string}
+                    lastConfirmedAt={(property.last_confirmed_at as string | null) ?? (property.lastConfirmedAt as string | null) ?? null}
+                    publishedAt={(property.published_at as string | null) ?? null}
+                    updatedAt={(property.updated_at as string | null) ?? null}
+                    createdAt={(property.created_at as string | null) ?? null}
+                  />
                   <Button
                     variant="outline"
                     size="sm"

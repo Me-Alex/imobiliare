@@ -2,6 +2,7 @@
 
 import { AccountHelp } from '@/components/account/account-help'
 import { OwnerInsightsPanel } from '@/components/account/owner-insights-panel'
+import { SellerPricingScenariosPanel } from '@/components/account/seller-pricing-scenarios-panel'
 import { OfferAnalyticsCard } from '@/components/account/offer-analytics-card'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -305,6 +306,14 @@ export function OwnerDashboardPage() {
         </div>
 
         <OwnerInsightsPanel property={property} />
+
+        {/* Seller pricing scenarios (Phase 93): user-chosen percents,
+            recorded drops + feedback context with n= floors. */}
+        <SellerPricingScenariosPanel
+          property={property}
+          feedback={feedbackSummary}
+          isDemo={selectedIsDemo}
+        />
 
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
           <Card id="owner-listing-quality" className="scroll-mt-36">

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AgentContactButton } from '@/components/agent-contact-button'
+import { ContactRevealButton } from '@/components/contact-reveal-button'
 import { PublicFooter, PublicHeader } from '@/components/public-chrome'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { getPublicAgentBySlugServer } from '@/lib/public-agents-server'
@@ -101,10 +102,13 @@ export default async function AgentDetailPage({ params }: AgentRouteProps) {
               </p>
             )}
             <div className="mt-5">
-              <AgentContactButton agentId={agent.id} agentName={agent.name} />
+              <div className="flex max-w-sm flex-col gap-2">
+                <AgentContactButton agentId={agent.id} agentName={agent.name} />
+                <ContactRevealButton agentId={agent.id} />
+              </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 Mesajul ajunge la echipa HQS cu mențiunea agentului solicitat.
-                Datele personale de contact ale agentului nu sunt publice.
+                Datele personale de contact ale agentului nu sunt publice în pagină; afișarea directă, dacă agentul a activat-o, cere autentificare și este înregistrată.
               </p>
             </div>
           </div>

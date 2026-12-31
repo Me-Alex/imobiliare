@@ -1,4 +1,5 @@
 import type { Property, Zone } from '@/lib/types'
+import { assessFreshness } from './listing-freshness'
 
 /**
  * Zone evidence statistics (Phase 3 slice 2).
@@ -83,6 +84,8 @@ export interface ZoneEvidence {
   demoListings: number
   /** Non-demo listings — the only ones statistics are computed from. */
   realListings: number
+  /** Real listings excluded from medians: no signal for >120 days (Phase 81). */
+  expiredExcluded: number
   saleCount: number
   rentCount: number
   /** Sale listings usable for €/m² (EUR, price > 0, area > 0, non-demo). */
@@ -128,7 +131,11 @@ export function computeZoneEvidence(
   now: Date = new Date(),
 ): ZoneEvidence {
   const listings = listingsInZone(properties, zoneName)
-  const real = listings.filter((p) => !p.isDemo)
+  const realAll = listings.filter((p) => !p.isDemo)
+  // Phase 81: expired (unconfirmed >120 days) listings stay in the
+  // catalogue with a label but do not move medians. Demo already out.
+  const real = realAll.filter((p) => !assessFreshness(p, now).excludedFromMedians)
+  const expiredExcluded = realAll.length - real.length
   const sale = real.filter((p) => transactionKind(p.transaction) === 'sale')
   const rent = real.filter((p) => transactionKind(p.transaction) === 'rent')
 
@@ -151,6 +158,7 @@ export function computeZoneEvidence(
     totalListings: listings.length,
     demoListings: listings.length - real.length,
     realListings: real.length,
+    expiredExcluded,
     saleCount: sale.length,
     rentCount: rent.length,
     saleSample: perSqm.length,
@@ -187,6 +195,7 @@ export function computePlatformMedianPricePerSqm(properties: Property[]): {
     .filter(
       (p) =>
         !p.isDemo &&
+        !assessFreshness(p).excludedFromMedians &&
         transactionKind(p.transaction) === 'sale' &&
         p.currency === 'EUR' &&
         p.price > 0 &&

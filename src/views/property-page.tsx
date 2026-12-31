@@ -59,6 +59,9 @@ import { OsmNearby } from '@/components/osm-nearby'
 import { CommuteDetail } from '@/components/property/commute-panel'
 import dynamic from 'next/dynamic'
 import { AgentProfileLink } from '@/components/agent-profile-link'
+import { assessFreshness } from '@/lib/listing-freshness'
+import { ReportListingButton } from '@/components/property/report-listing-button'
+import { ContactRevealButton } from '@/components/contact-reveal-button'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 
 import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
@@ -75,6 +78,9 @@ import type { Property } from '@/lib/types'
 import { getRelatedListings } from '@/lib/search-ranking'
 import { virtualTourProviderLabel } from '@/lib/virtual-tours'
 import { recordPropertyView } from '@/lib/transaction-workspace'
+import { emitFunnelEvent } from '@/lib/funnel-client'
+import { contactCtaAvailable, listingCtaState } from '@/lib/conversion-friction'
+import { FEATURED_DISCLOSURE, FEATURED_LABEL } from '@/lib/featured-disclosure'
 import { useReducedData } from '@/hooks/use-reduced-data'
 import {
   galleryMediaMode,
@@ -128,6 +134,13 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     if (propertyId) void recordPropertyView(propertyId)
   }, [propertyId])
 
+  // Phase 87 funnel: real listings only — demo views never enter the
+  // aggregate. Dedupe key stays local; nothing identifying is sent.
+  const funnelListingId = property && !property.isDemo ? property.id : null
+  useEffect(() => {
+    if (funnelListingId) emitFunnelEvent('listing_viewed', funnelListingId)
+  }, [funnelListingId])
+
   const relatedListings = useMemo(
     () => property ? getRelatedListings(property, candidateProperties) : [],
     [candidateProperties, property],
@@ -138,7 +151,11 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
-  const canRequestViewing = !user || profile?.role === 'CLIENT' || profile?.role === 'OWNER'
+  // Phase 88: explicit CTA state — demo/staff explain themselves
+  // instead of offering a dead-end or silently hiding the button.
+  const ctaState = listingCtaState({ isDemo: Boolean(property.isDemo), role: profile?.role ?? null })
+  const canRequestViewing = ctaState.kind === 'schedule'
+  const canContact = contactCtaAvailable({ isDemo: Boolean(property.isDemo), role: profile?.role ?? null })
   const typeLabel = PROPERTY_TYPE_LABELS[property.type] || property.type
   const transactionLabel = TRANSACTION_LABELS[property.transaction] || property.transaction
   const features = getPropertyFeatures(property)
@@ -176,6 +193,7 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
   }
 
   const openContact = (intent: ContactIntent = 'general') => {
+    if (!property.isDemo) emitFunnelEvent('contact_started')
     setContactIntent(intent)
     setContactMounted(true)
     setContactOpen(true)
@@ -202,8 +220,8 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                 <Badge variant="secondary">{typeLabel}</Badge>
                 <Badge variant="secondary">{transactionLabel}</Badge>
                 {property.featured && (
-                  <Badge className="gap-1 border-0 bg-primary text-primary-foreground">
-                    <Star className="h-3 w-3" /> Recomandată
+                  <Badge className="gap-1 border-0 bg-primary text-primary-foreground" title={FEATURED_DISCLOSURE}>
+                    <Star className="h-3 w-3" /> {FEATURED_LABEL}
                   </Badge>
                 )}
                 {property.isDemo ? (
@@ -426,17 +444,34 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
                 {!property.isDemo && property.agentId ? (
                   <AgentProfileLink agentId={property.agentId} />
                 ) : null}
+                {!property.isDemo ? (() => {
+                  const freshness = assessFreshness(property)
+                  return (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      <span className="font-medium text-foreground">{freshness.label}.</span>{' '}
+                      {freshness.detail}
+                    </p>
+                  )
+                })() : null}
                 <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                   <Clock3 className="h-4 w-4 shrink-0 text-primary" />
                   Răspuns în timpul programului agenției
                 </div>
                 <div className="space-y-2">
-                  {canRequestViewing && <Button className="h-11 w-full gap-2" onClick={handleSchedule}>
+                  {canRequestViewing ? <Button className="h-11 w-full gap-2" onClick={handleSchedule}>
                     <CalendarCheck className="h-4 w-4" /> Programează vizionare
-                  </Button>}
-                  <Button variant="outline" className="h-11 w-full gap-2" onClick={() => openContact()}>
+                  </Button> : (
+                    <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground" role="status">
+                      {ctaState.kind === 'demo' || ctaState.kind === 'staff' ? ctaState.explanation : ''}
+                    </p>
+                  )}
+                  {canContact && <Button variant="outline" className="h-11 w-full gap-2" onClick={() => openContact()}>
                     <MessageSquare className="h-4 w-4" /> Contactează agentul
-                  </Button>
+                  </Button>}
+                  {!property.isDemo && property.agentId ? (
+                    <ContactRevealButton agentId={property.agentId} propertyId={property.id} />
+                  ) : null}
+                  {!property.isDemo ? <ReportListingButton propertyId={property.id} /> : null}
                   <a
                     href="mailto:contact@hqsimobiliare.ro"
                     className="flex h-10 items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -517,12 +552,16 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
           <Button variant={isFav ? 'default' : 'outline'} size="icon" className="h-11 w-11 shrink-0" onClick={handleToggleFavorite} aria-pressed={isFav} aria-label={isFav ? 'Șterge de la favorite' : 'Adaugă la favorite'}>
             <Heart className={`h-5 w-5 ${isFav ? 'fill-current' : ''}`} />
           </Button>
-          {canRequestViewing && <Button className="h-11 min-w-0 flex-1 gap-2 sm:flex-none sm:px-6" onClick={handleSchedule}>
+          {canRequestViewing ? <Button className="h-11 min-w-0 flex-1 gap-2 sm:flex-none sm:px-6" onClick={handleSchedule}>
             <CalendarCheck className="h-4 w-4 shrink-0" /> <span className="truncate">Programează vizionare</span>
-          </Button>}
-          <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
+          </Button> : (
+            <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground" role="status">
+              {ctaState.kind === 'demo' ? 'Anunț demonstrativ — fără vizionare sau contact.' : 'Cont de agent/admin — fără programare ca client.'}
+            </p>
+          )}
+          {canContact && <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
             <MessageSquare className="h-5 w-5" />
-          </Button>
+          </Button>}
         </div>
       </div>
 

@@ -62,6 +62,7 @@ import {
   type AdminOperationsFlow,
 } from '@/lib/admin-operations-flow'
 import { leadSlaStats, validateLeadSlaMinutes } from '@/lib/lead-sla'
+import { LeadWeeklyReportPanel } from '@/components/lead-weekly-report'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
 import { formatWaiting } from '@/lib/workbench'
 import {
@@ -103,9 +104,12 @@ import dynamic from 'next/dynamic'
 const panelLoading = () => <p role="status" className="text-sm text-muted-foreground">Se încarcă secțiunea…</p>
 const VirtualTourReviewPanel = dynamic(() => import('@/components/admin/virtual-tour-review-panel').then((mod) => mod.VirtualTourReviewPanel), { loading: panelLoading })
 const AgentReviewModerationPanel = dynamic(() => import('@/components/admin/agent-review-moderation-panel').then((mod) => mod.AgentReviewModerationPanel), { loading: panelLoading })
+const ListingModerationPanel = dynamic(() => import('@/components/admin/listing-moderation-panel').then((mod) => mod.ListingModerationPanel), { loading: panelLoading })
 const AuditLogPanel = dynamic(() => import('@/components/admin/audit-log-panel').then((mod) => mod.AuditLogPanel), { loading: panelLoading })
 const DataQualityPanel = dynamic(() => import('@/components/admin/data-quality-panel').then((mod) => mod.DataQualityPanel), { loading: panelLoading })
 const LeadRoutingPanel = dynamic(() => import('@/components/admin/lead-routing-panel').then((mod) => mod.LeadRoutingPanel), { loading: panelLoading })
+const AgentActivationPanel = dynamic(() => import('@/components/admin/agent-activation-panel').then((mod) => mod.AgentActivationPanel), { loading: panelLoading })
+const FunnelPanel = dynamic(() => import('@/components/admin/funnel-panel').then((mod) => mod.FunnelPanel), { loading: panelLoading })
 const LegalCompliancePanel = dynamic(() => import('@/components/features/documents/legal-compliance-panel').then((mod) => mod.LegalCompliancePanel), { loading: panelLoading })
 
 export function AdminPage() {
@@ -1056,6 +1060,15 @@ export function AdminPage() {
                     {leadSla.responded === 0 ? ' — niciun răspuns înregistrat încă în fereastră.' : ''}
                     {leadSla.unrecorded > 0 ? ` ${leadSla.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calcul.` : ''}
                   </p>}
+                  {!focusedRecordId && (
+                    <div className="rounded-xl border p-3">
+                      <LeadWeeklyReportPanel
+                        leads={data.leads}
+                        boundNote="Din fereastra administrativă mărginită de solicitări (cele mai recente 200)."
+                        inputMayBeTruncated={data.leads.length >= 200}
+                      />
+                    </div>
+                  )}
                   {activeLeads.map((lead) => <div key={lead.id} data-testid={`admin-lead-${lead.id}`} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="break-words text-sm font-medium">{lead.name}</p><p className="break-all text-xs text-muted-foreground">{lead.email} · scor {lead.score}</p>{focusedRecordId && <div className="mt-3 space-y-1 text-sm text-muted-foreground">{lead.phone && <p>Telefon: {lead.phone}</p>}<p>Următoarea contactare: {formatDate(lead.next_follow_up_at)}</p></div>}</div><StatusBadge status={lead.status} /></div>)}
                   {activeLeads.length === 0 ? <EmptyState icon={Handshake} title="Nicio solicitare activă" description="Nu există solicitări active." /> : null}
                 </CardContent>
@@ -1168,6 +1181,10 @@ export function AdminPage() {
                 )}
               />
             ) : null}
+            {data.agentActivation ? (
+              <AgentActivationPanel report={data.agentActivation} />
+            ) : null}
+            <FunnelPanel accessToken={session?.access_token || ''} />
             <Card>
               <CardHeader><CardTitle className="text-base">Starea platformei</CardTitle><CardDescription>Aceste informații sunt tehnice și nu necesită verificare în activitatea zilnică.</CardDescription></CardHeader>
               <CardContent className="flex flex-wrap gap-2">
@@ -1208,7 +1225,8 @@ export function AdminPage() {
                       ))}
                     </ul>
                   </details>
-                  <p>Uptime-ul nu este măsurat în aplicație; necesită monitor extern pe <span className="font-mono">/api/health</span> (vezi docs/observability.md).</p>
+                  {data.health.probes ? <p>{data.health.probes.summary}</p> : null}
+                  <p>Uptime-ul nu este măsurat în aplicație și niciun procent de uptime nu este afișat; necesită monitor extern pe <span className="font-mono">/api/health</span> (vezi docs/uptime-cost-monitoring.md).</p>
                 </div>
               </CardContent>
             </Card>
@@ -1222,6 +1240,7 @@ export function AdminPage() {
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-5 w-5 text-primary" /> Alerte preț <Badge variant="secondary">{data.alerts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2"><div className="rounded-xl border border-dashed p-3"><p className="text-xs leading-5 text-muted-foreground">Verificarea potrivirilor rulează programat; o poți porni și manual. Notificările apar în contul clienților, emailul doar dacă furnizorul este configurat.</p><Button variant="outline" size="sm" className="mt-2" disabled={busyKey === 'alerts-run'} onClick={() => void runAlertsNow()}>{busyKey === 'alerts-run' ? 'Se verifică…' : 'Rulează verificarea acum'}</Button>{alertRunResult ? <p className="mt-2 text-xs font-medium">{alertRunResult}</p> : null}</div>{data.alerts.slice(0, 40).map((alert) => <div key={alert.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{alert.email}</p><p className="truncate text-xs text-muted-foreground">{[alert.zone, alert.propertyType].filter(Boolean).join(' · ') || 'Toate proprietățile'}</p></div><StatusBadge status={alert.active ? 'ACTIVE' : 'ARCHIVED'} /></div><div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void runAction(`alert:${alert.id}`, { action: 'TOGGLE_ALERT', id: alert.id, active: !alert.active }, alert.active ? 'Alerta a fost dezactivată.' : 'Alerta a fost activată.')}>{alert.active ? 'Dezactivează' : 'Activează'}</Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge alerta', description: 'Alerta va fi eliminată definitiv.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`alert:${alert.id}`, { action: 'DELETE_LEGACY', entity: 'ALERT', id: alert.id }, 'Alerta a fost ștearsă.') })}>Șterge</Button></div></div>)}{data.alerts.length === 0 ? <EmptyState icon={Bell} title="Fără alerte" description="Alertele active ale clienților vor apărea aici." /> : null}</CardContent></Card>
             </div>
             <AgentReviewModerationPanel accessToken={session?.access_token || ''} />
+            <ListingModerationPanel accessToken={session?.access_token || ''} />
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="compliance" className="space-y-6">
