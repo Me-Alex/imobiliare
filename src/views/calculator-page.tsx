@@ -5,6 +5,7 @@ import { MortgageCalculator } from '@/components/features/mortgage-calculator'
 import { MortgageComparison } from '@/components/property/mortgage-comparison'
 import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
 import { PrequalificationPlanner } from '@/components/property/prequalification-planner'
+import { BuyerPlanPanel } from '@/components/property/buyer-plan-panel'
 import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
 import { PageHero } from '@/components/layout/page-hero'
 
@@ -94,6 +95,24 @@ export function CalculatorPage() {
             </p>
           </div>
           <OfferCostsCalculator />
+        </div>
+      </section>
+
+      {/* Buyer plan (Phase 92): one saved plan combining budget/
+          prequalification, offer & acquisition costs and monthly costs.
+          Browser-local save only; unknowns labelled, totals partial. */}
+      <section id="plan-cumparator" className="scroll-mt-24 py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Un singur plan</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Planul tău de cumpărare, cap-coadă</h2>
+            <p className="text-muted-foreground mt-2">
+              Bugetul lunar, prețul maxim aritmetic, costurile de achiziție și costul lunar,
+              în același plan salvat doar în browserul tău. Ce nu știi rămâne marcat
+              necunoscut, iar totalurile incomplete sunt etichetate parțiale.
+            </p>
+          </div>
+          <BuyerPlanPanel />
         </div>
       </section>
 

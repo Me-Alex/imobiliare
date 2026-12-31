@@ -45,13 +45,61 @@ where slug in (
    or created_at < '2025-01-01'
 order by created_at;
 
+-- ─── A2. Dry-run counts + delete blockers (read-only, Phase 73) ──
+-- Same markers as section A; 'strong' mirrors section B exactly, so
+-- the strong count is the blast radius of section B before you run it.
+-- Offline equivalent over an exported JSON: bun run report:demo-cleanup
+with suspected as (
+  select
+    id,
+    slug,
+    (slug in (
+        'apartament-luxury-dorobanti', 'apartament-modern-primaverii',
+        'casa-militari-gradina', 'studio-unirii', 'vila-premium-baneasa',
+        'apartament-4-camere-floreasca', 'teren-drumul-taberei',
+        'apartament-3-camere-pipera', 'spatiu-comercial-centru'
+      )
+     or (lower(coalesce(title, '') || ' ' || coalesce(description, ''))
+           like '%demonstrativ%'
+         and (coalesce(cover_image_url, '') like '%images.unsplash.com%'
+              or coalesce(gallery_urls::text, '') like '%images.unsplash.com%'))
+    ) as strong
+  from public.properties
+  where slug in (
+          'apartament-luxury-dorobanti', 'apartament-modern-primaverii',
+          'casa-militari-gradina', 'studio-unirii', 'vila-premium-baneasa',
+          'apartament-4-camere-floreasca', 'teren-drumul-taberei',
+          'apartament-3-camere-pipera', 'spatiu-comercial-centru'
+        )
+     or lower(coalesce(title, '') || ' ' || coalesce(description, '')) like '%demonstrativ%'
+     or coalesce(cover_image_url, '') like '%images.unsplash.com%'
+     or coalesce(gallery_urls::text, '') like '%images.unsplash.com%'
+     or created_at < '2025-01-01'
+)
+select
+  count(*) filter (where strong) as strong_section_b_would_delete,
+  count(*) filter (where not strong) as weak_manual_review_only,
+  count(*) as suspected_total
+from suspected;
+
 -- Rows that would block or cascade on delete (check before section B):
 -- deal_rooms.property_id is ON DELETE RESTRICT, so a demo property with
 -- a deal room will refuse deletion — that is a signal to stop and look,
--- not to force it.
--- select property_id, count(*) from public.deal_rooms
---  where property_id in (select id from public.properties where <same filter>)
---  group by property_id;
+-- not to force it. Expected: zero rows. Any row = stop and investigate.
+select dr.property_id, p.slug, count(*) as deal_rooms
+from public.deal_rooms dr
+join public.properties p on p.id = dr.property_id
+where p.slug in (
+        'apartament-luxury-dorobanti', 'apartament-modern-primaverii',
+        'casa-militari-gradina', 'studio-unirii', 'vila-premium-baneasa',
+        'apartament-4-camere-floreasca', 'teren-drumul-taberei',
+        'apartament-3-camere-pipera', 'spatiu-comercial-centru'
+      )
+   or (lower(coalesce(p.title, '') || ' ' || coalesce(p.description, ''))
+         like '%demonstrativ%'
+       and (coalesce(p.cover_image_url, '') like '%images.unsplash.com%'
+            or coalesce(p.gallery_urls::text, '') like '%images.unsplash.com%'))
+group by dr.property_id, p.slug;
 
 -- ─── B. Guarded delete (defaults to ROLLBACK) ───────────────────
 -- Only the two strongest markers delete automatically: demo-catalogue

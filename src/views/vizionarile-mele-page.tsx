@@ -16,6 +16,8 @@ import type { AccountRole } from '@/lib/account-roles'
 import type { Vizionare } from '@/lib/types'
 import { VizionareFeedbackDialog } from '@/components/dialogs/vizionare-feedback-dialog'
 import { AgentReviewForm } from '@/components/agent-review-form'
+import { ReviewCollectionPrompt } from '@/components/review-collection-prompt'
+import { reviewPromptCandidates } from '@/lib/review-collection'
 import { toast } from 'sonner'
 import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
@@ -227,7 +229,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     } finally { endAction(id) }
   }
 
-  const renderViewing = (viewing: Vizionare) => <div key={viewing.id}>
+  const renderViewing = (viewing: Vizionare) => <div key={viewing.id} id={`viewing-${viewing.id}`}>
     <VizionareCard vizionare={viewing} transaction={transactions.get(viewing.id)} transactionUnavailable={transactionUnavailable}
       busy={busyIds.has(viewing.id)} canManage={canManage} currentUserId={userId}
       onCancel={id => requestCancellation(id, 'client')} onAddFeedback={setFeedbackVizionare} onReschedule={requestReschedule}
@@ -258,6 +260,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     {loaded && !dealsLoaded && dealsLoading && <p role="status" className="mb-4 text-sm text-muted-foreground">Verificăm tranzacțiile asociate vizitelor…</p>}
     {!loaded && dataLoading && <PageState compact tone="loading" title="Încărcăm programările" />}
     {loaded && (appointmentId ? (focusedViewing ? renderViewing(focusedViewing) : <PageState compact title="Vizionarea nu este disponibilă" description="Poate aparține altui cont sau nu mai este disponibilă." action={<Button className="min-h-11" onClick={() => navigateTo('vizionarile-mele')}>Vezi toate vizionările</Button>} />) : <>
+      <ReviewCollectionPrompt candidates={reviewPromptCandidates(vizionari, userId, canManage)} />
       <ViewingReminders viewings={vizionari} />
       <ViewingDayPlanner viewings={vizionari} />
       <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ViewingGroup); setStatusFilter('all') }}>

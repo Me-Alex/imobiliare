@@ -32,6 +32,15 @@ Every file upload gets an explicit decision (`decideProcessing`):
 - **Keep original** only when in-budget and EXIF-free — re-encoding
   would only lose quality.
 
+## Preparation (Phase 84)
+
+Shoot checklist + gallery readiness warnings live in
+`src/lib/photo-standards.ts` (`PHOTO_SHOOT_CHECKLIST`,
+`assessPhotoReadiness`), shown in the uploader; see
+[`photography-preparation.md`](photography-preparation.md). Warnings
+only — publishing is never blocked, and a missing photo is never
+replaced with stock imagery.
+
 ## Guidance (warned, not blocked)
 
 - First photo is the cover shown in catalog/compare/shortlist.

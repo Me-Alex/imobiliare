@@ -5,6 +5,7 @@ import { getPublicAgentsServer } from '@/lib/public-agents-server'
 import { buildSitemapEntries } from '@/lib/seo'
 import { qualifyingZoneTypeCombos, zoneTypeSitemapPaths } from '@/lib/programmatic-seo'
 import { groupListingsByProject, qualifyingProjectPaths } from '@/lib/projects'
+import { qualifyingZones } from '@/lib/internal-linking'
 
 // Dynamic: real listings/zones only. Demo catalogue is excluded by
 // buildSitemapEntries; a configured-but-down data source yields the
@@ -28,5 +29,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const projectPaths = qualifyingProjectPaths(
     groupListingsByProject(catalogue.properties, { catalogueIsDemo: catalogue.isDemo }),
   )
-  return buildSitemapEntries(catalogue.properties, zones, undefined, agents, zoneTypePaths, projectPaths)
+  // Phase 95: plain zone URLs only for zones backed by n>=3 real
+  // published listings; thin zones stay reachable but unlisted.
+  const sitemapZones = qualifyingZones(catalogue.properties, zones, {
+    catalogueIsDemo: catalogue.isDemo,
+  }).map((entry) => entry.zone)
+  return buildSitemapEntries(catalogue.properties, sitemapZones, undefined, agents, zoneTypePaths, projectPaths)
 }

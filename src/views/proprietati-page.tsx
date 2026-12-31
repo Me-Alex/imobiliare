@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { priceRangeQuery } from '@/lib/property-price-range'
 import { filterByMapArea } from '@/lib/map-area'
@@ -17,6 +17,7 @@ import { PageState } from '@/components/ui/page-state'
 import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
 import { CommutePanel, useCommuteResults } from '@/components/property/commute-panel'
 import { applyCommuteMulti, commuteSortModeForSort, isCommuteSort } from '@/lib/commute'
+import { emitFunnelEvent } from '@/lib/funnel-client'
 
 // Leaflet + map UI load only when a map/split view is actually shown;
 // the list-only catalog never downloads the map bundle.
@@ -72,6 +73,14 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   } = useAppStore()
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
+
+  // Phase 87 funnel: a text search in the catalog, counted once per
+  // distinct query per page load. The query text itself is only the
+  // local dedupe key — it is never sent (consent-gated in the emitter).
+  useEffect(() => {
+    const query = searchQuery.trim()
+    if (query.length >= 2) emitFunnelEvent('search_performed', query.toLocaleLowerCase('ro'))
+  }, [searchQuery])
 
   const areaFilterActive = mapBounds !== null || mapRadius !== null || mapPolygon !== null
   const showMap = mapViewMode || splitViewMode
@@ -195,6 +204,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         commuteResults2={commuteDestination && commuteReady ? commute.results2 : undefined}
         overrideTotal={allProperties?.length ?? areaProperties.length}
         layout={layout}
+        areaOrCommuteActive={areaFilterActive || commuteDestination !== null}
         highlightedId={highlightedId}
         onCardHover={setHighlightedId}
       />

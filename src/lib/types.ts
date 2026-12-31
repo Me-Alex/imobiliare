@@ -288,6 +288,8 @@ export interface Property extends PropertyTrustFields {
   createdAt: string
   /** `properties.published_at` when recorded; absent/null = unknown, never inferred from createdAt (Phase 61). */
   publishedAt?: string | null
+  /** `properties.last_confirmed_at` (Phase 81); absent/null = never confirmed, never backfilled. */
+  lastConfirmedAt?: string | null
   updatedAt: string
 }
 

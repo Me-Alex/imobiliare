@@ -26,6 +26,7 @@ import {
 } from '@/lib/crm-pipeline'
 import { PipelineBoardView, StaleQueueView, PIPELINE_STAGE_LABELS } from '@/components/crm-pipeline'
 import { leadSlaStats } from '@/lib/lead-sla'
+import { LeadWeeklyReportPanel } from '@/components/lead-weekly-report'
 import {
   formatWaiting,
   leadSla,
@@ -405,6 +406,12 @@ export function CrmPage() {
               : slaStats.unrecorded > 0
                 ? <p className="mt-3 text-xs leading-5 text-muted-foreground">{slaStats.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calculul timpului de răspuns.</p>
                 : null}
+            <div className="mt-5 border-t pt-4">
+              <LeadWeeklyReportPanel
+                leads={scopedLeads}
+                boundNote={`Din solicitările încărcate în CRM pentru domeniul ales (n=${scopedLeads.length}).`}
+              />
+            </div>
           </section>
           <div className="mb-3 flex flex-wrap items-end gap-3 text-sm">
             <p role="status" className="text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>

@@ -22,6 +22,7 @@ import { bucharestWallToInstant, preferredDayPart } from '@/lib/viewing-availabi
 import { supabase } from '@/lib/supabase'
 import { ConfirmationStep } from '@/components/vizionare/confirmation-step'
 import { createViewing, getAgencyLegalProfile } from '@/lib/viewing-documents'
+import { emitFunnelEvent } from '@/lib/funnel-client'
 // ─── Main Page ──────────────────────────────────────────────────────────────
 
 export function ProgramareVizionarePage() {
@@ -129,6 +130,7 @@ export function ProgramareVizionarePage() {
         // Notification failure never undoes a saved request.
       }
 
+      emitFunnelEvent('viewing_requested')
       setVizionareProperty(null, null)
       toast.success('Cerere de vizionare trimisă', {
         description: selection.mode === 'slot'

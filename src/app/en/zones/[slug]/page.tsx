@@ -4,10 +4,12 @@ import { notFound } from 'next/navigation'
 import { EnFooter, EnHeader, EnListingIndex } from '@/components/en-chrome'
 import { EnZoneOsm } from '@/components/en-zone-osm'
 import { ZoneTypeLinks } from '@/components/seo/zone-type-landing'
+import { InternalLinksSection } from '@/components/seo/internal-links'
+import { buildInternalLinks, countRealListingsByZone, zoneIndexable } from '@/lib/internal-linking'
 import { zoneTypeCombosForZone } from '@/lib/programmatic-seo'
 import { languageAlternates, t } from '@/lib/i18n'
 import { getPublishedPropertiesServer } from '@/lib/property-server'
-import { getZoneBySlugServer } from '@/lib/zone-server'
+import { getZoneBySlugServer, getZonesServer } from '@/lib/zone-server'
 import { computeZoneEvidence, listingsInZone } from '@/lib/zone-evidence'
 import { formatPrice } from '@/lib/utils'
 
@@ -19,10 +21,21 @@ interface EnZoneRouteProps {
 
 export async function generateMetadata({ params }: EnZoneRouteProps): Promise<Metadata> {
   const { slug } = await params
-  const { zone, isDemo } = await getZoneBySlugServer(slug)
+  const [{ zone, isDemo }, catalogue] = await Promise.all([
+    getZoneBySlugServer(slug),
+    getPublishedPropertiesServer(500),
+  ])
   if (!zone) {
     return { title: 'Bucharest zone | HQS Imobiliare', robots: { index: false, follow: false } }
   }
+  // Phase 95 thin-page guard (mirrors the RO zone page).
+  const realCount =
+    countRealListingsByZone(catalogue.properties, [zone], {
+      catalogueIsDemo: catalogue.isDemo,
+    }).get(zone.slug) ?? 0
+  const thin = !zoneIndexable(zone, realCount, {
+    catalogueIsDemo: catalogue.isDemo,
+  })
   return {
     title: `${zone.name}, Bucharest — prices and surroundings | HQS Imobiliare`,
     description: `Computed sale median with sample size, real listings, and OpenStreetMap surroundings for ${zone.name}.`,
@@ -30,7 +43,7 @@ export async function generateMetadata({ params }: EnZoneRouteProps): Promise<Me
       canonical: `/en/zones/${zone.slug}`,
       ...languageAlternates(`/zone/${zone.slug}`, `/en/zones/${zone.slug}`),
     },
-    ...(isDemo || zone.isDemo ? { robots: { index: false, follow: false } } : {}),
+    ...(isDemo || zone.isDemo ? { robots: { index: false, follow: false } } : thin ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       title: `${zone.name}, Bucharest | HQS Imobiliare`,
       description: 'Computed median with sample size and OSM surroundings.',
@@ -43,9 +56,10 @@ export async function generateMetadata({ params }: EnZoneRouteProps): Promise<Me
 
 export default async function EnglishZoneDetailPage({ params }: EnZoneRouteProps) {
   const { slug } = await params
-  const [{ zone, isDemo }, catalogue] = await Promise.all([
+  const [{ zone, isDemo }, catalogue, { zones }] = await Promise.all([
     getZoneBySlugServer(slug),
     getPublishedPropertiesServer(500),
+    getZonesServer(),
   ])
   if (!zone) notFound()
 
@@ -115,6 +129,17 @@ export default async function EnglishZoneDetailPage({ params }: EnZoneRouteProps
         </dl>
 
         <ZoneTypeLinks combos={typeCombos} locale="en" zoneName={zone.name} />
+
+        <InternalLinksSection
+          locale="en"
+          links={buildInternalLinks({
+            properties: catalogue.properties,
+            zones,
+            locale: 'en',
+            catalogueIsDemo: catalogue.isDemo,
+            excludeZoneSlug: zone.slug,
+          })}
+        />
 
         <section aria-labelledby="en-zone-surroundings" className="mt-12 border-t border-border pt-8">
           <h2 id="en-zone-surroundings" className="font-display text-2xl font-medium tracking-tight">

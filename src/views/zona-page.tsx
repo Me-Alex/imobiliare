@@ -185,6 +185,7 @@ export function ZonaPage() {
             Cifre calculate la {computedDate} din anunțurile active de pe platformă.
             Anunțurile demo sunt excluse din calcule
             {evidence.demoListings > 0 && <> ({evidence.demoListings} excluse aici)</>}.
+            {evidence.expiredExcluded > 0 && <> Anunțurile neconfirmate de peste 120 de zile sunt excluse din mediane ({evidence.expiredExcluded} aici), până la reconfirmare.</>}
             Vânzarea și închirierea nu sunt amestecate.
           </p>
 

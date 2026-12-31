@@ -179,7 +179,10 @@ describe('coverage honesty', () => {
     expect(knownAuditActions('admin')).toContain('REVIEW_TRUST')
     expect(knownAuditActions('admin')).toContain('SET_LEAD_ROUTING')
     expect(knownAuditActions('admin')).toContain('ACCOUNT_DELETION_REQUESTED')
-    expect(knownAuditActions('admin')).toHaveLength(9)
+    // Phase 82: listing_reports audit trigger actions.
+    expect(knownAuditActions('admin')).toContain('LISTING_REPORTED')
+    expect(knownAuditActions('admin')).toContain('LISTING_MODERATION_ACTIONED')
+    expect(knownAuditActions('admin')).toHaveLength(14)
     expect(knownAuditActions('document')).toEqual(
       ['VIEW', 'DOWNLOAD', 'VERIFY', 'REJECT', 'DELETE'],
     )

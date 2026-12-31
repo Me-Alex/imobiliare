@@ -13,6 +13,13 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth.mjs",
+    "check:go-live": "bun scripts/check-go-live.ts",
+    "check:migrations": "bun scripts/check-migrations.ts",
+    "check:email-scheduler": "bun scripts/check-email-scheduler.ts",
+    "check:auth-readiness": "bun scripts/check-auth-readiness.ts",
+    "check:conversion": "bun scripts/check-conversion-audit.ts",
+    "smoke:live": "bun scripts/smoke-live.ts",
+    "report:demo-cleanup": "bun scripts/demo-cleanup-report.ts",
     "test:auth-browser": "playwright test",
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
@@ -27,7 +34,8 @@
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
     "test:e2e:smoke": "playwright test e2e/public-smoke.spec.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "check:backup": "bun scripts/verify-backup.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.1.1",

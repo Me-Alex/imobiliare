@@ -39,18 +39,26 @@ export function CookieConsent() {
                 <div className="flex items-start gap-3">
                   <Cookie className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Nu folosim cookie-uri de urmărire sau marketing. Păstrăm local, în browser, doar ce e necesar funcționării: sesiune, preferințe, favorite.{' '}
+                    Nu folosim cookie-uri de urmărire sau marketing. Păstrăm local, în browser, ce e necesar funcționării: sesiune, preferințe, favorite. Opțional, poți accepta statistici anonime agregate (numărători pe zi, fără identificatori și fără date personale) care ne arată unde se blochează vizitatorii.{' '}
                     <a href="/confidentialitate" className="font-medium text-foreground underline-offset-4 hover:underline">Detalii</a>
                   </p>
                 </div>
-                <div className="grid w-full shrink-0 sm:flex sm:w-auto sm:items-center">
+                <div className="grid w-full shrink-0 gap-2 sm:flex sm:w-auto sm:items-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11 w-full sm:w-auto"
+                    onClick={() => handleAccept('necessary')}
+                  >
+                    Doar necesare
+                  </Button>
                   <Button
                     variant="default"
                     size="sm"
-                    className="w-full sm:w-auto"
-                    onClick={() => handleAccept('necessary')}
+                    className="min-h-11 w-full sm:w-auto"
+                    onClick={() => handleAccept('all')}
                   >
-                    Am înțeles
+                    Accept și statisticile anonime
                   </Button>
                 </div>
               </div>

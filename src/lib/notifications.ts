@@ -17,6 +17,20 @@ import { getSafeDb } from '@/lib/edge-db'
 
 export { emailDeliveryState }
 
+/**
+ * Phase 96: every email sent through notify() carries a
+ * manage/unsubscribe footer pointing at the account notification
+ * preferences (/cont/profil), where the Phase 37 matrix + quiet
+ * hours are honoured by the senders. Without a configured site URL
+ * the footer stays textual — no invented link.
+ */
+export function emailFooterText(siteUrl: string | undefined): string {
+  const base = (siteUrl || '').replace(/\/$/, '')
+  return base
+    ? `Gestionează sau oprește aceste notificări din contul tău: ${base}/cont/profil`
+    : 'Gestionează sau oprește aceste notificări din contul tău HQS Imobiliare, secțiunea Profil.'
+}
+
 export type NotificationChannel = 'email' | 'sms' | 'push' | 'in_app' | 'console'
 
 export interface NotifyPayload {
@@ -72,6 +86,8 @@ async function sendEmail(payload: NotifyPayload): Promise<NotifyResult> {
     return { ok: true, channel: 'email', status: 'SKIPPED', error: 'dryRun' }
   }
 
+  const footer = emailFooterText(process.env.NEXT_PUBLIC_SITE_URL)
+  const bodyWithFooter = `${payload.body}\n\n—\n${footer}`
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -83,8 +99,10 @@ async function sendEmail(payload: NotifyPayload): Promise<NotifyResult> {
         from,
         to: [payload.to],
         subject: payload.subject || 'Notificare HQS Imobiliare',
-        html: payload.body.includes('<') ? payload.body : `<p>${payload.body.replace(/\n/g, '<br/>')}</p>`,
-        text: payload.body.replace(/<[^>]+>/g, ''),
+        html: payload.body.includes('<')
+          ? `${payload.body}<hr/><p>${footer}</p>`
+          : `<p>${bodyWithFooter.replace(/\n/g, '<br/>')}</p>`,
+        text: bodyWithFooter.replace(/<[^>]+>/g, ''),
       }),
     })
 

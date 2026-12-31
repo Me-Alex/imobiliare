@@ -10,6 +10,7 @@ import {
   REVIEW_STATUS_LABELS,
   type AgentReviewStatus,
 } from '@/lib/agent-reviews'
+import { reviewIneligibilityCopy } from '@/lib/review-collection'
 
 interface EligibilityPayload {
   status: string
@@ -36,6 +37,7 @@ export function AgentReviewForm({ appointmentId }: { appointmentId: string }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const savingRef = useRef(false)
 
   useEffect(() => {
@@ -57,9 +59,27 @@ export function AgentReviewForm({ appointmentId }: { appointmentId: string }) {
     return () => {
       active = false
     }
-  }, [appointmentId, token])
+  }, [appointmentId, token, attempt])
 
-  if (!token || loadFailed || !payload) return null
+  if (!token) return null
+  // Phase 86: a failed eligibility check is stated with a retry, not
+  // silently hidden — the client completed a viewing and deserves to
+  // know the review path exists but could not be verified just now.
+  if (loadFailed) {
+    return (
+      <p className="mt-3 border-t border-border/60 pt-3 text-sm text-muted-foreground" role="status">
+        Nu am putut verifica dacă poți lăsa o recenzie pentru această vizionare.{' '}
+        <Button
+          variant="link"
+          className="min-h-11 px-0"
+          onClick={() => { setLoadFailed(false); setAttempt((value) => value + 1) }}
+        >
+          Reîncearcă
+        </Button>
+      </p>
+    )
+  }
+  if (!payload) return null
   if (payload.status === 'migration_pending') {
     return (
       <p className="mt-3 border-t border-border/60 pt-3 text-sm text-muted-foreground">
@@ -75,9 +95,17 @@ export function AgentReviewForm({ appointmentId }: { appointmentId: string }) {
       </p>
     )
   }
-  // Not eligible (agent not opted in / not recorded / not completed):
-  // no form and no invented surface.
-  if (!payload.eligible) return null
+  // Not eligible: no form and no invented surface, but Phase 86 states
+  // the reason honestly instead of rendering nothing.
+  if (!payload.eligible) {
+    const copy = reviewIneligibilityCopy(payload.reason)
+    if (!copy) return null
+    return (
+      <p className="mt-3 border-t border-border/60 pt-3 text-sm text-muted-foreground" role="status">
+        {copy}
+      </p>
+    )
+  }
 
   const submit = async () => {
     if (!rating || savingRef.current) return

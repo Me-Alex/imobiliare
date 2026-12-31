@@ -50,6 +50,12 @@ export const ADMIN_AUDIT_ACTIONS = [
   'TOGGLE_ALERT',
   // Phase 69: written by the account_deletion_requests audit trigger.
   'ACCOUNT_DELETION_REQUESTED',
+  // Phase 82: written by the listing_reports audit trigger.
+  'LISTING_REPORTED',
+  'LISTING_MODERATION_DISMISSED',
+  'LISTING_MODERATION_ACTIONED',
+  'LISTING_MODERATION_APPEALED',
+  'LISTING_MODERATION_RESTORED',
 ] as const
 
 /** Actions allowed by the document_audit_log CHECK constraint. */

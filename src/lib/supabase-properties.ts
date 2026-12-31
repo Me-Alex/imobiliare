@@ -8,6 +8,7 @@ import {
 } from '@/lib/price-history'
 import { isBlurSchemaMissingError, sanitizeBlurUrls } from '@/lib/gallery-blur'
 import { isPublishedAtMissingError } from '@/lib/listing-history'
+import { isFreshnessSchemaMissingError } from '@/lib/listing-freshness'
 import {
   PRICE_INDEX_HISTORY_LIMIT,
   priceIndexHistoryRowFromRow,
@@ -81,6 +82,7 @@ interface RawProperty {
   agent_id?: string | null
   created_at: string | null
   published_at?: string | null
+  last_confirmed_at?: string | null
   updated_at: string | null
   virtual_tours?: RawTour[] | RawTour | null
 }
@@ -106,7 +108,7 @@ const PROPERTY_BASE_SELECT = `
  */
 const PROPERTY_SELECT = PROPERTY_BASE_SELECT.replace(
   'created_at,updated_at,',
-  `created_at,published_at,updated_at,gallery_blur_urls,${TRUST_SELECT_COLUMNS.join(',')},`,
+  `created_at,published_at,last_confirmed_at,updated_at,gallery_blur_urls,${TRUST_SELECT_COLUMNS.join(',')},`,
 )
 
 /** Extended select (trust + blur) missing pre-migration → base retry. */
@@ -114,7 +116,8 @@ function isExtendedSelectMissingError(error: unknown): boolean {
   return (
     isTrustSchemaMissingError(error) ||
     isBlurSchemaMissingError(error) ||
-    isPublishedAtMissingError(error)
+    isPublishedAtMissingError(error) ||
+    isFreshnessSchemaMissingError(error as { code?: string; message?: string })
   )
 }
 
@@ -207,6 +210,7 @@ function normalizeProperty(row: RawProperty): Property {
     ...trustFieldsFromSupabaseRow(row as unknown as Record<string, unknown>),
     createdAt: row.created_at || now,
     publishedAt: row.published_at ?? null,
+    lastConfirmedAt: row.last_confirmed_at ?? null,
     updatedAt: row.updated_at || row.created_at || now,
   }
 }

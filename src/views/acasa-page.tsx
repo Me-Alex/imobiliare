@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { useProperties } from '@/hooks/use-properties'
 import { useAppStore } from '@/store/use-app-store'
+import { FEATURED_HOME_DISCLOSURE } from '@/lib/featured-disclosure'
 
 interface AcasaPageProps {
   onSaveSearch?: () => void
@@ -37,7 +38,7 @@ export function AcasaPage(_props: AcasaPageProps) {
           <SectionHeader
             eyebrow="Selecția HQS"
             title="Proprietăți alese pentru tine"
-            description="Mai întâi anunțurile marcate ca evidențiate de proprietari sau agenți (fără plată și fără măsurarea popularității), apoi cele mai noi proprietăți publicate în București. În catalog, ordinea e cea aleasă de tine — evidențierea nu o schimbă."
+            description={FEATURED_HOME_DISCLOSURE}
             actions={(
               <Button variant="outline" onClick={() => navigateTo('proprietati')}>
                 Vezi toate proprietățile

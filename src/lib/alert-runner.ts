@@ -44,6 +44,12 @@ import {
 } from '@/lib/notification-preferences'
 import { isPriceHistoryMissingError } from '@/lib/price-history'
 import {
+  emailSuppressionDecision,
+  fetchQuietHoursEnabled,
+  isQuietHoursEnabled,
+  suppressionRecord,
+} from '@/lib/quiet-hours'
+import {
   isShortlistSchemaMissingError,
   planSavedSearchMatches,
   sanitizeSavedSearchFilters,
@@ -87,6 +93,8 @@ export interface AlertRunReport {
   optedOutSkipped: number
   /** Phase 37: in-app rows kept, email suppressed by the email column. */
   emailsSkippedOptedOut: number
+  /** Phase 96: in-app rows kept, email suppressed by quiet hours. */
+  emailsSkippedQuietHours: number
 }
 
 const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
@@ -97,6 +105,7 @@ const EMPTY: Omit<AlertRunReport, 'status' | 'emailConfigured'> = {
   savedSearchAlertPreferenceMigrationPending: false,
   optedOutSkipped: 0,
   emailsSkippedOptedOut: 0,
+  emailsSkippedQuietHours: 0,
   alertsConsidered: 0,
   eventsConsidered: 0,
   notificationsCreated: 0,
@@ -324,6 +333,14 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
       match.alert.email,
       emailPreferenceKey(preferenceKey),
     )
+    // Phase 96: quiet hours suppress only the email; RPC grace = off.
+    const decision = emailSuppressionDecision({
+      emailOptedOut,
+      quietHoursEnabled: await fetchQuietHoursEnabled(supabase, match.alert.email),
+      emailConfigured,
+      now: new Date(),
+    })
+    const record = suppressionRecord(decision)
     const recipientKey = match.alert.email.toLowerCase()
     let locale = localeByEmail.get(recipientKey)
     if (!locale) {
@@ -344,16 +361,8 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
           title: copy.title,
           message: copy.message,
           dedupeKey: match.dedupeKey,
-          emailStatus: emailOptedOut
-            ? 'SKIPPED_OPTED_OUT'
-            : emailConfigured
-              ? 'PENDING'
-              : 'SKIPPED_NOT_CONFIGURED',
-          emailError: emailOptedOut
-            ? 'Email disabled in notification preferences'
-            : emailConfigured
-              ? null
-              : 'Email provider not configured',
+          emailStatus: record.emailStatus,
+          emailError: record.emailError,
         },
       })
       notificationId = created.id
@@ -367,11 +376,15 @@ export async function runAlertDelivery(): Promise<AlertRunReport> {
       continue
     }
 
-    if (emailOptedOut) {
+    if (decision === 'skipped_opted_out') {
       report.emailsSkippedOptedOut += 1
       continue
     }
-    if (!emailConfigured) {
+    if (decision === 'skipped_quiet_hours') {
+      report.emailsSkippedQuietHours += 1
+      continue
+    }
+    if (decision === 'skipped_not_configured') {
       report.emailsSkippedNotConfigured += 1
       continue
     }
@@ -615,6 +628,15 @@ async function runSavedSearchMatching(
         prefsByUser.get(match.search.userId),
         preferenceKey,
       )
+      // Phase 96: service-role prefs read, so quiet hours apply even
+      // before migration 20261231060000 is applied.
+      const decision = emailSuppressionDecision({
+        emailOptedOut,
+        quietHoursEnabled: isQuietHoursEnabled(prefsByUser.get(match.search.userId)),
+        emailConfigured,
+        now: new Date(),
+      })
+      const record = suppressionRecord(decision)
       const locale = localeByUser.get(match.search.userId) ?? 'ro'
       const copy = savedSearchNotificationCopy(match, locale)
       let notificationId: string
@@ -630,16 +652,8 @@ async function runSavedSearchMatching(
             title: copy.title,
             message: copy.message,
             dedupeKey: match.dedupeKey,
-            emailStatus: emailOptedOut
-              ? 'SKIPPED_OPTED_OUT'
-              : emailConfigured
-                ? 'PENDING'
-                : 'SKIPPED_NOT_CONFIGURED',
-            emailError: emailOptedOut
-              ? 'Email disabled in notification preferences'
-              : emailConfigured
-                ? null
-                : 'Email provider not configured',
+            emailStatus: record.emailStatus,
+            emailError: record.emailError,
           },
         })
         notificationId = created.id
@@ -654,11 +668,15 @@ async function runSavedSearchMatching(
         continue
       }
 
-      if (emailOptedOut) {
+      if (decision === 'skipped_opted_out') {
         report.emailsSkippedOptedOut += 1
         continue
       }
-      if (!emailConfigured) {
+      if (decision === 'skipped_quiet_hours') {
+        report.emailsSkippedQuietHours += 1
+        continue
+      }
+      if (decision === 'skipped_not_configured') {
         report.emailsSkippedNotConfigured += 1
         continue
       }

@@ -26,7 +26,13 @@ import {
   type LeadRoutingDecisionRow,
 } from '@/lib/lead-routing'
 import { requireAdmin } from '@/lib/server-admin-auth'
+import {
+  buildAgentActivationReport,
+  isActivationSchemaMissingError,
+  type AgentActivationInput,
+} from '@/lib/agent-activation'
 import { checkEnvironment } from '@/lib/env'
+import { HEALTH_DEPTH_ADMIN, probeD1, probeSummary, probeSupabase } from '@/lib/health-depth'
 import { readClientErrorSummary } from '@/lib/client-error-store'
 import { blurFingerprintsFromStored } from '@/lib/duplicate-depth'
 import { isBlurSchemaMissingError } from '@/lib/gallery-blur'
@@ -291,6 +297,79 @@ export async function GET(request: NextRequest) {
     .order('zone', { ascending: true })
     .limit(200), warnings)
 
+  // Phase 80 agent activation: probe the public-profile columns and
+  // availability windows separately so pre-migration states report
+  // as unknown instead of failing the whole dashboard or reading as
+  // "nobody opted in". Real rows only; counts from bounded windows.
+  const agentProfileResult = await auth.client
+    .from('profiles')
+    .select('id,bio,company_name,license_number,public_profile,public_slug')
+    .in('role', ['AGENT', 'ADMIN'])
+    .limit(200)
+  const publicProfileSchemaAvailable = !agentProfileResult.error
+  if (agentProfileResult.error && !isActivationSchemaMissingError(agentProfileResult.error)) {
+    warnings.push(`Supabase profiluri agent: ${agentProfileResult.error.message}`)
+  }
+  const availabilityResult = await auth.client
+    .from('agent_availability_windows')
+    .select('agent_id')
+    .limit(1000)
+  const availabilitySchemaAvailable = !availabilityResult.error
+  if (availabilityResult.error && !isActivationSchemaMissingError(availabilityResult.error)) {
+    warnings.push(`Supabase disponibilitate agent: ${availabilityResult.error.message}`)
+  }
+  const profileById = new Map(
+    (Array.isArray(agentProfileResult.data) ? agentProfileResult.data : [])
+      .map((row) => [(row as Record<string, unknown>).id as string, row as Record<string, unknown>]),
+  )
+  const windowsByAgent = new Map<string, number>()
+  if (availabilitySchemaAvailable && Array.isArray(availabilityResult.data)) {
+    for (const row of availabilityResult.data as Array<Record<string, unknown>>) {
+      const agentId = row.agent_id as string
+      windowsByAgent.set(agentId, (windowsByAgent.get(agentId) ?? 0) + 1)
+    }
+  }
+  const areasByAgent = new Map<string, number>()
+  for (const area of serviceAreas as Array<Record<string, unknown>>) {
+    const agentId = area.agent_id as string
+    if (area.active !== false) areasByAgent.set(agentId, (areasByAgent.get(agentId) ?? 0) + 1)
+  }
+  const openLeadStatusesForActivation = new Set(['NEW', 'CONTACTED', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT'])
+  const activationInputs: AgentActivationInput[] = (users as Array<Record<string, unknown>>)
+    .filter((user) => user.role === 'AGENT' || user.role === 'ADMIN')
+    .map((user) => {
+      const profile = profileById.get(user.id as string)
+      const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : null)
+      return {
+        id: user.id as string,
+        name: text(user.full_name) ?? text(user.name) ?? text(user.email) ?? 'Cont fără nume',
+        role: user.role as 'AGENT' | 'ADMIN',
+        isActive: user.is_active !== false,
+        publicProfile: publicProfileSchemaAvailable
+          ? profile?.public_profile === true
+          : null,
+        publicSlug: publicProfileSchemaAvailable ? text(profile?.public_slug) : null,
+        bio: text(profile?.bio),
+        companyName: text(profile?.company_name),
+        licenseNumber: text(profile?.license_number),
+        availabilityWindows: availabilitySchemaAvailable
+          ? windowsByAgent.get(user.id as string) ?? 0
+          : null,
+        serviceAreas: areasByAgent.get(user.id as string) ?? 0,
+        assignedListings: (properties as Array<Record<string, unknown>>)
+          .filter((property) => property.agent_id === user.id).length,
+        openLeads: (leads as Array<Record<string, unknown>>)
+          .filter((lead) => lead.agent_id === user.id
+            && openLeadStatusesForActivation.has(String(lead.status))).length,
+      }
+    })
+  const agentActivation = buildAgentActivationReport(activationInputs, {
+    publicProfileSchemaAvailable,
+    availabilitySchemaAvailable,
+    leadSlaSchemaAvailable,
+    leadResponseTargetMinutes,
+  })
+
   const now = Date.now()
   const activeLeadStatuses = new Set(['NEW', 'CONTACTED', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT'])
   const upcomingStatuses = new Set(['PENDING', 'REQUESTED', 'CONFIRMED', 'CHECKED_IN'])
@@ -313,6 +392,7 @@ export async function GET(request: NextRequest) {
         : []) as unknown as LeadRoutingDecisionRow[],
       serviceAreas: serviceAreas as unknown as AdminAgentServiceAreaRow[],
     },
+    agentActivation,
     contacts,
     newsletters,
     alerts,
@@ -379,6 +459,16 @@ export async function GET(request: NextRequest) {
       supabase: warnings.some((item) => item.startsWith('Supabase')) ? 'degraded' : 'online',
       d1: db ? 'online' : 'fallback',
       config: checkEnvironment(process.env),
+      // Phase 99: real timeout-bounded dependency probes (admin-only;
+      // public /api/health stays config-only). Basis labelled.
+      depth: HEALTH_DEPTH_ADMIN,
+      probes: await (async () => {
+        const probes = {
+          supabase: await probeSupabase(process.env),
+          d1: await probeD1(db),
+        }
+        return { ...probes, summary: probeSummary(probes) }
+      })(),
       clientErrors: await readClientErrorSummary(),
       legalProfileReady: Boolean(
         legalProfile
