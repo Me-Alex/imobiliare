@@ -29,13 +29,9 @@ import {
 } from '@/components/features/documents/document-upload-area'
 import { DocumentTableRow, DocumentMobileCard } from '@/components/features/documents/document-card'
 import { DocumentSearchBar, filterDocuments, type DocumentFilterState } from '@/components/features/documents/document-search-bar'
-import { DocumentPreviewModal } from '@/components/features/documents/document-preview-modal'
-import { DocumentVaultPanel } from '@/components/features/documents/document-vault-panel'
 import { markDocumentSuperseded } from '@/lib/document-vault-data'
 import { DOCUMENT_VAULT_PENDING_MESSAGE } from '@/lib/document-vault'
 import { DocumentActionCenter } from '@/components/features/documents/document-action-center'
-import { LegalDocumentBuilderDialog } from '@/components/features/documents/legal-document-builder-dialog'
-import { LegalDocumentRequestDialog } from '@/components/features/documents/legal-document-request-dialog'
 import { LegalDocumentRequestPanel } from '@/components/features/documents/legal-document-request-panel'
 import type { DocType } from '@/components/features/documents/document-type-selector'
 import type { DocumentSigner, LegalDocumentRequest, ViewingDocument, Vizionare } from '@/lib/types'
@@ -77,6 +73,14 @@ import {
   isDocumentWorkspaceClosed,
 } from '@/lib/document-workspace'
 import { getDocumentWorkspaceEmptyState } from '@/lib/document-workspace-empty-state'
+import dynamic from 'next/dynamic'
+
+// Phase 68: document dialogs and the vault panel load on demand —
+// they mount only when opened/selected, never with the list view.
+const DocumentPreviewModal = dynamic(() => import('@/components/features/documents/document-preview-modal').then((m) => m.DocumentPreviewModal))
+const DocumentVaultPanel = dynamic(() => import('@/components/features/documents/document-vault-panel').then((m) => m.DocumentVaultPanel))
+const LegalDocumentBuilderDialog = dynamic(() => import('@/components/features/documents/legal-document-builder-dialog').then((m) => m.LegalDocumentBuilderDialog))
+const LegalDocumentRequestDialog = dynamic(() => import('@/components/features/documents/legal-document-request-dialog').then((m) => m.LegalDocumentRequestDialog))
 
 interface SigningState {
   document: ViewingDocument
@@ -814,7 +818,7 @@ export function DocumentePage() {
         )}
       </PageContainer>
 
-      {user && profile && selectedViewing && !selectedWorkspaceClosed && (profile.role === 'CLIENT' || profile.role === 'OWNER') && (
+      {user && profile && selectedViewing && !selectedWorkspaceClosed && requestKind && (profile.role === 'CLIENT' || profile.role === 'OWNER') && (
         <LegalDocumentRequestDialog
           kind={requestKind}
           role={profile.role}
@@ -832,7 +836,7 @@ export function DocumentePage() {
         />
       )}
 
-      {user && selectedViewing && !selectedWorkspaceClosed && canGenerateDocuments && (
+      {user && selectedViewing && !selectedWorkspaceClosed && canGenerateDocuments && builderKind && (
         <LegalDocumentBuilderDialog
           kind={builderKind}
           user={user}
@@ -853,6 +857,7 @@ export function DocumentePage() {
         />
       )}
 
+      {previewDoc ? (
       <DocumentPreviewModal
         document={previewDoc}
         signedUrl={previewUrl}
@@ -866,6 +871,7 @@ export function DocumentePage() {
         } : undefined}
         onDownload={() => previewDoc && void handleDownload(previewDoc)}
       />
+      ) : null}
 
       <SigningConfirmDialog
         signing={signing}

@@ -260,7 +260,7 @@ function LegalDocumentDraft({ kind, user, viewing, requestSubmissions = [], onOp
 
         <div className="shrink-0 space-y-3 border-t bg-background px-4 py-4 sm:px-6">
           {context && !loading && !loadError && <p role="status" className="text-sm text-muted-foreground">{stage === 'data' ? issues.length > 0 ? `${issues.length} ${issues.length === 1 ? 'câmp de verificat' : 'câmpuri de verificat'}.` : 'Datele sunt complete. Continuă cu citirea documentului.' : reviewed ? 'PDF-ul va fi adăugat în dosarul selectat.' : 'Se va crea o ciornă. Semnarea rămâne blocată până la revizuirea juridică.'}</p>}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
             <Button type="button" variant="outline" className="min-h-11" disabled={submitting} onClick={stage === 'review' ? () => { setStage('data'); setSubmitError(null); focusStage() } : requestClose}>{stage === 'review' && <ArrowLeft className="mr-2 h-4 w-4" />}{stage === 'review' ? 'Înapoi la date' : 'Renunță'}</Button>
             {stage === 'data' ? <Button type="submit" form="legal-draft-data" className="min-h-11 gap-2" disabled={loading || Boolean(loadError) || !context?.agencyReady}>Verifică textul<ArrowRight className="h-4 w-4" /></Button>
               : <Button type="button" className="min-h-11 gap-2" disabled={submitting || issues.length > 0 || !context?.agencyReady} onClick={() => void handleGenerate()}>{submitting ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <FileCheck2 className="h-4 w-4" />}{submitting ? 'Se creează documentul…' : reviewed ? 'Creează PDF în dosar' : 'Creează ciorna în dosar'}</Button>}

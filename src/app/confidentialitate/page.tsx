@@ -79,8 +79,13 @@ const sections = [
       <>
         În condițiile GDPR, persoana vizată poate solicita accesul, rectificarea, ștergerea,
         restricționarea prelucrării, portabilitatea și se poate opune prelucrării. Consimțământul
-        poate fi retras fără a afecta legalitatea prelucrării anterioare. Cererile reale vor putea
-        fi trimise numai după înlocuirea adresei demonstrative cu datele oficiale de contact.
+        poate fi retras fără a afecta legalitatea prelucrării anterioare. Utilizatorii
+        autentificați pot descărca din cont (Profil → Cont și date) un export JSON al datelor
+        proprii, cu un manifest care arată secțiunile incluse, incomplete sau excluse, și pot
+        trimite o cerere de ștergere a contului, verificată manual — cererea nu șterge contul
+        pe loc, iar obligațiile legale de păstrare pot amâna ori limita ștergerea. Cererile
+        reale vor putea fi trimise numai după înlocuirea adresei demonstrative cu datele
+        oficiale de contact.
       </>
     ),
   },

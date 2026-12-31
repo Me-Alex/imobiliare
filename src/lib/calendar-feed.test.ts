@@ -82,6 +82,16 @@ describe('buildCalendarFeedIcs', () => {
     expect(ics.endsWith('\r\n')).toBe(true)
   })
 
+  it('VALARM one day + one hour before, with subscribed-calendar caveat (Phase 64)', () => {
+    const { ics } = buildCalendarFeedIcs(events, { agentName: 'Agent Real', now })
+    expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(4) // 2 included x 2 alarms
+    expect(ics).toContain('TRIGGER:-P1D')
+    expect(ics).toContain('TRIGGER:-PT1H')
+    const unfolded = ics.replace(/\r\n /g, '')
+    expect(unfolded).toContain('HQS nu trimite mementouri automate')
+    expect(unfolded).toContain('calendare abonate')
+  })
+
   it('omits LOCATION when no address is recorded', () => {
     const { ics } = buildCalendarFeedIcs([events[1]!], { agentName: 'Agent Real', now })
     expect(ics).not.toContain('LOCATION:')

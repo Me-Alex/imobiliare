@@ -46,12 +46,7 @@ import {
 import { Input } from '@/components/ui/input'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
-import { VirtualTourReviewPanel } from '@/components/admin/virtual-tour-review-panel'
-import { AgentReviewModerationPanel } from '@/components/admin/agent-review-moderation-panel'
-import { AuditLogPanel } from '@/components/admin/audit-log-panel'
-import { DataQualityPanel } from '@/components/admin/data-quality-panel'
 import { buildDataQualityReport } from '@/lib/data-quality'
-import { LegalCompliancePanel } from '@/components/features/documents/legal-compliance-panel'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { selectDealRoom } from '@/lib/document-navigation'
@@ -100,6 +95,18 @@ import {
   EmptyState,
   AdminOperationsCockpit,
 } from './admin/admin-shared'
+import dynamic from 'next/dynamic'
+
+// Phase 68: admin section panels load only when their tab opens
+// (AdminSectionContent unmounts inactive tabs), so the default admin
+// view does not download every panel up front.
+const panelLoading = () => <p role="status" className="text-sm text-muted-foreground">Se încarcă secțiunea…</p>
+const VirtualTourReviewPanel = dynamic(() => import('@/components/admin/virtual-tour-review-panel').then((mod) => mod.VirtualTourReviewPanel), { loading: panelLoading })
+const AgentReviewModerationPanel = dynamic(() => import('@/components/admin/agent-review-moderation-panel').then((mod) => mod.AgentReviewModerationPanel), { loading: panelLoading })
+const AuditLogPanel = dynamic(() => import('@/components/admin/audit-log-panel').then((mod) => mod.AuditLogPanel), { loading: panelLoading })
+const DataQualityPanel = dynamic(() => import('@/components/admin/data-quality-panel').then((mod) => mod.DataQualityPanel), { loading: panelLoading })
+const LeadRoutingPanel = dynamic(() => import('@/components/admin/lead-routing-panel').then((mod) => mod.LeadRoutingPanel), { loading: panelLoading })
+const LegalCompliancePanel = dynamic(() => import('@/components/features/documents/legal-compliance-panel').then((mod) => mod.LegalCompliancePanel), { loading: panelLoading })
 
 export function AdminPage() {
   const { user, session, profile, loading: authLoading } = useAuth()
@@ -1147,6 +1154,20 @@ export function AdminPage() {
                 )}
               </CardContent>
             </Card>
+            {data.leadRouting ? (
+              <LeadRoutingPanel
+                key={JSON.stringify(data.leadRouting.config)}
+                routing={data.leadRouting}
+                leads={data.leads}
+                users={data.users}
+                busy={busyKey === 'lead-routing'}
+                onSave={(config) => void runAction(
+                  'lead-routing',
+                  { action: 'SET_LEAD_ROUTING', config },
+                  'Regulile de rutare au fost salvate și se aplică solicitărilor evaluate de acum înainte.',
+                )}
+              />
+            ) : null}
             <Card>
               <CardHeader><CardTitle className="text-base">Starea platformei</CardTitle><CardDescription>Aceste informații sunt tehnice și nu necesită verificare în activitatea zilnică.</CardDescription></CardHeader>
               <CardContent className="flex flex-wrap gap-2">

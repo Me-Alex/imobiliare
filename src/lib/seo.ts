@@ -194,6 +194,10 @@ const STATIC_ROUTES: { path: string; priority: number; changeFrequency: SitemapE
   { path: '/proiecte', priority: 0.6, changeFrequency: 'weekly' },
   // Zone price index (Phase 32); one page, anchors per zone.
   { path: '/indice-preturi', priority: 0.6, changeFrequency: 'weekly' },
+  // Rent index (Phase 65); recorded rents + asking snapshot, kept apart.
+  { path: '/indice-chirii', priority: 0.6, changeFrequency: 'weekly' },
+  // Energy/cost transparency (Phase 66); declared fields, unknowns counted.
+  { path: '/transparenta-costuri', priority: 0.6, changeFrequency: 'weekly' },
   // Monthly market report (Phase 47); one generator page, ?luna= variants
   // canonicalise to it.
   { path: '/raport-piata', priority: 0.6, changeFrequency: 'monthly' },

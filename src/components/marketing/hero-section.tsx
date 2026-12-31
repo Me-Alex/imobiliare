@@ -102,7 +102,7 @@ export function HeroSection() {
                 <Label htmlFor="home-search" className="mb-2 block">Ce proprietate cauți?</Label>
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input id="home-search" value={query} placeholder="Zonă, adresă sau cuvânt cheie"
+                  <Input id="home-search" data-shortcut-search="true" value={query} placeholder="Zonă, adresă sau cuvânt cheie"
                     className="h-12 pl-10 pr-10" autoComplete="off" role="combobox"
                     aria-expanded={showSuggestions} aria-controls={showSuggestions ? 'home-suggestions' : undefined}
                     aria-autocomplete="list" aria-activedescendant={showSuggestions && items[activeIndex] ? `home-suggestion-${activeIndex}` : undefined}

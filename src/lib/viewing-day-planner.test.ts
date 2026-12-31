@@ -123,6 +123,15 @@ describe('buildViewingIcs', () => {
     expect(withPending).toContain('(în așteptare)')
   })
 
+  it('VALARM one day + one hour before, calendar app does the reminding (Phase 64)', () => {
+    const ics = buildViewingIcs(plan, { now })
+    expect(ics.match(/BEGIN:VALARM/g)).toHaveLength(4) // 2 events x 2 alarms
+    expect(ics).toContain('TRIGGER:-P1D')
+    expect(ics).toContain('TRIGGER:-PT1H')
+    expect(ics.replace(/\r\n /g, '')).toContain('HQS nu trimite mementouri automate')
+    expect(ics.replace(/\r\n /g, '')).toContain('aplicația ta de calendar')
+  })
+
   it('escape + fold keep lines within 75 octets', () => {
     expect(escapeIcsText('a\\b;c,d\ne')).toBe('a\\\\b\\;c\\,d\\ne')
     const folded = foldIcsLine(`SUMMARY:${'ă'.repeat(80)}`)

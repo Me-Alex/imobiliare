@@ -171,6 +171,25 @@ describe('fake-surface inventory', () => {
     expect(share).toContain('index: false')
   })
 
+  it('Phase 61-69 public pages are in the sitemap, account endpoints are not (Phase 70 sweep)', () => {
+    const seo = readFileSync(path.join(SRC, 'lib/seo.ts'), 'utf8')
+    expect(seo).toContain("path: '/indice-chirii'")
+    expect(seo).toContain("path: '/transparenta-costuri'")
+    expect(seo).not.toContain('data-export')
+    expect(seo).not.toContain('deletion-request')
+  })
+
+  it('Phase 69 account routes stay authenticated, rate-limited, service-role-free (Phase 70 sweep)', () => {
+    for (const rel of ['app/api/account/data-export/route.ts', 'app/api/account/deletion-request/route.ts']) {
+      const text = readFileSync(path.join(SRC, rel), 'utf8')
+      expect(text, rel).toContain('requireAuthenticatedAccount(')
+      expect(text, rel).toContain('checkGlobalRateLimit(')
+      expect(text, rel).not.toMatch(/SERVICE_ROLE|createServiceClient/)
+      // No outbound fetch: nothing user-controlled can become an SSRF target.
+      expect(text, rel).not.toMatch(/\bfetch\s*\(/)
+    }
+  })
+
   it('no stub handlers pretending to do the work (Phase 30 sweep)', () => {
     // The unreachable appointment-workspace feature shipped a
     // console.log "simulate uploading" handler; deleted in Phase 30.

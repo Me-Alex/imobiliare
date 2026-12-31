@@ -5,6 +5,7 @@ import { ACCOUNT_ROLES } from '@/lib/account-roles'
 import {
   ADMIN_PROPERTY_STATUSES,
   computeStatsBasis,
+  type AdminAgentServiceAreaRow,
   type AdminDashboardData,
   type AdminPriceAlert,
 } from '@/lib/admin-dashboard'
@@ -16,9 +17,19 @@ import {
   LEAD_SLA_SETTING_KEY,
   type PlatformSettingRow,
 } from '@/lib/lead-sla'
+import {
+  isLeadRoutingSchemaMissingError,
+  leadRoutingConfigFromSetting,
+  validateLeadRoutingConfig,
+  LEAD_ROUTING_MIGRATION_FILE,
+  LEAD_ROUTING_SETTING_KEY,
+  type LeadRoutingDecisionRow,
+} from '@/lib/lead-routing'
 import { requireAdmin } from '@/lib/server-admin-auth'
 import { checkEnvironment } from '@/lib/env'
 import { readClientErrorSummary } from '@/lib/client-error-store'
+import { blurFingerprintsFromStored } from '@/lib/duplicate-depth'
+import { isBlurSchemaMissingError } from '@/lib/gallery-blur'
 import {
   hasDeclaredTrustFields,
   isTrustSchemaMissingError,
@@ -39,6 +50,17 @@ const ADMIN_PROPERTY_SELECT = ADMIN_PROPERTY_BASE_SELECT.replace(
   'owner_id,agent_id,featured,',
   `owner_id,agent_id,${TRUST_ADMIN_SELECT_COLUMNS.join(',')},featured,`,
 )
+
+// Phase 62: also read stored blur placeholders so duplicate detection
+// can use exact pixel-derived fingerprints. Raw placeholders are
+// hashed server-side and stripped (see below); pre-migration the
+// column is absent and the query retries without it.
+const withBlurColumn = (select: string) => select.replace(
+  'cover_image_url,gallery_urls,amenities,',
+  'cover_image_url,gallery_urls,gallery_blur_urls,amenities,',
+)
+const ADMIN_PROPERTY_SELECT_WITH_BLUR = withBlurColumn(ADMIN_PROPERTY_SELECT)
+const ADMIN_PROPERTY_BASE_SELECT_WITH_BLUR = withBlurColumn(ADMIN_PROPERTY_BASE_SELECT)
 
 async function readList(
   source: string,
@@ -134,20 +156,37 @@ export async function GET(request: NextRequest) {
         .select(select)
         .order('updated_at', { ascending: false })
         .limit(200)
-      let result = await runQuery(ADMIN_PROPERTY_SELECT)
+      // Grace chain for the two independently-migrated column groups
+      // (trust fields, gallery blur): drop only what is missing.
+      let result = await runQuery(ADMIN_PROPERTY_SELECT_WITH_BLUR)
+      if (result.error && isBlurSchemaMissingError(result.error)) {
+        result = await runQuery(ADMIN_PROPERTY_SELECT)
+      }
       if (result.error && isTrustSchemaMissingError(result.error)) {
         trustSchemaAvailable = false
-        result = await runQuery(ADMIN_PROPERTY_BASE_SELECT)
+        result = await runQuery(ADMIN_PROPERTY_BASE_SELECT_WITH_BLUR)
+        if (result.error && isBlurSchemaMissingError(result.error)) {
+          result = await runQuery(ADMIN_PROPERTY_BASE_SELECT)
+        }
       }
       if (result.error) {
         warnings.push(`Supabase proprietati: ${result.error.message}`)
         return []
       }
-      return Array.isArray(result.data) ? result.data as unknown as Record<string, unknown>[] : []
+      const rows = Array.isArray(result.data)
+        ? result.data as unknown as Record<string, unknown>[]
+        : []
+      // Hash blur placeholders into exact fingerprints for duplicate
+      // detection and strip the raw data URLs from the payload.
+      return rows.map((row) => {
+        if (!('gallery_blur_urls' in row)) return row
+        const { gallery_blur_urls: rawBlur, ...rest } = row
+        return { ...rest, gallery_blur_fingerprints: blurFingerprintsFromStored(rawBlur) }
+      })
     })(),
     readList('Supabase lead-uri', auth.client
       .from('leads')
-      .select('id,name,email,phone,status,source,score,agent_id,property_id,response_due_at,first_response_at,next_follow_up_at,created_at')
+      .select('id,name,email,phone,status,source,score,agent_id,property_id,zone_interest,response_due_at,first_response_at,next_follow_up_at,created_at')
       .order('created_at', { ascending: false })
       .limit(200), warnings),
     readList('Supabase vizionari', auth.client
@@ -220,6 +259,38 @@ export async function GET(request: NextRequest) {
     )
   }
 
+  // Phase 63 lead routing: probe the decision table to know whether
+  // the rules are actually active. Pre-migration the historical
+  // hardcoded assignment still runs in the database, so the panel
+  // must say the configurable rules are NOT active and refuse saves.
+  const routingDecisionsResult = await auth.client
+    .from('lead_routing_decisions')
+    .select('id,lead_id,trigger_source,outcome,reason,rule_id,rule_name,strategy,agent_id,previous_agent_id,candidate_count,eligible_count,created_at')
+    .order('created_at', { ascending: false })
+    .limit(30)
+  const leadRoutingSchemaAvailable = !routingDecisionsResult.error
+  if (routingDecisionsResult.error && !isLeadRoutingSchemaMissingError(routingDecisionsResult.error)) {
+    warnings.push(`Supabase rutare lead-uri: ${routingDecisionsResult.error.message}`)
+  }
+  const routingSettingResult = await auth.client
+    .from('platform_settings')
+    .select('key,value')
+    .eq('key', LEAD_ROUTING_SETTING_KEY)
+    .maybeSingle()
+  if (routingSettingResult.error && !isLeadSlaSchemaMissingError(routingSettingResult.error)) {
+    warnings.push(`Supabase setari rutare: ${routingSettingResult.error.message}`)
+  }
+  const routingConfigState = leadRoutingConfigFromSetting(
+    routingSettingResult.error
+      ? null
+      : routingSettingResult.data as PlatformSettingRow | null,
+  )
+  const serviceAreas = await readList('Supabase arii agent', auth.client
+    .from('agent_service_areas')
+    .select('agent_id,zone,is_primary,active,max_active_leads,availability_score,conversion_score')
+    .order('zone', { ascending: true })
+    .limit(200), warnings)
+
   const now = Date.now()
   const activeLeadStatuses = new Set(['NEW', 'CONTACTED', 'QUALIFIED', 'VIEWING', 'OFFER', 'CONTRACT'])
   const upcomingStatuses = new Set(['PENDING', 'REQUESTED', 'CONFIRMED', 'CHECKED_IN'])
@@ -232,6 +303,16 @@ export async function GET(request: NextRequest) {
     trustSchemaAvailable,
     leadSlaSchemaAvailable,
     leadResponseTargetMinutes,
+    leadRouting: {
+      schemaAvailable: leadRoutingSchemaAvailable,
+      config: routingConfigState.config,
+      configSource: routingConfigState.source,
+      configErrors: routingConfigState.errors,
+      decisions: (leadRoutingSchemaAvailable && Array.isArray(routingDecisionsResult.data)
+        ? routingDecisionsResult.data
+        : []) as unknown as LeadRoutingDecisionRow[],
+      serviceAreas: serviceAreas as unknown as AdminAgentServiceAreaRow[],
+    },
     contacts,
     newsletters,
     alerts,
@@ -568,6 +649,58 @@ export async function PATCH(request: NextRequest) {
     }
     await writeAudit(auth.client, auth.email, 'SET_LEAD_SLA', 'platform_setting', LEAD_SLA_SETTING_KEY, { minutes })
     return NextResponse.json({ ok: true, minutes })
+  }
+
+  if (action === 'SET_LEAD_ROUTING') {
+    const validation = validateLeadRoutingConfig(body.config)
+    if (!validation.ok) {
+      return NextResponse.json(
+        { error: `Configurație de rutare invalidă: ${validation.errors.join(' ')}` },
+        { status: 400 },
+      )
+    }
+    // Refuse to "save" rules the database cannot apply yet: without
+    // the Phase 63 migration the historical hardcoded assignment
+    // keeps running and a stored config would be a false claim.
+    const probe = await auth.client
+      .from('lead_routing_decisions')
+      .select('id')
+      .limit(1)
+    if (probe.error) {
+      if (isLeadRoutingSchemaMissingError(probe.error)) {
+        return NextResponse.json(
+          { error: `Regulile de rutare nu sunt încă active și nu au fost salvate: migrarea Phase 63 (${LEAD_ROUTING_MIGRATION_FILE}) nu este aplicată în Supabase.` },
+          { status: 503 },
+        )
+      }
+      return NextResponse.json({ error: probe.error.message }, { status: 500 })
+    }
+    const { error } = await auth.client
+      .from('platform_settings')
+      .upsert(
+        {
+          key: LEAD_ROUTING_SETTING_KEY,
+          value: validation.config,
+          updated_by: auth.userId,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'key' },
+      )
+    if (error) {
+      if (isLeadSlaSchemaMissingError(error)) {
+        return NextResponse.json(
+          { error: 'Regulile de rutare nu au fost salvate: tabelul platform_settings nu există încă (migrarea Phase 5 slice 6 neaplicată).' },
+          { status: 503 },
+        )
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    await writeAudit(auth.client, auth.email, 'SET_LEAD_ROUTING', 'platform_setting', LEAD_ROUTING_SETTING_KEY, {
+      routingEnabled: validation.config.enabled,
+      ruleCount: validation.config.rules.length,
+      enabledRuleCount: validation.config.rules.filter((rule) => rule.enabled).length,
+    })
+    return NextResponse.json({ ok: true, config: validation.config })
   }
 
   if (action === 'DELETE_LEGACY') {

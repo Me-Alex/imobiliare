@@ -309,7 +309,9 @@ export function CrmPage() {
     setWorkingId('auto-assign')
     try {
       const changed = await autoAssignLeads()
-      toast.success(`${changed} lead-uri au fost repartizate după zonă, disponibilitate și încărcare.`)
+      toast.success(changed > 0
+        ? `${changed} lead-uri și-au schimbat agentul conform regulilor de rutare; restul au rămas cum erau (motivul fiecărei decizii este în panoul de administrare, după aplicarea migrării Phase 63).`
+        : 'Niciun lead nu și-a schimbat agentul: rutarea poate fi dezactivată, fără agent eligibil sau fără reguli potrivite. Solicitările fără agent rămân fără agent.')
       await load()
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Repartizarea automată nu a putut fi executată.')

@@ -56,8 +56,11 @@ describe('normalization', () => {
   })
 
   it('photo identity ignores resize query params, rejects data URLs', () => {
+    // Phase 62: canonical identity preserves path case (storage paths
+    // are case-sensitive) and unifies storage public/render/signed
+    // variants — see duplicate-depth.test.ts.
     expect(normalizePhotoUrl('https://CDN.example.ro/A.jpg?w=800')).toBe(
-      'https://cdn.example.ro/a.jpg',
+      'https://cdn.example.ro/A.jpg',
     )
     expect(normalizePhotoUrl('data:image/png;base64,xyz')).toBeNull()
     expect(normalizePhotoUrl('  ')).toBeNull()
@@ -333,5 +336,13 @@ describe('buildDataQualityReport', () => {
     expect(report.counts.stale).toBe(2)
     expect(report.counts.missingTrust).toBe(2)
     expect(report.demoSuspectedCount).toBe(0)
+    expect(report.duplicateClusters).toEqual([])
+    expect(report.photoCoverage).toEqual({
+      scanned: 2,
+      withPhotoIdentity: 2,
+      withBlurFingerprint: 0,
+      insufficient: 0,
+    })
+    expect(report.demoPhotoCoverage.scanned).toBe(0)
   })
 })

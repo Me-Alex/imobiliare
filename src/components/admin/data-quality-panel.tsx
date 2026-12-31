@@ -26,11 +26,17 @@ import {
   parseDismissals,
   photoUrlSet,
   serializeDismissals,
+  trustCompleteness,
   type DataQualityReport,
   type DuplicateDismissal,
   type DuplicatePair,
 } from '@/lib/data-quality'
 import { suspectedDemoReasons } from '@/lib/demo-detection'
+import {
+  buildMergeSuggestion,
+  comparePhotoFingerprints,
+  shortFingerprint,
+} from '@/lib/duplicate-depth'
 import { fetchManagedPropertyById, toManagedUserProperty } from '@/lib/managed-properties'
 import type { UserProperty } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -54,6 +60,12 @@ function fieldValue(value: number | string | null | undefined, suffix = ''): str
  * flows: open the public page, edit via EditPropertyDialog, unpublish
  * via the admin UPDATE_PROPERTY action (parent confirms). Dismissing
  * a duplicate pair is browser-local and labelled as such.
+ *
+ * Phase 62 depth: per-pair photo fingerprint comparison (canonical
+ * URL identity set + exact blur-placeholder hashes where stored —
+ * explicitly NOT a perceptual hash), clusters of 3+ copies, and an
+ * advisory merge suggestion (suggested keeper + field plan + manual
+ * steps). The suggestion executes nothing.
  */
 export function DataQualityPanel({
   report,
@@ -176,13 +188,16 @@ export function DataQualityPanel({
     </div>
   )
 
-  const listingCard = (property: AdminPropertyRow) => {
+  const listingCard = (property: AdminPropertyRow, keeperBadge = false) => {
     const demoReasons = suspectedDemoReasons(property)
     return (
       <div key={property.id} className="min-w-0 rounded-xl border p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p className="min-w-0 text-sm font-semibold">{property.title}</p>
-          <StatusBadge status={property.status} />
+          <span className="flex flex-wrap gap-1.5">
+            {keeperBadge ? <Badge variant="outline">sugerat ca anunț principal</Badge> : null}
+            <StatusBadge status={property.status} />
+          </span>
         </div>
         {demoReasons.length > 0 ? (
           <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
@@ -210,6 +225,14 @@ export function DataQualityPanel({
     const a = byId.get(pair.aId)
     const b = byId.get(pair.bId)
     if (!a || !b) return null
+    const photoComparison = comparePhotoFingerprints(a, b)
+    const suggestion = buildMergeSuggestion(a, b, {
+      trustPercentA: trustSchemaAvailable ? trustCompleteness(a).percent : null,
+      trustPercentB: trustSchemaAvailable ? trustCompleteness(b).percent : null,
+    })
+    const keeper = suggestion.suggestedKeeperId
+      ? byId.get(suggestion.suggestedKeeperId)
+      : undefined
     return (
       <li key={pair.key} className="space-y-3 rounded-2xl border p-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -249,9 +272,57 @@ export function DataQualityPanel({
             <li key={signal.id}>{signal.detail}</li>
           ))}
         </ul>
+        <div className="rounded-xl border border-dashed p-3 text-xs leading-5 text-muted-foreground">
+          <p>
+            <strong className="text-foreground">Amprentă foto:</strong> {photoComparison.summary}{' '}
+            Amprente galerie (URL canonic): {shortFingerprint(photoComparison.a.galleryFingerprint)} vs{' '}
+            {shortFingerprint(photoComparison.b.galleryFingerprint)}
+            {photoComparison.sameCover ? '; aceeași fotografie de copertă' : ''}.
+            Amprenta e calculată din URL-uri canonice și, unde există, din miniatura blur
+            generată la încărcare — <strong>nu este hash perceptual</strong>: aceeași fotografie
+            reîncărcată cu alt URL sau altă miniatură nu este detectată.
+          </p>
+        </div>
+        <div className="rounded-xl border p-3 text-xs leading-5">
+          <p className="font-semibold">
+            Sugestie de fuziune (doar sugestie — nimic nu se îmbină automat)
+          </p>
+          {keeper ? (
+            <p className="mt-1 text-muted-foreground">
+              Anunț principal sugerat: <strong className="text-foreground">„{keeper.title}”</strong>{' '}
+              (scor de păstrare {Math.max(suggestion.keeperScoreA, suggestion.keeperScoreB)} vs{' '}
+              {Math.min(suggestion.keeperScoreA, suggestion.keeperScoreB)}):{' '}
+              {suggestion.reasons.join('; ')}.
+            </p>
+          ) : (
+            <p className="mt-1 text-muted-foreground">{suggestion.reasons.join(' ')}</p>
+          )}
+          {suggestion.fieldPlan.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-muted-foreground">
+              {suggestion.fieldPlan.map((item) => (
+                <li key={item.field}>
+                  <strong className="text-foreground">{item.label}:</strong>{' '}
+                  {item.action === 'keep'
+                    ? 'păstrează din principal'
+                    : item.action === 'fill-from-other'
+                      ? 'completează din celălalt'
+                      : item.action === 'conflict'
+                        ? 'conflict — alegere manuală'
+                        : 'lipsește din ambele'}
+                  {' — '}{item.detail}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <ol className="mt-2 list-inside list-decimal space-y-1 text-muted-foreground">
+            {suggestion.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
         <div className="grid gap-3 md:grid-cols-2">
-          {listingCard(a)}
-          {listingCard(b)}
+          {listingCard(a, suggestion.suggestedKeeperId === a.id)}
+          {listingCard(b, suggestion.suggestedKeeperId === b.id)}
         </div>
       </li>
     )
@@ -309,11 +380,32 @@ export function DataQualityPanel({
                 același URL, preț, suprafață, titlu) — detaliul fiecărui semnal e afișat pe
                 pereche. Același bloc cu apartamente diferite poate apărea aici; respingerea ca
                 fals pozitiv se salvează <strong>doar în acest browser</strong> (nu există tabel
-                de respingeri), iar editarea unui anunț readuce perechea în coadă.
+                de respingeri), iar editarea unui anunț readuce perechea în coadă. Acoperire
+                amprentă foto în scanare (fără suspectele demo): n={report.photoCoverage.scanned}{' '}
+                anunțuri, {report.photoCoverage.withPhotoIdentity} cu identitate foto,{' '}
+                {report.photoCoverage.withBlurFingerprint} cu miniatură blur stocată,{' '}
+                {report.photoCoverage.insufficient} fără date foto suficiente pentru comparație.
                 {duplicateSplit.dismissed.length > 0
                   ? ` ${duplicateSplit.dismissed.length} perechi respinse local.`
                   : ''}
               </p>
+              {report.duplicateClusters.length > 0 ? (
+                <div className="rounded-xl border border-dashed p-3 text-xs leading-5 text-muted-foreground">
+                  <p className="font-semibold text-foreground">
+                    Grupuri de copii (3+ anunțuri legate prin perechi din coadă)
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {report.duplicateClusters.map((cluster) => (
+                      <li key={cluster.memberIds.join('::')}>
+                        n={cluster.memberIds.length} anunțuri, scor maxim {cluster.maxScore}/100:{' '}
+                        {cluster.memberIds
+                          .map((id) => byId.get(id)?.title ?? id)
+                          .join(' · ')}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               {duplicateSplit.dismissed.length > 0 ? (
                 <Button variant="link" size="sm" className="px-0" onClick={() => setShowDismissed((value) => !value)}>
                   {showDismissed ? 'Arată coada activă' : `Arată respinsele local (${duplicateSplit.dismissed.length})`}

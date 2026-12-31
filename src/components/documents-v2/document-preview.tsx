@@ -322,7 +322,7 @@ interface EditableFieldProps {
 }
 
 const INPUT_CLASS =
-  'block w-full min-w-0 border-0 bg-transparent px-0 py-0.5 text-[0.82rem] text-foreground/90 placeholder:text-muted-foreground/40 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60'
+  'block w-full min-w-0 border-0 bg-transparent px-0 py-0.5 text-[0.82rem] text-foreground/90 placeholder:text-muted-foreground/40 rounded-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60'
 
 function EditableField({ field, value, onChange, onFocus, onBlur }: EditableFieldProps) {
   const id = `doc-${field.key}`

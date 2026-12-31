@@ -219,13 +219,12 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
 
   return (
     <div className="relative bg-muted">
+      {/* Pointer-only expand affordance: keyboard users use the
+          expand button below (a focusable role=button wrapper here
+          nested interactive elements inside each other). */}
       <div
         className="aspect-video sm:aspect-[16/9] relative overflow-hidden cursor-zoom-in"
         onClick={() => onExpand(currentImage)}
-        role="button"
-        tabIndex={0}
-        aria-label="Expandeaza galeria"
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(currentImage) } }}
       >
         <FallbackImage loading="eager" decoding="async"
           src={images[currentImage] || coverImage}
@@ -234,9 +233,9 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
         />
         {/* Expand button */}
         <button
-          className="absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/80 dark:bg-black/60 backdrop-blur-sm border-0 hover:bg-white dark:hover:bg-black/80 transition-colors shadow-sm"
+          className="absolute bottom-3 left-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 dark:bg-black/60 backdrop-blur-sm border-0 hover:bg-white dark:hover:bg-black/80 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={(e) => { e.stopPropagation(); onExpand(currentImage) }}
-          aria-label="Expandeaza"
+          aria-label="Extinde galeria"
         >
           <Maximize2 className="h-4 w-4" />
         </button>
@@ -247,7 +246,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
               size="icon"
               className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
               onClick={prevImage}
-              aria-label="Imaginea anterioara"
+              aria-label="Imaginea anterioară"
             >
               <ChevronLeft className="h-5 w-5" />
             </Button>
@@ -256,7 +255,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
               size="icon"
               className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
               onClick={nextImage}
-              aria-label="Imaginea urmatoare"
+              aria-label="Imaginea următoare"
             >
               <ChevronRight className="h-5 w-5" />
             </Button>
@@ -275,7 +274,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
             <button
               key={i}
               onClick={() => setCurrentImage(i)}
-              className={`transition-all duration-300 rounded-full ${
+              className={`transition-all duration-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
                 i === currentImage
                   ? 'w-6 h-2 bg-primary'
                   : 'w-2 h-2 bg-muted-foreground/30 hover:bg-muted-foreground/50'
@@ -293,7 +292,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
               onClick={() => setCurrentImage(i)}
               aria-label={`Afișează fotografia ${i + 1}`}
               aria-current={i === currentImage}
-              className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
+              className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
               <FallbackImage loading="lazy" decoding="async" src={img} alt="" className="w-full h-full object-cover" />
             </button>

@@ -43,3 +43,45 @@ Added in Phase 28:
 Not done / not claimed: no full WCAG audit or screen-reader pass was
 performed; gallery/detail photos are not yet covered by reduced-data;
 polygon drawing has no keyboard equivalent.
+
+## Phase 67 — keyboard shortcuts + focus order (round 3)
+
+- **Shortcuts help** (`keyboard-shortcuts.tsx`, registry in
+  `src/lib/keyboard-shortcuts.ts`): the dialog renders the same
+  registry the global handler matches against, so help and behaviour
+  cannot drift. Global single keys: `?` help, `/` search field (when
+  the page has one; otherwise the key is left to the browser),
+  `H`/`P`/`Z`/`F` navigation (focus lands on the main landmark).
+  They never fire while typing (input/textarea/select/
+  contentEditable/textbox/combobox/slider/spinbutton), with
+  Ctrl/Meta/Alt, on key repeat/IME composition, or while a dialog,
+  menu or listbox is open. They can be disabled entirely in the help
+  dialog (persisted in this browser only); the footer button
+  "Scurtături de tastatură" still opens the help. Context shortcuts
+  listed (lightbox/gallery arrows + Esc, home-search suggestions,
+  dialog Esc, Leaflet map arrows/zoom) are the ones those components
+  already implement — verified in code, not aspirational.
+- **Focus-order fixes**: catalog split view no longer swaps list/map
+  visual order against DOM order on mobile; dialog/form footers no
+  longer use `flex-col-reverse` (mobile visual order now matches tab
+  order); cookie banner moved early in DOM order (after the skip
+  link) instead of after the footer; notifications desktop popover
+  is a labelled dialog that takes focus on open and restores it to
+  the opener on close; back-to-top (floating + footer) moves focus
+  to `#main-content` instead of dropping it when the button
+  unmounts; property-detail gallery no longer nests buttons inside a
+  focusable `role="button"` wrapper (expand button is the keyboard
+  path); visible focus rings added where focus was invisible
+  (document-preview editable fields, tabs content, form-section
+  targets, gallery dots/thumbnails/expand).
+- **Guard tests**: no positive `tabindex`, no order/reverse
+  utilities, no `focus:ring-0`, skip-link ordering in the shell
+  (`focus-order-inventory.test.ts`); registry uniqueness, help/
+  handler parity and all shortcut guards (`keyboard-shortcuts.test.ts`).
+
+Not done / not claimed: this was a static audit — no browser,
+screen-reader or 200%-zoom verification was performed in the
+sandbox. Fixed-position chrome (mobile bottom nav, chat launcher)
+still sits late in tab order by design (it duplicates header
+navigation); standalone non-platform routes (e.g. `/en/*`, guides)
+do not mount the global shortcuts.

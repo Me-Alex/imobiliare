@@ -1,4 +1,8 @@
 import type { AccountRole } from '@/lib/account-roles'
+import type {
+  LeadRoutingConfig,
+  LeadRoutingDecisionRow,
+} from '@/lib/lead-routing'
 
 export const ADMIN_PROPERTY_STATUSES = ['DRAFT', 'PUBLISHED', 'SOLD', 'RENTED', 'ARCHIVED'] as const
 export type AdminPropertyStatus = (typeof ADMIN_PROPERTY_STATUSES)[number]
@@ -66,6 +70,10 @@ export interface AdminPropertyRow {
   lng: number | string | null
   cover_image_url: string | null
   gallery_urls: string[] | string | null
+  // Exact blur-placeholder fingerprints (Phase 62), computed server-side
+  // by the dashboard route from gallery_blur_urls; raw placeholders are
+  // stripped before the payload leaves the server. Absent pre-migration.
+  gallery_blur_fingerprints?: (string | null)[] | null
   amenities: string[] | string | null
   owner_id: string | null
   agent_id: string | null
@@ -123,10 +131,21 @@ export interface AdminLeadRow {
   score: number
   agent_id: string | null
   property_id: string | null
+  zone_interest?: string | null
   response_due_at: string | null
   first_response_at?: string | null
   next_follow_up_at: string | null
   created_at: string
+}
+
+export interface AdminAgentServiceAreaRow {
+  agent_id: string
+  zone: string
+  is_primary: boolean
+  active: boolean
+  max_active_leads: number
+  availability_score: number | string
+  conversion_score: number | string
 }
 
 export interface AdminAppointmentRow {
@@ -228,6 +247,23 @@ export interface AdminDashboardData {
   leadSlaSchemaAvailable?: boolean
   /** Configured first-response target for new leads, in minutes. */
   leadResponseTargetMinutes?: number
+  /**
+   * Lead routing rules (Phase 63). schemaAvailable=false until the
+   * Phase 63 migration is applied: the panel then says the rules are
+   * not active and saving is refused. decisions are the most recent
+   * real audit rows (bounded); serviceAreas are the real candidate
+   * rows the rules choose from (bounded, see statsBasis-style note in
+   * the panel). Workload is derived from the bounded leads window and
+   * labelled as such, never presented as a full-table count.
+   */
+  leadRouting?: {
+    schemaAvailable: boolean
+    config: LeadRoutingConfig
+    configSource: 'stored' | 'default' | 'invalid'
+    configErrors: string[]
+    decisions: LeadRoutingDecisionRow[]
+    serviceAreas: AdminAgentServiceAreaRow[]
+  }
   contacts: AdminContact[]
   newsletters: AdminNewsletter[]
   alerts: AdminPriceAlert[]

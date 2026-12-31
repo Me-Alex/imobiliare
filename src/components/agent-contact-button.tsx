@@ -3,7 +3,11 @@
 import { useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
+import dynamic from 'next/dynamic'
+
+// Phase 68: the dialog pulls zod + react-hook-form; load it only when a
+// visitor actually asks to contact the agent, not with the profile page.
+const ContactFormDialog = dynamic(() => import('@/components/dialogs/contact-form-dialog').then((m) => m.ContactFormDialog))
 
 /**
  * Contact entry point on a public agent profile. Reuses the existing
@@ -19,18 +23,21 @@ export function AgentContactButton({
   agentName: string
 }) {
   const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
   return (
     <>
-      <Button className="h-11 gap-2" onClick={() => setOpen(true)}>
+      <Button className="h-11 gap-2" onClick={() => { setMounted(true); setOpen(true) }}>
         <MessageSquare className="h-4 w-4" aria-hidden="true" />
         Contactează agentul
       </Button>
-      <ContactFormDialog
-        open={open}
-        onOpenChange={setOpen}
-        agentId={agentId}
-        agentName={agentName}
-      />
+      {mounted ? (
+        <ContactFormDialog
+          open={open}
+          onOpenChange={setOpen}
+          agentId={agentId}
+          agentName={agentName}
+        />
+      ) : null}
     </>
   )
 }

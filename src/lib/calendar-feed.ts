@@ -23,6 +23,7 @@ import {
   BUCHAREST_VTIMEZONE_LINES,
   escapeIcsText,
   foldIcsLine,
+  viewingValarmLines,
 } from './viewing-day-planner'
 
 export const CALENDAR_FEED_TOKEN_PREFIX = 'hqs_cal_'
@@ -35,7 +36,10 @@ export const CALENDAR_FEED_HONESTY =
   + 'nu ajung înapoi aici, iar revocarea oprește încărcările viitoare, '
   + 'nu copiile deja descărcate. Oricine are linkul vede programul de '
   + 'vizionări (proprietate, adresă înregistrată, status) — fără date '
-  + 'de contact ale clienților.'
+  + 'de contact ale clienților. Evenimentele conțin alarme cu o zi și '
+  + 'cu o oră înainte, dar multe aplicații ignoră alarmele din '
+  + 'calendarele abonate — verifică în aplicația ta; HQS nu trimite '
+  + 'mementouri automate.'
 
 const TOKEN_RE = /^hqs_cal_[A-Za-z0-9_-]{43}$/
 
@@ -159,18 +163,21 @@ export function buildCalendarFeedIcs(
     }
     lines.push(`DTSTART;TZID=${VIEWING_TIME_ZONE}:${icsLocal(start)}`)
     lines.push(`DTEND;TZID=${VIEWING_TIME_ZONE}:${icsLocal(end)}`)
-    lines.push(`SUMMARY:${escapeIcsText(
-      `Vizionare: ${event.propertyTitle}${pending ? ' (în așteptare)' : ''}`,
-    )}`)
+    const summary = `Vizionare: ${event.propertyTitle}${pending ? ' (în așteptare)' : ''}`
+    lines.push(`SUMMARY:${escapeIcsText(summary)}`)
     lines.push(`STATUS:${pending ? 'TENTATIVE' : 'CONFIRMED'}`)
     if (event.location?.trim()) {
       lines.push(`LOCATION:${escapeIcsText(event.location.trim())}`)
     }
     lines.push(`DESCRIPTION:${escapeIcsText(
-      pending
-        ? 'Solicitare în așteptare — neconfirmată. Ore Europe/Bucharest.'
-        : 'Vizionare confirmată. Ore Europe/Bucharest.',
+      (pending
+        ? 'Solicitare în așteptare — neconfirmată. Ore Europe/Bucharest. '
+        : 'Vizionare confirmată. Ore Europe/Bucharest. ')
+      + 'Alarmele (cu o zi și cu o oră înainte) le afișează aplicația '
+      + 'de calendar, dacă le acceptă pentru calendare abonate; HQS nu '
+      + 'trimite mementouri automate.',
     )}`)
+    lines.push(...viewingValarmLines(summary))
     lines.push('END:VEVENT')
     included += 1
   }

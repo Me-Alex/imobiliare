@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react'
 import { useTheme } from 'next-themes'
-import { ArrowRight, Bell, Check, Download, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
+import { ArrowRight, Bell, Check, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
 import { proposeAgentSlug } from '@/lib/public-agents'
 import { TenantProfilePanel } from '@/components/account/tenant-profile-panel'
+import { DataRightsPanel } from '@/components/account/data-rights-panel'
 import { AgentApiPanel } from '@/components/account/agent-api-panel'
 import {
   NOTIFICATION_PREFERENCE_ROWS,
@@ -180,15 +181,6 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
       setLocaleBusy(false)
     }
   }
-  const exportProfile = () => {
-    const blob = new Blob([JSON.stringify({ profile, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'hqs-profilul-meu.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
 
   return (
     <div lang={locale} className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
@@ -337,9 +329,7 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                     </div>
                   </div>
                 )}
-                <div className="mt-8 border-t pt-6"><h3 className="font-medium">O copie a profilului tău</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Descarcă datele de contact și preferințele salvate, într-un fișier JSON. Documentele și anunțurile nu sunt incluse.</p>
-                  <Button type="button" variant="outline" className="mt-4 min-h-11 gap-2" onClick={exportProfile}><Download className="h-4 w-4" aria-hidden="true" />Descarcă profilul</Button></div>
+                <DataRightsPanel locale={locale} />
               </TabsContent>
             </Tabs>
 
