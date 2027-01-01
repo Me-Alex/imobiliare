@@ -18,6 +18,7 @@ import { useCatalogUrlSync } from '@/hooks/use-catalog-url-sync'
 import { CommutePanel, useCommuteResults } from '@/components/property/commute-panel'
 import { applyCommuteMulti, commuteSortModeForSort, isCommuteSort } from '@/lib/commute'
 import { emitFunnelEvent } from '@/lib/funnel-client'
+import { applyDerivedFilters, derivedFilterLabels, derivedFiltersActive } from '@/lib/catalog-derived-filters'
 
 // Leaflet + map UI load only when a map/split view is actually shown;
 // the list-only catalog never downloads the map bundle.
@@ -70,6 +71,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     commuteDestination2, setCommuteDestination2,
     commuteMaxMinutes2, setCommuteMaxMinutes2,
     commuteFilterMode, setCommuteFilterMode,
+    maxPricePerRoom, maxPricePerSqm, maxTotalMonthlyCost,
   } = useAppStore()
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
@@ -86,7 +88,9 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   const showMap = mapViewMode || splitViewMode
   // Map, split and area-filtered lists need every match at once so the
   // pins, the cards and the bounds/radius filter all agree.
-  const needsAllProperties = showMap || areaFilterActive || commuteDestination !== null
+  const derivedFilters = { maxPricePerRoom, maxPricePerSqm, maxTotalMonthlyCost }
+  const derivedActive = derivedFiltersActive(derivedFilters)
+  const needsAllProperties = showMap || areaFilterActive || commuteDestination !== null || derivedActive
 
   // Build filters for the all-properties query (non-paginated)
   const mapFilters: QueryPropertyFilters = {}
@@ -115,7 +119,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
   )
   const commute = useCommuteResults(areaProperties, commuteDestination, commuteDestination2)
   const commuteReady = commute.status === 'ready'
-  const displayProperties = useMemo(
+  const commuteProperties = useMemo(
     () => commuteDestination && commuteReady
       ? applyCommuteMulti(areaProperties, commute.results, commute.results2, {
           maxMinutes: commuteMaxMinutes,
@@ -127,6 +131,14 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
     [areaProperties, commuteDestination, commuteReady, commute.results, commute.results2,
       commuteMaxMinutes, commuteMaxMinutes2, commuteFilterMode, sort],
   )
+  // Phase 111: derived caps apply over the full matching set; listings
+  // whose value is unknown are excluded and counted for the label below.
+  const derived = useMemo(
+    () => applyDerivedFilters(commuteProperties, derivedFilters),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commuteProperties, maxPricePerRoom, maxPricePerSqm, maxTotalMonthlyCost],
+  )
+  const displayProperties = derived.properties
 
   const handlePinSelect = useCallback((id: string) => {
     setHighlightedId(id)
@@ -202,7 +214,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
         overrideProperties={displayProperties}
         commuteResults={commuteDestination && commuteReady ? commute.results : undefined}
         commuteResults2={commuteDestination && commuteReady ? commute.results2 : undefined}
-        overrideTotal={allProperties?.length ?? areaProperties.length}
+        overrideTotal={derivedActive ? displayProperties.length : (allProperties?.length ?? areaProperties.length)}
         layout={layout}
         areaOrCommuteActive={areaFilterActive || commuteDestination !== null}
         highlightedId={highlightedId}
@@ -222,6 +234,15 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
 
       <PageContainer as="section" className="py-6 sm:py-8">
         <PropertyFilters onSaveSearch={onSaveSearch} />
+        {derivedActive && (
+          <p className="mt-3 text-sm text-muted-foreground" role="status">
+            Filtre calculate: {derivedFilterLabels(derivedFilters).join(' · ')}.
+            {derived.excludedUnknown > 0 && (
+              <> {derived.excludedUnknown} {derived.excludedUnknown === 1 ? 'anunț a fost exclus' : 'anunțuri au fost excluse'} pentru că valoarea necesară nu este declarată (camere, suprafață sau costuri lunare în aceeași monedă) — nu le-am estimat.</>
+            )}
+            {maxTotalMonthlyCost !== null && ' Costul lunar total se aplică doar închirierilor cu costuri lunare declarate.'}
+          </p>
+        )}
         <div className="mt-4">
           <CommutePanel
             destination={commuteDestination}
@@ -257,7 +278,7 @@ export function ProprietatiPage({ onSaveSearch }: ProprietatiPageProps) {
               {mapPanel('h-[420px] sm:h-[560px]')}
               {areaList('full')}
             </div>
-          ) : areaFilterActive || commuteDestination ? (
+          ) : areaFilterActive || commuteDestination || derivedActive ? (
             <div key="area-list">{areaList('full')}</div>
           ) : (
             <div key="grid">

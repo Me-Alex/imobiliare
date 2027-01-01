@@ -12,6 +12,7 @@ import {
   type CompareContext,
 } from '@/lib/shortlist'
 import type { Property } from '@/lib/types'
+import { FallbackImage } from '@/components/property/fallback-image'
 
 interface CompareTableProps {
   properties: Property[]
@@ -46,7 +47,7 @@ export function CompareTable({ properties, contexts, onRemove }: CompareTablePro
           return (
             <div key={property.id} className="overflow-hidden rounded-lg border bg-card">
               <div className="relative aspect-video">
-                <img loading="lazy" decoding="async" src={coverImage} alt={property.title} className="h-full w-full object-cover" />
+                <FallbackImage variant="card" sizes="(min-width: 768px) 33vw, 100vw" loading="lazy" decoding="async" src={coverImage} alt={property.title} className="h-full w-full object-cover" />
                 {onRemove && (
                   <Button
                     variant="secondary"

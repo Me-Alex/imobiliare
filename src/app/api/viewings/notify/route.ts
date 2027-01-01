@@ -12,10 +12,19 @@ import {
 } from '@/lib/quiet-hours'
 import { requireAuthenticatedAccount } from '@/lib/server-admin-auth'
 import { isAvailabilityMissingError } from '@/lib/viewing-availability'
+import {
+  isViewingNotifyEvent, viewingEventMatchesStatus, viewingNotifyDedupeKey,
+  type ViewingNotifyEvent,
+} from '@/lib/viewing-reschedule'
 
 export const dynamic = 'force-dynamic'
 
-const bodySchema = z.object({ appointmentId: z.string().uuid() })
+const bodySchema = z.object({
+  appointmentId: z.string().uuid(),
+  // Phase 106: cancel/reschedule fan-out shares this route; absent =
+  // the original new-request event (back-compatible).
+  event: z.enum(['requested', 'rescheduled', 'cancelled']).optional(),
+})
 
 /** Only fresh requests fan out; replays of old ids are a no-op. */
 const NOTIFY_WINDOW_MS = 10 * 60 * 1000
@@ -23,6 +32,7 @@ const NOTIFY_WINDOW_MS = 10 * 60 * 1000
 interface AppointmentNotifyRow {
   id: string
   client_id: string | null
+  client_email: string | null
   property_id: string | null
   property_title: string | null
   staff_reference: string | null
@@ -30,6 +40,7 @@ interface AppointmentNotifyRow {
   status: string
   start_at: string | null
   created_at: string
+  updated_at: string | null
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -65,39 +76,71 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Date invalide.' }, { status: 400 })
   }
   const { appointmentId } = parsed.data
+  const event: ViewingNotifyEvent = isViewingNotifyEvent(parsed.data.event)
+    ? parsed.data.event
+    : 'requested'
 
   const appointmentResult = await account.client
     .from('appointments')
-    .select('id,client_id,property_id,property_title,staff_reference,staff_name,status,start_at,created_at')
+    .select('id,client_id,client_email,property_id,property_title,staff_reference,staff_name,status,start_at,created_at,updated_at')
     .eq('id', appointmentId)
     .maybeSingle()
   if (appointmentResult.error) {
     return NextResponse.json({ error: 'Verificarea cererii a eșuat.' }, { status: 503 })
   }
   const appointment = (appointmentResult.data ?? null) as unknown as AppointmentNotifyRow | null
-  if (!appointment || appointment.client_id !== account.userId) {
+  if (!appointment) {
     return NextResponse.json({ error: 'Cererea nu a fost găsită.' }, { status: 404 })
   }
-  const createdAt = Date.parse(appointment.created_at)
-  if (!Number.isFinite(createdAt) || Date.now() - createdAt > NOTIFY_WINDOW_MS) {
+  // Actor: the owning client, or agency staff (verified from the
+  // caller's own profile row). Anyone else who can merely read the
+  // row under RLS (e.g. the property owner) cannot trigger fan-out.
+  let actor: 'client' | 'agency' | null = null
+  if (appointment.client_id === account.userId) {
+    actor = 'client'
+  } else if (event !== 'requested') {
+    const profileResult = await account.client
+      .from('profiles')
+      .select('role')
+      .eq('id', account.userId)
+      .maybeSingle()
+    const role = (profileResult.data as { role?: string } | null)?.role
+    if (role === 'AGENT' || role === 'ADMIN') actor = 'agency'
+  }
+  if (!actor) {
+    return NextResponse.json({ error: 'Cererea nu a fost găsită.' }, { status: 404 })
+  }
+  // Freshness + stored-state match: replays and claims the database
+  // does not show are no-ops, never notifications.
+  const referenceAt = Date.parse(
+    event === 'requested' ? appointment.created_at : (appointment.updated_at ?? ''),
+  )
+  if (!Number.isFinite(referenceAt) || Date.now() - referenceAt > NOTIFY_WINDOW_MS) {
     return NextResponse.json({ status: 'stale', notified: 0 })
   }
-  if (!['PENDING', 'REQUESTED'].includes(appointment.status)) {
-    return NextResponse.json({ status: 'not_pending', notified: 0 })
+  if (!viewingEventMatchesStatus(event, appointment.status)) {
+    return NextResponse.json({ status: 'state_mismatch', notified: 0 })
   }
 
-  const recipientsResult = await account.client.rpc('viewing_notify_recipients', {
-    p_appointment_id: appointmentId,
-  })
-  if (recipientsResult.error) {
-    if (isAvailabilityMissingError(recipientsResult.error)) {
-      return NextResponse.json({ status: 'unavailable', notified: 0 })
+  let recipients: string[] = []
+  if (actor === 'agency') {
+    // Staff changed it: notify the client at the address on the row
+    // (server-side only; never returned to the caller).
+    recipients = appointment.client_email ? [appointment.client_email] : []
+  } else {
+    const recipientsResult = await account.client.rpc('viewing_notify_recipients', {
+      p_appointment_id: appointmentId,
+    })
+    if (recipientsResult.error) {
+      if (isAvailabilityMissingError(recipientsResult.error)) {
+        return NextResponse.json({ status: 'unavailable', notified: 0 })
+      }
+      return NextResponse.json({ error: 'Destinatarii nu au putut fi verificați.' }, { status: 503 })
     }
-    return NextResponse.json({ error: 'Destinatarii nu au putut fi verificați.' }, { status: 503 })
+    recipients = ((recipientsResult.data ?? []) as Array<{ email: string }>)
+      .map((row) => row.email)
+      .filter(Boolean)
   }
-  const recipients = ((recipientsResult.data ?? []) as Array<{ email: string }>)
-    .map((row) => row.email)
-    .filter(Boolean)
   if (recipients.length === 0) {
     return NextResponse.json({ status: 'no_recipients', notified: 0 })
   }
@@ -108,10 +151,20 @@ export async function POST(request: NextRequest) {
   }
 
   const propertyTitle = appointment.property_title || 'o proprietate'
-  const title = 'Cerere nouă de vizionare'
-  const message = appointment.staff_reference
-    ? `Un client a cerut o vizionare pentru ${propertyTitle}. Cererea așteaptă confirmarea ta.`
-    : `Un client a cerut o vizionare pentru ${propertyTitle}, fără agent alocat. Cererea așteaptă confirmare.`
+  const title = event === 'requested'
+    ? 'Cerere nouă de vizionare'
+    : event === 'rescheduled' ? 'Vizionare reprogramată' : 'Vizionare anulată'
+  const message = event === 'requested'
+    ? appointment.staff_reference
+      ? `Un client a cerut o vizionare pentru ${propertyTitle}. Cererea așteaptă confirmarea ta.`
+      : `Un client a cerut o vizionare pentru ${propertyTitle}, fără agent alocat. Cererea așteaptă confirmare.`
+    : event === 'rescheduled'
+      ? actor === 'client'
+        ? `Clientul a reprogramat vizionarea pentru ${propertyTitle}. Noul interval așteaptă reconfirmarea agenției.`
+        : `Agenția a reprogramat vizionarea pentru ${propertyTitle}. Verifică noul interval în contul tău.`
+      : actor === 'client'
+        ? `Clientul a anulat vizionarea pentru ${propertyTitle}. Intervalul a fost eliberat.`
+        : `Agenția a anulat vizionarea pentru ${propertyTitle}. Motivul este consemnat în contul tău.`
   const emailConfigured = emailDeliveryState(process.env).configured
   const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '')
   const viewingsUrl = siteBase ? `${siteBase}/cont/vizionari` : '/cont/vizionari'
@@ -153,10 +206,14 @@ export async function POST(request: NextRequest) {
             alertId: appointment.id,
             propertyId: appointment.property_id ?? '',
             propertySlug: '',
-            kind: 'viewing_request',
+            kind: event === 'requested' ? 'viewing_request' : 'viewing_update',
             title,
             message,
-            dedupeKey: `viewing:${appointment.id}:${email.toLowerCase()}`,
+            dedupeKey: event === 'requested'
+              ? `viewing:${appointment.id}:${email.toLowerCase()}`
+              : viewingNotifyDedupeKey(
+                appointment.id, event, appointment.updated_at ?? '', email,
+              ),
             emailStatus: record.emailStatus,
             emailError: record.emailError,
           },
@@ -182,10 +239,12 @@ export async function POST(request: NextRequest) {
           '',
           `Deschide vizionările: ${viewingsUrl}`,
           '',
-          'Primești acest email pentru că ești agent HQS Imobiliare.',
+          actor === 'agency'
+            ? 'Primești acest email pentru că ai o programare la HQS Imobiliare.'
+            : 'Primești acest email pentru că ești agent HQS Imobiliare.',
         ].join('\n'),
-        template: 'viewing_request',
-        metadata: { appointmentId: appointment.id },
+        template: event === 'requested' ? 'viewing_request' : 'viewing_update',
+        metadata: { appointmentId: appointment.id, event },
       })
       const emailStatus =
         result.status === 'SENT'

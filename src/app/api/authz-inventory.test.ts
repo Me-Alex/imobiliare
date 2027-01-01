@@ -32,6 +32,8 @@ const CLASSIFICATION: Record<string, Classification> = {
   'admin/agent-reviews/route.ts': 'admin',
   'admin/audit-log/route.ts': 'admin',
   'admin/dashboard/route.ts': 'admin',
+  // Phase 117: admin duplicate merge execution (dry-run + execute).
+  'admin/duplicate-merge/route.ts': 'admin',
   // Phase 87: admin funnel aggregates (counts + denominators only).
   'admin/funnel/route.ts': 'admin',
   // Phase 82: admin moderation queue/decisions.

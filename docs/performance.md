@@ -33,3 +33,27 @@ node scripts/check-bundle-budgets.mjs
 The script exits non-zero on any violation or when no build output exists;
 it never silently passes. It is not wired into CI yet (workflow files are
 edited manually); run it after a production build.
+
+## Responsive listing images (Phase 118)
+
+Audit: `next/image` runs `unoptimized: true` (no optimizer on the
+Cloudflare Worker), so the card's `sizes` prop produced no srcset;
+detail, lightbox and thumbnail surfaces served originals too.
+
+Now `src/lib/responsive-image.ts` builds srcset/sizes per surface
+(thumb 160/320, card 384–1080, hero/lightbox up to 1920) and
+`FallbackImage variant=…` applies them on the card, detail hero and
+thumbnails, lightbox, detail dialog, compare, favorites, owner lists
+and the viewing picker. Editor/uploader previews (blob/local) and
+document previews intentionally keep originals.
+
+Honesty boundary: Supabase Storage transformations
+(`/storage/v1/render/image/public/…?width=…`) depend on the project
+plan/settings, which the code cannot observe. They are emitted only
+when the operator sets `NEXT_PUBLIC_SUPABASE_IMAGE_TRANSFORMS=1`
+after verifying a render URL loads on their project. Default off =
+original URLs, unchanged. If a variant fails in the browser, the
+original URL is retried before the placeholder. Demo Unsplash URLs
+use their native `?w=` widths without the flag; no other host gets an
+invented CDN. No byte saving is claimed until the flag is on and
+measured on the live site.

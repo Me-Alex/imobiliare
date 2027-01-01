@@ -33,6 +33,16 @@ import {
 } from '@/lib/agent-activation'
 import { checkEnvironment } from '@/lib/env'
 import { HEALTH_DEPTH_ADMIN, probeD1, probeSummary, probeSupabase } from '@/lib/health-depth'
+import { diagnoseDeployment } from '@/lib/deploy-diagnosis'
+import {
+  assessPublishGate,
+  publishGateInputFromRow,
+  type PublishGateIssue,
+} from '@/lib/publish-gate'
+import {
+  probeMigrationStatus,
+  type MigrationProbeClient,
+} from '@/lib/migration-status'
 import { readClientErrorSummary } from '@/lib/client-error-store'
 import { blurFingerprintsFromStored } from '@/lib/duplicate-depth'
 import { isBlurSchemaMissingError } from '@/lib/gallery-blur'
@@ -377,6 +387,13 @@ export async function GET(request: NextRequest) {
   const activeRequestStatuses = new Set(['REQUESTED', 'IN_REVIEW', 'NEEDS_INFO'])
   const legalProfile = legalProfiles[0] || null
 
+  // Phase 99 probes + Phase 102 diagnosis, computed once so the
+  // interpretation and the raw states cannot disagree.
+  const dependencyProbes = {
+    supabase: await probeSupabase(process.env),
+    d1: await probeD1(db),
+  }
+
   const response: AdminDashboardData = {
     generatedAt: new Date().toISOString(),
     trustSchemaAvailable,
@@ -462,13 +479,15 @@ export async function GET(request: NextRequest) {
       // Phase 99: real timeout-bounded dependency probes (admin-only;
       // public /api/health stays config-only). Basis labelled.
       depth: HEALTH_DEPTH_ADMIN,
-      probes: await (async () => {
-        const probes = {
-          supabase: await probeSupabase(process.env),
-          d1: await probeD1(db),
-        }
-        return { ...probes, summary: probeSummary(probes) }
-      })(),
+      probes: { ...dependencyProbes, summary: probeSummary(dependencyProbes) },
+      // Phase 102: plain-language deploy/config diagnosis, admin-only,
+      // names/states only — never secret values.
+      diagnosis: diagnoseDeployment(process.env, dependencyProbes),
+      // Phase 103: sentinel probes per queued migration (read-only,
+      // admin-only); unknown stays unknown.
+      migrations: await probeMigrationStatus(
+        auth.client as unknown as MigrationProbeClient,
+      ),
       clientErrors: await readClientErrorSummary(),
       legalProfileReady: Boolean(
         legalProfile
@@ -603,6 +622,50 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'No property changes supplied' }, { status: 400 })
     }
 
+    // Phase 104: flipping a listing to PUBLISHED runs the same
+    // completeness gate as the create flow. Blockers return 422
+    // with reasons; warnings are reported, not hidden. Already
+    // published rows are not retroactively gated.
+    let publishGateWarnings: PublishGateIssue[] = []
+    if (updates.status === 'PUBLISHED') {
+      let trustKnown = true
+      let { data: current, error: currentError } = await auth.client
+        .from('properties')
+        .select(ADMIN_PROPERTY_SELECT)
+        .eq('id', propertyId)
+        .maybeSingle()
+      if (currentError && isTrustSchemaMissingError(currentError)) {
+        trustKnown = false
+        ;({ data: current, error: currentError } = await auth.client
+          .from('properties')
+          .select(ADMIN_PROPERTY_BASE_SELECT)
+          .eq('id', propertyId)
+          .maybeSingle())
+      }
+      if (currentError) {
+        return NextResponse.json({ error: currentError.message }, { status: 500 })
+      }
+      if (!current) {
+        return NextResponse.json({ error: 'Property not found' }, { status: 404 })
+      }
+      const currentRow = current as unknown as Record<string, unknown>
+      if (currentRow.status !== 'PUBLISHED') {
+        const gate = assessPublishGate(
+          publishGateInputFromRow(currentRow, trustKnown),
+        )
+        if (!gate.canPublish) {
+          return NextResponse.json(
+            {
+              error: gate.summary,
+              publishGate: { blockers: gate.blockers, warnings: gate.warnings },
+            },
+            { status: 422 },
+          )
+        }
+        publishGateWarnings = gate.warnings
+      }
+    }
+
     let { data, error } = await auth.client
       .from('properties')
       .update(updates)
@@ -620,7 +683,13 @@ export async function PATCH(request: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
     await writeAudit(auth.client, auth.email, 'UPDATE_PROPERTY', 'property', propertyId, updates)
-    return NextResponse.json({ ok: true, property: data })
+    return NextResponse.json({
+      ok: true,
+      property: data,
+      ...(publishGateWarnings.length > 0
+        ? { publishGate: { blockers: [], warnings: publishGateWarnings } }
+        : {}),
+    })
   }
 
   if (action === 'REVIEW_TRUST') {

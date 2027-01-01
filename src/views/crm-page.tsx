@@ -26,7 +26,9 @@ import {
 } from '@/lib/crm-pipeline'
 import { PipelineBoardView, StaleQueueView, PIPELINE_STAGE_LABELS } from '@/components/crm-pipeline'
 import { leadSlaStats } from '@/lib/lead-sla'
+import { assessLeadQuality, LEAD_QUALITY_HONESTY, type LeadQuality } from '@/lib/lead-quality'
 import { LeadWeeklyReportPanel } from '@/components/lead-weekly-report'
+import { AgentTemplateUse } from '@/components/agent-template-use'
 import {
   formatWaiting,
   leadSla,
@@ -122,6 +124,9 @@ export function CrmPage() {
     return matchesStage && haystack.includes(query.trim().toLocaleLowerCase('ro'))
   }), [scopedLeads, stageFilter, query])
   const orderedLeads = useMemo(() => sortLeadsBySla(visibleLeads), [visibleLeads])
+  // Phase 105: dedupe/spam labels over the loaded set only; leads are
+  // never hidden or auto-closed because of them.
+  const leadQuality = useMemo(() => assessLeadQuality(scopedLeads), [scopedLeads])
   const slaSummary = useMemo(() => summarizeLeadSla(scopedLeads), [scopedLeads])
   const slaStats = useMemo(() => leadSlaStats(scopedLeads), [scopedLeads])
   const unassignedCount = leads.filter(lead => !isLeadTerminal(lead) && !lead.agent_id).length
@@ -415,6 +420,7 @@ export function CrmPage() {
           </section>
           <div className="mb-3 flex flex-wrap items-end gap-3 text-sm">
             <p role="status" className="text-muted-foreground">{visibleLeads.length} clienți, în ordinea cozii de răspuns.</p>
+            <p className="text-xs text-muted-foreground">{LEAD_QUALITY_HONESTY}</p>
             <Button variant="ghost" size="sm" onClick={() => setSelectedLeadIds(new Set(visibleLeads.filter(lead => !isLeadTerminal(lead)).map(lead => lead.id)))}>
               Selectează clienții activi afișați
             </Button>
@@ -432,7 +438,7 @@ export function CrmPage() {
           </div>
           <p className="mb-3 text-xs leading-5 text-muted-foreground">Mutarea în bloc acceptă doar clienți pentru care etapa țintă este vecină cu etapa lor actuală (o etapă odată); restul sunt raportați ca săriți la confirmare.</p>
           <div className="divide-y rounded-xl border">
-            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} isWorking={Boolean(workingId)} selected={selectedLeadIds.has(lead.id)} onToggleSelected={() => toggleSelected(setSelectedLeadIds, lead.id)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} onMarkResponded={() => void handleMarkResponded(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
+            {orderedLeads.map(lead => <LeadRow key={lead.id} lead={lead} quality={leadQuality.get(lead.id)} isWorking={Boolean(workingId)} selected={selectedLeadIds.has(lead.id)} onToggleSelected={() => toggleSelected(setSelectedLeadIds, lead.id)} onAdvance={() => void handleAdvance(lead)} onFollowUp={() => void handleFollowUp(lead)} onMarkResponded={() => void handleMarkResponded(lead)} hasFollowUp={followUps.some(item => item.status === 'OPEN' && item.lead_id === lead.id)} />)}
             {visibleLeads.length === 0 && <div className="p-8 text-center"><p>Nu există clienți pentru această selecție.</p>{(query || stageFilter !== 'active') && <Button variant="link" onClick={() => { setQuery(''); setStageFilter('active') }}>Resetează filtrele</Button>}</div>}
           </div>
         </TabsContent><TabsContent value="pipeline">
@@ -487,7 +493,7 @@ export function CrmPage() {
   )
 }
 
-function LeadRow({ lead, isWorking, hasFollowUp, selected, onToggleSelected, onAdvance, onFollowUp, onMarkResponded }: { lead: CrmLead; isWorking: boolean; hasFollowUp: boolean; selected: boolean; onToggleSelected: () => void; onAdvance: () => void; onFollowUp: () => void; onMarkResponded: () => void }) {
+function LeadRow({ lead, quality, isWorking, hasFollowUp, selected, onToggleSelected, onAdvance, onFollowUp, onMarkResponded }: { lead: CrmLead; quality?: LeadQuality; isWorking: boolean; hasFollowUp: boolean; selected: boolean; onToggleSelected: () => void; onAdvance: () => void; onFollowUp: () => void; onMarkResponded: () => void }) {
   const property = relationOne(lead.properties)
   const stage = normalizeCrmStage(lead.status)
   const closed = isLeadTerminal(lead)
@@ -524,7 +530,28 @@ function LeadRow({ lead, isWorking, hasFollowUp, selected, onToggleSelected, onA
       {next && <Button variant="outline" onClick={onAdvance} disabled={isWorking}>Mută în etapa „{STAGE_META[next].label}”</Button>}
       <Button variant="ghost" onClick={onFollowUp} disabled={isWorking || hasFollowUp}>{hasFollowUp ? 'Contactare deja planificată' : 'Amintește-mi mâine la 10:00'}</Button>
     </div>}
-    <details className="mt-3 text-sm text-muted-foreground"><summary className="w-fit cursor-pointer py-1">Detalii solicitare</summary><p className="pt-2">Primită: {shortDate(lead.created_at)} · Sursă: {lead.source || 'Website'} · Scor: {lead.score}/100</p></details>
+    {!closed && (
+      <details className="mt-3">
+        <summary className="w-fit cursor-pointer py-1 text-sm font-medium">Șablon de răspuns</summary>
+        <div className="pt-2">
+          <AgentTemplateUse
+            leadEmail={lead.email}
+            context={{
+              leadName: lead.name,
+              propertyTitle: property?.title,
+              zone: property?.zone || lead.zone_interest,
+              price: property?.price,
+              currency: property?.currency,
+              budgetMin: lead.budget_min,
+              budgetMax: lead.budget_max,
+              agentName: undefined,
+            }}
+          />
+        </div>
+      </details>
+    )}
+    {quality?.summary && <p className="mt-3 text-sm font-medium text-amber-700 dark:text-amber-400">{quality.summary}</p>}
+    <details className="mt-3 text-sm text-muted-foreground"><summary className="w-fit cursor-pointer py-1">Detalii solicitare</summary><p className="pt-2">Primită: {shortDate(lead.created_at)} · Sursă: {lead.source || 'Website'} · Scor: {lead.score}/100</p>{quality && (quality.signals.length > 0 || quality.relatedCount > 0) && <p className="pt-2">{quality.signals.map(signal => `${signal.label} (+${signal.points})`).join(' · ')}{quality.relatedCount > 0 ? `${quality.signals.length ? ' · ' : ''}Același contact a întrebat și despre ${quality.relatedCount} ${quality.relatedCount === 1 ? 'altă proprietate' : 'alte proprietăți'} (nu e duplicat).` : ''}</p>}</details>
   </article>
 }
 

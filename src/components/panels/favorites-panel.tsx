@@ -19,6 +19,7 @@ import { formatBucharestLocation, formatPrice } from '@/lib/utils'
 import { getPropertiesByIds } from '@/lib/api'
 import type { Property } from '@/lib/types'
 import { useCoinActions } from '@/hooks/use-coin-actions'
+import { FallbackImage } from '@/components/property/fallback-image'
 
 interface FavoritesPanelProps {
   open: boolean
@@ -139,7 +140,7 @@ function FavoriteItem({
       <div className="flex flex-col sm:flex-row">
         {/* Cover image */}
         <div className="relative sm:w-32 h-36 sm:h-auto shrink-0">
-          <img loading="lazy" decoding="async"
+          <FallbackImage variant="thumb" sizes="(min-width: 640px) 128px, 100vw" loading="lazy" decoding="async"
             src={coverImage}
             alt={property.title}
             className="w-full h-full object-cover"

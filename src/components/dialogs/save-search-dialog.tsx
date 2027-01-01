@@ -11,6 +11,7 @@ import { syncSavedSearches } from '@/lib/shortlist-sync-client'
 import { useAppStore } from '@/store/use-app-store'
 import { ALERT_PREFERENCE_OPTIONS, describeSavedSearch, normalizeSavedSearchFolder, parseSavedSearchTagsInput, readSavedSearches, savedSearchFilterError, savedSearchFolderError, savedSearchNameError, updateSavedSearches } from '@/lib/saved-searches'
 import { toast } from 'sonner'
+import { SavedSearchPreview } from '@/components/saved-search-preview'
 import { v4 as uuidv4 } from 'uuid'
 import type { SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
 
@@ -143,6 +144,7 @@ function SaveSearchForm({ onClose }: { onClose: () => void }) {
           {summary.map((label, index) => <li key={index} className="[overflow-wrap:anywhere]">{label}</li>)}
         </ul>
       </div>
+      {!filterError && <SavedSearchPreview filters={filters} />}
       {(error || filterError) && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error || filterError}{filterError && ' Revino la filtre pentru a modifica valorile.'}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" className="min-h-11" onClick={onClose}>{filterError ? 'Înapoi la filtre' : 'Anulează'}</Button>

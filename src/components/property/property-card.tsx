@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import { Heart, Scale, MapPin, CalendarCheck, Rotate3D } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -16,7 +15,7 @@ import { FEATURED_DISCLOSURE, FEATURED_LABEL } from '@/lib/featured-disclosure'
 import type { Property } from '@/lib/types'
 import { getPropertyImages, parseGalleryUrls } from '@/lib/property-details'
 import { blurForImageUrl } from '@/lib/gallery-blur'
-import { FALLBACK_IMAGE_SRC, fallbackSrcFor } from '@/lib/image-processing'
+import { FallbackImage } from '@/components/property/fallback-image'
 import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useReducedData } from '@/hooks/use-reduced-data'
 import { assessFreshness } from '@/lib/listing-freshness'
@@ -63,7 +62,6 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
   const [authOpen, setAuthOpen] = useState(false)
-  const [failedCover, setFailedCover] = useState<string | null>(null)
   const reducedData = useReducedData()
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
@@ -121,14 +119,15 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false, 
             Fotografie neîncărcată — mod date reduse
           </div>
         ) : (
-        <Image src={failedCover === coverImage ? FALLBACK_IMAGE_SRC : coverImage} alt="" fill loading={eagerImage ? 'eager' : 'lazy'}
-          {...(coverBlur && failedCover !== coverImage
-            ? { placeholder: 'blur' as const, blurDataURL: coverBlur }
-            : {})}
-          onError={() => { if (fallbackSrcFor(coverImage)) setFailedCover(coverImage) }}
+        // Phase 118: next/image is unoptimized on the Worker, so its
+        // sizes prop produced no srcset. FallbackImage emits real
+        // responsive variants when transformations are enabled.
+        <FallbackImage src={coverImage} alt="" variant="card"
+          sizes={isList ? '(min-width: 768px) 16rem, 100vw' : undefined}
+          blurSrc={coverBlur}
+          loading={eagerImage ? 'eager' : 'lazy'} decoding="async"
           fetchPriority={priorityImage ? 'high' : 'auto'}
-          sizes={isList ? '(min-width: 768px) 16rem, 100vw' : '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw'}
-          className="object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]" />
         )}
         <div className="pointer-events-none absolute left-3 top-3 right-16 flex flex-wrap gap-2">
           <Badge className="border-border bg-card text-foreground">{transactionLabels[property.transaction] || property.transaction}</Badge>

@@ -56,6 +56,7 @@ import {
   userPropertyCacheKey,
 } from '@/lib/managed-properties'
 import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
+import { assessPublishGate, publishGateInputFromForm } from '@/lib/publish-gate'
 import type { PageKey } from '@/store/slices/navigation'
 
 const MANAGED_ROLES = ['OWNER', 'AGENT', 'ADMIN'] as const
@@ -350,6 +351,8 @@ export function AdaugaProprietatePage() {
   const [editProperty, setEditProperty] = useState<UserProperty | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [previewData, setPreviewData] = useState<PropertyFormData | null>(null)
+  // Phase 104: warning set the publisher explicitly acknowledged.
+  const [acknowledgedGateWarnings, setAcknowledgedGateWarnings] = useState('')
   const publisherRole = profile && isManagedRole(profile.role) ? profile.role : null
   const publicationFlow = publisherRole
     ? getPropertyPublicationFlow({
@@ -398,6 +401,26 @@ export function AdaugaProprietatePage() {
   const handleFormSubmit = async (form: PropertyFormData) => {
     if (!user || !profile || !isManagedRole(profile.role)) return
 
+    // Phase 104 publish gate: blockers stop here with reasons;
+    // warnings (missing trust/pin/gallery depth) must be seen and
+    // acknowledged once before publishing anyway. Nothing is
+    // invented to pass.
+    const gate = assessPublishGate(publishGateInputFromForm(form))
+    if (!gate.canPublish) {
+      toast.error('Publicarea este blocată', {
+        description: gate.blockers.map((issue) => issue.message).join(' '),
+      })
+      return
+    }
+    const gateWarningKey = `${form.title}::${gate.warnings.map((issue) => issue.id).join(',')}`
+    if (gate.warnings.length > 0 && acknowledgedGateWarnings !== gateWarningKey) {
+      setAcknowledgedGateWarnings(gateWarningKey)
+      toast.warning('Anunțul are lipsuri semnalate', {
+        description: `${gate.warnings.map((issue) => issue.message).join(' ')} Dacă le accepți, apasă din nou butonul de publicare.`,
+      })
+      return
+    }
+
     setIsSubmitting(true)
     try {
       const slug = generateSlug(form.title)
@@ -434,6 +457,12 @@ export function AdaugaProprietatePage() {
       }
 
       if (hasSupabaseConfig && publishedGalleryUrls.every((url) => !url.startsWith('data:'))) {
+        // Phase 104: when trust data is declared, insert as DRAFT,
+        // save the trust fields, and only then publish — a failed
+        // trust save must not leave a live listing silently missing
+        // the transparency data the publisher declared.
+        const trustValidation = validateTrustFields(form.trust)
+        const trustDeclared = trustValidation.ok && hasDeclaredTrustFields(trustValidation.value)
         const supabaseData = {
           id: propertyId,
           title: form.title,
@@ -442,7 +471,7 @@ export function AdaugaProprietatePage() {
           price: parseFloat(form.price) || 0,
           currency: form.currency,
           type: toSupabasePropertyType(form.type),
-          status: 'PUBLISHED',
+          status: trustDeclared ? 'DRAFT' : 'PUBLISHED',
           city: 'București',
           address: form.address,
           zone: form.zone,
@@ -475,7 +504,7 @@ export function AdaugaProprietatePage() {
               }
             : {}),
           transaction_type: form.transaction,
-          published_at: new Date().toISOString(),
+          published_at: trustDeclared ? null : new Date().toISOString(),
         }
 
         let { error: propertyError } = await supabase.from('properties').insert([supabaseData])
@@ -495,8 +524,7 @@ export function AdaugaProprietatePage() {
           throw new Error(propertyError.message)
         } else {
           remotePropertySaved = true
-          const trustValidation = validateTrustFields(form.trust)
-          if (trustValidation.ok && hasDeclaredTrustFields(trustValidation.value)) {
+          if (trustDeclared) {
             try {
               if (!session?.access_token) throw new Error('Sesiunea a expirat. Autentifică-te din nou.')
               await savePropertyTrustFields({
@@ -505,11 +533,20 @@ export function AdaugaProprietatePage() {
                 trust: trustValidation.value,
               })
             } catch (error) {
-              // The listing is published; say plainly that the declared
-              // trust values were not saved instead of implying they were.
-              toast.warning('Anunțul este publicat, dar datele de transparență nu au fost salvate', {
-                description: error instanceof Error ? error.message : 'Reîncearcă din editarea anunțului.',
-              })
+              // Still a draft: nothing went public without its
+              // declared transparency data. Say exactly that.
+              throw new Error(
+                `Anunțul a rămas ciornă, nepublicat: datele de transparență nu au putut fi salvate (${error instanceof Error ? error.message : 'eroare necunoscută'}). Completează-le din editare și publică din nou.`,
+              )
+            }
+            const { error: publishError } = await supabase
+              .from('properties')
+              .update({ status: 'PUBLISHED', published_at: new Date().toISOString() })
+              .eq('id', propertyId)
+            if (publishError) {
+              throw new Error(
+                `Anunțul a rămas ciornă, nepublicat: publicarea a fost respinsă (${publishError.message}).`,
+              )
             }
           }
           if (form.virtualTour.mode !== 'NONE') {

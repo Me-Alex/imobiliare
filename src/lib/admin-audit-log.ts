@@ -56,6 +56,8 @@ export const ADMIN_AUDIT_ACTIONS = [
   'LISTING_MODERATION_ACTIONED',
   'LISTING_MODERATION_APPEALED',
   'LISTING_MODERATION_RESTORED',
+  // Phase 117: written by the merge_duplicate_property RPC.
+  'DUPLICATE_MERGED',
 ] as const
 
 /** Actions allowed by the document_audit_log CHECK constraint. */
@@ -106,6 +108,13 @@ export const AUDIT_DETAIL_ALLOWLIST: readonly string[] = [
   'role',
   'status',
   'updated_at',
+  // Phase 117 merge counts (numbers only; reason stays off-viewer).
+  'favoritesMoved',
+  'favoritesDeduped',
+  'leadsMoved',
+  'viewingsMoved',
+  'offersMoved',
+  'photosAdded',
 ]
 
 export interface SanitizedAuditDetails {

@@ -28,7 +28,7 @@ updated `accessibility.md`.
   preflight (`bun run check:go-live`), post-deploy smoke; NOT deployed
   (Phase 71).
 - [`migrations-apply.md`](migrations-apply.md) — ordered apply pack
-  for the 33 queued Supabase migrations with per-file smoke checks;
+  for the 42 queued Supabase migrations with per-file smoke checks;
   validator `bun run check:migrations`; NOT applied (Phase 72).
 - [`token-rotation.md`](token-rotation.md) — revoke/rotate the tokens
   pasted in chat on 2026-12-27 plus every provider secret by name;
@@ -71,7 +71,7 @@ updated `accessibility.md`.
   destinations (Phase 58, driving-only, one OSRM table call); production
   needs a self-hosted/commercial `OSRM_API_URL`.
 - [`pwa.md`](pwa.md) — conservative PWA scope and limits.
-- [`performance.md`](performance.md) — lazy-loading rules and route bundle budgets.
+- [`performance.md`](performance.md) — lazy-loading rules, route bundle budgets, responsive image variants (Phase 118).
 - [`data-export-gdpr.md`](data-export-gdpr.md) — own-data JSON export
   with honest manifest, deletion-request-only flow, 29th migration
   (Phase 69).
@@ -151,7 +151,8 @@ updated `accessibility.md`.
 - [`duplicate-detection.md`](duplicate-detection.md) — duplicate
   detection depth: canonical photo-identity + exact blur-placeholder
   fingerprints (explicitly not perceptual hashing), 3+ clusters,
-  advisory merge suggestions with field plan, no auto-merge (Phase 62).
+  advisory merge suggestions with field plan, no auto-merge (Phase 62);
+  explicit admin merge execution with dry-run + archive (Phase 117).
 - [`real-listings-readiness.md`](real-listings-readiness.md) — dry-run
   readiness quality gate for imported/own listings (warnings only,
   price heuristics labelled, trust unknown on import) + operator
@@ -186,6 +187,15 @@ updated `accessibility.md`.
   dispersion + empirical bands (not confidence intervals), sensitivity
   table with n=/deltas, CSV/text report export, demo excluded and
   counted, insufficient-data state (Phases 7 + 41).
+- [`PHASE117-120.md`](PHASE117-120.md) — duplicate merge execution
+  (dry-run, archive-not-delete, audit), responsive image variants
+  (operator-gated Supabase transforms, original retry), Romanian
+  synonym search + opt-in disclosed relevance, final sweep.
+- [`PHASE113-116.md`](PHASE113-116.md) — owner weekly report (on-visit,
+  copy/email-self, no scheduler), tenant itinerary share (snapshot,
+  expiry/revoke, no agent contact), mortgage handoff consent (explicit,
+  revocable, nothing sent, no lender invented), valuation share/PDF
+  (inputs-only link recomputed on open, insufficient shareable).
 - [`zone-comparison.md`](zone-comparison.md) — side-by-side comparison
   of 2–4 zones on `/zone?compara=…`: computed medians/deltas with n=
   on both sides, IQR-overlap and weak-basis flags, OSM counts with

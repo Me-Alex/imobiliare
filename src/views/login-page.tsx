@@ -6,7 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
 import { useAuth, type GoogleAuthError } from '@/contexts/auth-context'
-import { consumeAuthCallbackError } from '@/lib/auth-return'
+import { clearAuthCallbackUrl, consumeAuthCallbackError } from '@/lib/auth-return'
+import {
+  detectRecoveryArrival,
+  recoveryRequestAcceptedMessage,
+  validateNewPassword,
+  type RecoveryArrival,
+} from '@/lib/password-recovery'
 import { PageBreadcrumb } from '@/components/layout/page-hero'
 import { PageContainer, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
@@ -31,11 +37,22 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<LoginField, string>>>({})
   const [googleError, setGoogleError] = useState<GoogleAuthError | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
-  const { signIn, signUp, signInWithGoogle, user, loading, profileError, refreshProfile, signOut } = useAuth()
+  // Phase 101: forgot-password request + recovery-link arrival.
+  const [forgot, setForgot] = useState(false)
+  const [resetAcceptedEmail, setResetAcceptedEmail] = useState('')
+  const [recoveryArrival, setRecoveryArrival] = useState<RecoveryArrival | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const { signIn, signUp, signInWithGoogle, requestPasswordReset, updatePasswordAfterRecovery, passwordRecovery, user, loading, profileError, refreshProfile, signOut } = useAuth()
 
   useEffect(() => {
     // Read the OAuth return from browser storage after hydration.
     const frame = requestAnimationFrame(() => {
+      const arrival = detectRecoveryArrival(window.location.href)
+      if (arrival.isRecovery) {
+        setRecoveryArrival(arrival)
+        return
+      }
       const callbackError = consumeAuthCallbackError()
       if (callbackError) setGoogleError({
         code: 'oauth_callback_error',
@@ -59,6 +76,80 @@ export function LoginPage() {
     </PageContainer></PageShell>
   }
 
+  // Phase 101: a recovery session must reach the set-new-password
+  // form, not the generic "finalizăm autentificarea" redirect.
+  if ((passwordRecovery || (recoveryArrival?.isRecovery && !recoveryArrival.linkError)) && user) {
+    const handleResetSubmit = async (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault()
+      if (isLoading) return
+      const validation = validateNewPassword(newPassword, confirmPassword)
+      if (!validation.ok) { setError(validation.errors.join(' ')); return }
+      setError('')
+      setIsLoading(true)
+      try {
+        const result = await updatePasswordAfterRecovery(newPassword)
+        if (result.error) setError(result.error)
+        else {
+          clearAuthCallbackUrl()
+          setRecoveryArrival(null)
+          setNewPassword('')
+          setConfirmPassword('')
+          toast.success('Parola a fost actualizată.', {
+            description: 'Ești autentificat cu noua parolă.',
+          })
+        }
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    return (
+      <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center py-12 px-4">
+        <div className="animate-rise-in relative w-full max-w-md">
+          <PageBreadcrumb items={[{ label: 'Acasă', page: 'acasa' }, { label: 'Resetare parolă' }]} />
+          <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
+            <h1 className="text-2xl font-bold tracking-tight">Alege o parolă nouă</h1>
+            <p className="text-sm text-muted-foreground mt-2">
+              Linkul de resetare este valabil. Parola nouă trebuie să aibă cel puțin 8 caractere, cu litere și cifre.
+            </p>
+            <form onSubmit={handleResetSubmit} className="mt-6 space-y-4" noValidate>
+              <div className="space-y-2">
+                <label htmlFor="newPassword" className="text-sm font-medium">Parola nouă</label>
+                <Input id="newPassword" type="password" value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password" className="h-11" disabled={isLoading} />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="confirmPassword" className="text-sm font-medium">Confirmă parola nouă</label>
+                <Input id="confirmPassword" type="password" value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password" className="h-11" disabled={isLoading} />
+              </div>
+              {error && (
+                <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{error}</div>
+              )}
+              <Button type="submit" className="w-full h-11 gap-2" disabled={isLoading}>
+                {isLoading ? <><Loader2 className="h-4 w-4 animate-spin" /> Se actualizează…</> : <>Actualizează parola <ArrowRight className="h-4 w-4" /></>}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (recoveryArrival?.isRecovery && !user && !loading) {
+    // Dead or expired link (or the recovery session never formed):
+    // say so plainly and offer a fresh request instead of bouncing
+    // silently to the login form.
+    return (
+      <PageShell><PageContainer width="narrow" className="py-10">
+        <PageState tone="error" title="Linkul de resetare nu mai este valabil"
+          description={recoveryArrival.linkError ?? 'Sesiunea de resetare nu a putut fi pornită din acest link. Cere un link nou.'}
+          action={<Button onClick={() => { clearAuthCallbackUrl(); setRecoveryArrival(null); setForgot(true) }}>Cere un link nou</Button>} />
+      </PageContainer></PageShell>
+    )
+  }
+
   if (user || loading) {
     return (
       <PageShell>
@@ -79,11 +170,11 @@ export function LoginPage() {
     // Phase 28: field errors + focusable summary instead of native
     // validity bubbles, which screen readers announce inconsistently.
     const errors: Partial<Record<LoginField, string>> = {}
-    if (!isLogin && fullName.trim().length < 2) errors.fullName = 'Introdu numele complet.'
+    if (!isLogin && !forgot && fullName.trim().length < 2) errors.fullName = 'Introdu numele complet.'
     if (!email.trim()) errors.email = 'Introdu adresa de email.'
     else if (!isValidEmail(email.trim())) errors.email = 'Adresa de email nu este validă.'
-    if (!password) errors.password = 'Introdu parola.'
-    else if (!isLogin && password.length < 6) errors.password = 'Parola trebuie să aibă cel puțin 6 caractere.'
+    if (!forgot && !password) errors.password = 'Introdu parola.'
+    else if (!forgot && !isLogin && password.length < 6) errors.password = 'Parola trebuie să aibă cel puțin 6 caractere.'
     setFieldErrors(errors)
     if (Object.keys(errors).length > 0) return
     setError('')
@@ -91,6 +182,12 @@ export function LoginPage() {
     setIsLoading(true)
 
     try {
+      if (forgot) {
+        const reset = await requestPasswordReset(email)
+        if (reset.error) setError(reset.error)
+        else if (reset.accepted) setResetAcceptedEmail(email.trim())
+        return
+      }
       const result = isLogin
         ? await signIn(email, password)
         : await signUp(email, password, fullName, accountRole)
@@ -151,16 +248,19 @@ export function LoginPage() {
               <Shield className="h-7 w-7" />
             </div>
             <h1 className="text-2xl font-bold tracking-tight">
-              {isLogin ? 'Bine ai revenit!' : 'Creează un cont nou'}
+              {forgot ? 'Recuperare cont' : isLogin ? 'Bine ai revenit!' : 'Creează un cont nou'}
             </h1>
             <p className="text-sm text-muted-foreground mt-2">
-              {isLogin
-                ? 'Autentifică-te pentru a accesa spațiul contului tău'
-                : 'Alege tipul de cont potrivit pentru tine'}
+              {forgot
+                ? 'Îți trimitem prin serviciul de autentificare un link de resetare, dacă există un cont pentru adresa introdusă.'
+                : isLogin
+                  ? 'Autentifică-te pentru a accesa spațiul contului tău'
+                  : 'Alege tipul de cont potrivit pentru tine'}
             </p>
           </div>
 
           {/* Google Sign-In Button */}
+          {!forgot && (<>
           <button
             type="button"
             onClick={handleGoogleSignIn}
@@ -179,7 +279,7 @@ export function LoginPage() {
             )}
             {googleLoading ? 'Se conectează...' : 'Continuă cu Google'}
           </button>
-          {!isLogin && (
+          {!isLogin && !forgot && (
             <p className="mt-2 text-center text-xs text-muted-foreground">
               Conturile Google noi pornesc cu profilul Client. Îl poți schimba în Proprietar din profil.
             </p>
@@ -222,8 +322,14 @@ export function LoginPage() {
               sau cu email
             </span>
           </div>
+          </>)}
 
           {/* Form */}
+          {forgot && resetAcceptedEmail && (
+            <div role="status" className="mb-4 rounded-lg border bg-muted/40 p-4 text-sm break-words">
+              {recoveryRequestAcceptedMessage(resetAcceptedEmail)}
+            </div>
+          )}
           {confirmationEmail && (
             <div role="status" className="mb-4 rounded-lg border bg-muted/40 p-4 text-sm break-words">
               Verifică mesajul trimis la <strong>{confirmationEmail}</strong> pentru a confirma contul. Dacă nu îl găsești, verifică și folderul Spam.
@@ -234,7 +340,7 @@ export function LoginPage() {
               entries={buildFormErrorSummary(fieldErrors, LOGIN_FIELD_LABELS)}
               onSelectField={(field) => document.getElementById(field)?.focus()}
             />
-            {!isLogin && (
+            {!isLogin && !forgot && (
               <>
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">Tip de cont</legend>
@@ -309,6 +415,7 @@ export function LoginPage() {
               {fieldErrors.email && <p id="email-error" className="text-sm text-destructive">{fieldErrors.email}</p>}
             </div>
 
+            {!forgot && (
             <div className="space-y-2">
               <label htmlFor="password" className="text-sm font-medium">
                 Parola
@@ -340,6 +447,17 @@ export function LoginPage() {
               </div>
               {fieldErrors.password && <p id="password-error" className="text-sm text-destructive">{fieldErrors.password}</p>}
             </div>
+            )}
+
+            {isLogin && !forgot && (
+              <p className="text-right text-sm">
+                <button type="button" disabled={isLoading || googleLoading}
+                  onClick={() => { setForgot(true); setError(''); setFieldErrors({}); setResetAcceptedEmail('') }}
+                  className="font-medium text-primary hover:underline">
+                  Am uitat parola
+                </button>
+              </p>
+            )}
 
             {/* Error message */}
             <>
@@ -360,10 +478,10 @@ export function LoginPage() {
               disabled={isLoading || googleLoading}
             >
               {isLoading ? (
-                <><Loader2 className="h-4 w-4 animate-spin" /> Se verifică datele…</>
+                <><Loader2 className="h-4 w-4 animate-spin" /> {forgot ? 'Se trimite cererea…' : 'Se verifică datele…'}</>
               ) : (
                 <>
-                  {isLogin ? 'Autentifică-te' : 'Creează contul'}
+                  {forgot ? 'Cere linkul de resetare' : isLogin ? 'Autentifică-te' : 'Creează contul'}
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
@@ -372,15 +490,15 @@ export function LoginPage() {
 
           {/* Toggle login/signup */}
           <p className="text-center text-sm text-muted-foreground mt-6">
-            {isLogin ? 'Nu ai un cont?' : 'Ai deja un cont?'}
+            {forgot ? 'Ți-ai amintit parola?' : isLogin ? 'Nu ai un cont?' : 'Ai deja un cont?'}
             {' '}
             <button
               type="button"
               disabled={isLoading || googleLoading}
-              onClick={() => { setIsLogin(!isLogin); setError(''); setFieldErrors({}); setGoogleError(null); setConfirmationEmail('') }}
+              onClick={() => { if (forgot) { setForgot(false) } else { setIsLogin(!isLogin) } setError(''); setFieldErrors({}); setGoogleError(null); setConfirmationEmail(''); setResetAcceptedEmail('') }}
               className="font-medium text-primary hover:underline"
             >
-              {isLogin ? 'Înregistrează-te' : 'Autentifică-te'}
+              {forgot ? 'Înapoi la autentificare' : isLogin ? 'Înregistrează-te' : 'Autentifică-te'}
             </button>
           </p>
 

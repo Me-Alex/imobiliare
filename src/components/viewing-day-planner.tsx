@@ -5,6 +5,7 @@ import { CalendarArrowDown, Printer, Route } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatDateRO, getWeekdayRO } from '@/lib/utils'
 import type { Vizionare } from '@/lib/types'
+import { ViewingItineraryShare } from '@/components/viewing-itinerary-share'
 import {
   buildViewingDayPlan,
   buildViewingIcs,
@@ -134,7 +135,7 @@ function printablePlan(days: ViewingDay[]): string {
  * Day planner over the already-loaded viewings (Phase 24). Renders nothing
  * when there is no upcoming confirmed/pending viewing to plan.
  */
-export function ViewingDayPlanner({ viewings }: { viewings: Vizionare[] }) {
+export function ViewingDayPlanner({ viewings, canShareItinerary = false }: { viewings: Vizionare[]; canShareItinerary?: boolean }) {
   const plan = useMemo(
     () => buildViewingDayPlan(viewings, { fromDate: bucharestToday() }),
     [viewings],
@@ -185,6 +186,7 @@ export function ViewingDayPlanner({ viewings }: { viewings: Vizionare[] }) {
           afișează aplicația ta de calendar, dacă acceptă alarmele; HQS nu trimite mementouri
           automate. Copia descărcată este statică: descarcă din nou după orice schimbare sau anulare.
         </p>
+        {canShareItinerary && <ViewingItineraryShare plan={plan} />}
       </section>
       <div className="hidden print:block" aria-hidden="true">
         <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{printablePlan(plan.days)}</pre>

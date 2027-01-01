@@ -65,6 +65,8 @@ export interface OsmPlace {
   name: string
   /** Straight-line distance from the reference point, metres. */
   distanceM: number
+  /** Line refs as mapped in OSM (ref / route_ref), Phase 110; absent = not mapped. */
+  lines?: string
 }
 
 export interface OsmCategoryResult {
@@ -107,8 +109,16 @@ export function buildOverpassQuery(center: GeoPoint, radiusM: number): string {
   const selectors = [
     `nwr["station"="subway"]${around}`,
     `nwr["railway"="station"]["subway"="yes"]${around}`,
+    // Phase 110: modern public_transport tagging (station / stop_position /
+    // platform with a mode flag) — Bucharest stops increasingly use it and
+    // the legacy-only query missed them. Same-name dedupe keeps one entry.
+    `nwr["public_transport"="station"]["subway"="yes"]${around}`,
+    `nwr["public_transport"="stop_position"]["subway"="yes"]${around}`,
     `nwr["railway"="tram_stop"]${around}`,
+    `nwr["public_transport"~"^(platform|stop_position)$"]["tram"="yes"]${around}`,
     `nwr["highway"="bus_stop"]${around}`,
+    `nwr["public_transport"~"^(platform|stop_position)$"]["bus"="yes"]${around}`,
+    `nwr["public_transport"~"^(platform|stop_position)$"]["trolleybus"="yes"]${around}`,
     `nwr["amenity"="school"]${around}`,
     `nwr["amenity"="kindergarten"]${around}`,
     `nwr["leisure"="park"]${around}`,
@@ -117,9 +127,17 @@ export function buildOverpassQuery(center: GeoPoint, radiusM: number): string {
 }
 
 function classify(tags: Record<string, string>): OsmCategoryKey | null {
-  if (tags.station === 'subway' || (tags.railway === 'station' && tags.subway === 'yes')) return 'metro'
-  if (tags.railway === 'tram_stop') return 'tram'
-  if (tags.highway === 'bus_stop') return 'bus'
+  const pt = tags.public_transport
+  if (
+    tags.station === 'subway'
+    || (tags.railway === 'station' && tags.subway === 'yes')
+    || ((pt === 'station' || pt === 'stop_position') && tags.subway === 'yes')
+  ) return 'metro'
+  if (tags.railway === 'tram_stop' || ((pt === 'platform' || pt === 'stop_position') && tags.tram === 'yes')) return 'tram'
+  if (
+    tags.highway === 'bus_stop'
+    || ((pt === 'platform' || pt === 'stop_position') && (tags.bus === 'yes' || tags.trolleybus === 'yes'))
+  ) return 'bus'
   if (tags.amenity === 'school') return 'school'
   if (tags.amenity === 'kindergarten') return 'kindergarten'
   if (tags.leisure === 'park') return 'park'
@@ -183,9 +201,15 @@ export function parseOverpassResponse(
     const bucket = byCategory.get(category)
     if (!bucket) continue
     const dedupeKey = normalizeZoneName(name)
+    const lines = (tags.route_ref ?? tags.ref ?? '').trim().slice(0, 60) || undefined
     const existing = bucket.get(dedupeKey)
     if (!existing || distanceM < existing.distanceM) {
-      bucket.set(dedupeKey, { name, distanceM: Math.round(distanceM) })
+      bucket.set(dedupeKey, {
+        name, distanceM: Math.round(distanceM),
+        ...(lines ?? existing?.lines ? { lines: lines ?? existing?.lines } : {}),
+      })
+    } else if (lines && !existing.lines) {
+      bucket.set(dedupeKey, { ...existing, lines })
     }
   }
 
@@ -209,4 +233,32 @@ export function parseOverpassResponse(
 export function formatDistanceM(distanceM: number): string {
   if (distanceM < 1000) return `${Math.round(distanceM / 10) * 10} m`
   return `${(distanceM / 1000).toLocaleString('ro-RO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
+}
+
+/** Transit modes in display order (Phase 110). */
+export const OSM_TRANSIT_KEYS: readonly OsmCategoryKey[] = ['metro', 'tram', 'bus']
+
+export interface NearestTransit {
+  key: OsmCategoryKey
+  label: string
+  /** Nearest named stop/station, or null when none mapped in radius. */
+  place: OsmPlace | null
+  count: number
+}
+
+/**
+ * Nearest named metro/tram/bus stop per mode. Distances stay
+ * straight-line metres — no walking/transit times are derived, ever.
+ * A null place means "none mapped in radius", not "none exists".
+ */
+export function nearestTransit(result: OsmNearbyResult): NearestTransit[] {
+  return OSM_TRANSIT_KEYS.map((key) => {
+    const category = result.categories.find((c) => c.key === key)
+    return {
+      key,
+      label: category?.label ?? key,
+      place: category?.nearest[0] ?? null,
+      count: category?.count ?? 0,
+    }
+  })
 }

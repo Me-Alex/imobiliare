@@ -2,12 +2,13 @@
  * Auth readiness (Phase 77, preparation only).
  *
  * Inventoried existing flow, unchanged:
- * - Email/password sign-in and sign-up, plus Google OAuth, all in
- *   src/contexts/auth-context.tsx against Supabase Auth. There is NO
- *   password-reset flow in the repo (no resetPasswordForEmail call) —
- *   the runbook states that gap instead of implying one exists.
- * - Both redirect flows return to the initiating origin's
- *   `/login?auth_callback=google|email` (getAuthCallbackUrl in
+ * - Email/password sign-in and sign-up, Google OAuth, and (Phase
+ *   101) password reset (`resetPasswordForEmail` → recovery session
+ *   → `updateUser`), all in src/contexts/auth-context.tsx against
+ *   Supabase Auth. Reset delivery depends on the Supabase mailer;
+ *   the UI never claims an email was delivered.
+ * - All redirect flows return to the initiating origin's
+ *   `/login?auth_callback=google|email|recovery` (getAuthCallbackUrl in
  *   src/lib/auth-return.ts). Supabase only honours redirect URLs on
  *   its allow-list, so every origin the site is served from needs
  *   both URLs added in the Supabase dashboard — a manual step this
@@ -24,7 +25,7 @@
 
 import { getAuthCallbackUrl } from './auth-return'
 
-export const AUTH_CALLBACK_KINDS = ['google', 'email'] as const
+export const AUTH_CALLBACK_KINDS = ['google', 'email', 'recovery'] as const
 export type AuthCallbackKind = (typeof AUTH_CALLBACK_KINDS)[number]
 
 /**
@@ -128,7 +129,7 @@ export function assessAuthReadiness(
   }
   if (urls.length === 0) {
     add('manual', 'auth:allow-list',
-      'No origin supplied: add <origin>/login?auth_callback=google and <origin>/login?auth_callback=email to the Supabase Auth redirect allow-list for EVERY origin the site is served from (production domain, workers.dev while in use, http://localhost:3000 for dev).')
+      'No origin supplied: add <origin>/login?auth_callback=google, <origin>/login?auth_callback=email and <origin>/login?auth_callback=recovery to the Supabase Auth redirect allow-list for EVERY origin the site is served from (production domain, workers.dev while in use, http://localhost:3000 for dev).')
   } else {
     add('manual', 'auth:allow-list',
       `Add these exact URLs to the Supabase Auth redirect allow-list (Authentication → URL Configuration), plus set the Site URL to the production origin: ${urls.join(' · ')}`)
@@ -138,8 +139,8 @@ export function assessAuthReadiness(
     'In Supabase Auth: email provider enabled (confirm-email setting is an operator choice — sign-up already handles the needs-confirmation state); Google provider enabled with its OAuth client, whose authorized redirect URI is the Supabase callback shown in the dashboard (not the site /login URL).')
   add('manual', 'auth:live-verify',
     'After deploy + allow-list: sign up with a real inbox, follow the confirmation link, sign in with Google, and run bun run check:auth with the production env. None of this has been live-tested by the preparation phases.')
-  add('warning', 'auth:no-password-reset',
-    'There is no password-reset flow in the repo today: a user who forgets their password has no self-service recovery. Adding one (reset email → /login callback → update password) is a separate approved change; do not promise it in UI copy until then.')
+  add('manual', 'auth:password-reset',
+    'Password reset exists in the repo (Phase 101: resetPasswordForEmail → /login?auth_callback=recovery → updateUser). It only works live once the recovery URL is on the allow-list above AND the Supabase Auth mailer/sender is configured; a reset request being accepted does not prove delivery. Live-test with a real inbox before announcing it.')
 
   return { findings, allowListUrls: urls }
 }

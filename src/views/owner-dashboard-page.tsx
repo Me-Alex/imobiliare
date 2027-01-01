@@ -2,6 +2,7 @@
 
 import { AccountHelp } from '@/components/account/account-help'
 import { OwnerInsightsPanel } from '@/components/account/owner-insights-panel'
+import { OwnerWeeklyReportPanel } from '@/components/account/owner-weekly-report-panel'
 import { SellerPricingScenariosPanel } from '@/components/account/seller-pricing-scenarios-panel'
 import { OfferAnalyticsCard } from '@/components/account/offer-analytics-card'
 
@@ -306,6 +307,20 @@ export function OwnerDashboardPage() {
         </div>
 
         <OwnerInsightsPanel property={property} />
+
+        {/* Owner weekly report (Phase 113): on-visit, copy/email-self
+            only — no scheduler, nothing sent by HQS. */}
+        <OwnerWeeklyReportPanel
+          propertyId={property.id}
+          propertyTitle={property.title}
+          currency={property.currency}
+          metrics={metrics}
+          appointments={appointments}
+          feedback={feedbackSummary}
+          price={analysis}
+          ownEmail={profile.email || user.email}
+          isDemo={selectedIsDemo}
+        />
 
         {/* Seller pricing scenarios (Phase 93): user-chosen percents,
             recorded drops + feedback context with n= floors. */}

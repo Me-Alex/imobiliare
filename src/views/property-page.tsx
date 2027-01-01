@@ -689,6 +689,7 @@ function PropertyGallery({
             draggable={false}
             key={currentImage}
             blurSrc={blurFor(images[currentImage])}
+            variant="hero"
             src={images[currentImage]}
             alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
             className="animate-fade-in h-full w-full select-none object-cover"
@@ -744,7 +745,7 @@ function PropertyGallery({
           {images.map((image, index) => (
             <button key={`${image}-${index}`} type="button" onClick={() => selectImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage ? 'true' : undefined} className={`flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 text-sm font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === currentImage ? 'border-primary text-primary ring-2 ring-primary/20' : 'border-transparent text-muted-foreground opacity-65 hover:opacity-100'}`}>
               {thumbnailImages ? (
-                <FallbackImage loading="lazy" decoding="async" blurSrc={blurFor(image)} src={image} alt="" className="h-full w-full object-cover" />
+                <FallbackImage loading="lazy" decoding="async" variant="thumb" blurSrc={blurFor(image)} src={image} alt="" className="h-full w-full object-cover" />
               ) : (
                 <span aria-hidden="true">{index + 1}</span>
               )}

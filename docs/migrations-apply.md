@@ -1,6 +1,6 @@
 # Migrations apply pack (Phase 72 — preparation; NOT applied)
 
-Status when written: **none of the 33 migrations below has been
+Status when written: **none of the 42 migrations below has been
 applied by Muse.** Applying them is a manual user action in the
 Supabase SQL editor. This pack makes that action exact: fixed order,
 per-file smoke check, and a repo-side validator.
@@ -50,9 +50,11 @@ absent (pre-migration grace: honest unavailable / not-saved /
    you prefer — but record which group you verified.
 5. Tick the row off here/in your checklist copy with the date. The
    record of what was applied when lives with you; the repo cannot
-   observe the database.
+   observe the database directly — since Phase 103 the admin
+   dashboard probes one sentinel object per queued migration and
+   reports applied/missing/unknown, which is evidence, not the ledger.
 
-## The queue (33, strict order)
+## The queue (42, strict order)
 
 | # | File | Adds | Smoke check |
 | --- | --- | --- | --- |
@@ -89,6 +91,16 @@ absent (pre-migration grace: honest unavailable / not-saved /
 | 31 | `20261231040000_listing_moderation.sql` | Listing reports, takedown/appeal state, audit triggers (Phase 82) | Report a listing; admin takedown unpublishes with reason; owner appeal restores or is rejected, all in audit log. |
 | 32 | `20261231050000_contact_reveal.sql` | Agent contact-reveal opt-in + reveal log + RPC (Phase 83) | Opted-in agent contact reveals only after login, logged; non-opted-in stays unavailable. |
 | 33 | `20261231060000_quiet_hours.sql` | Quiet-hours opt-in RPC for notification emails (Phase 96) | Enable Ore liniștite in Profil; a night-time alert email records SKIPPED_QUIET_HOURS, in-app row remains. |
+| 34 | `20270101010000_listing_publish_gate.sql` | Publish-gate trigger: core/price/photo blockers on transition to PUBLISHED (Phase 104) | Try publishing a listing without photos/price: database rejects with reasons; a complete listing publishes. |
+| 35 | `20270101020000_lead_dedupe_indexes.sql` | Lead dedupe lookup indexes (Phase 105; detection is read-time, nothing auto-deleted) | CRM shows probable-duplicate/spam labels with signals; leads stay in queue. |
+| 36 | `20270101030000_viewing_reschedule.sql` | Client viewing reschedule (reconfirm) + availability guard on slot updates (Phase 106) | Client reschedules a confirmed viewing: lands PENDING at new slot; occupied slot rejected, original untouched. |
+| 37 | `20270101040000_offer_deal_conversion.sql` | Offer-to-deal conversion: terms snapshot, parties, requirements, orphan-offer room (Phase 107) | Accept an offer: dosar shows agreed terms snapshot + parties; accepting again is rejected, no duplicate dosar. |
+| 38 | `20270101050000_document_request_response.sql` | Document request response/review RPCs + DECLINED/NEEDS_INFO states (Phase 108) | Agent requests a specific document; client uploads or declines with reason; agent approves/rejects/needs-info, all tracked in dosar. |
+
+| 39 | `20270101060000_agent_response_templates.sql` | Agent-owned response templates, owner-only RLS, agent/admin create (Phase 112) | Agent creates a template in CRM, previews it filled from a lead, copies/opens mail manually; another agent cannot see it. |
+| 40 | `20270101070000_viewing_itinerary_shares.sql` | Tenant viewing itinerary share snapshots, hash token + expiry/revoke, no agent contact data (Phase 114) | Client shares itinerary from day planner, opens link signed-out (no agent phone/email), revokes, link goes inactive. |
+| 41 | `20270101080000_mortgage_handoff_consents.sql` | Mortgage handoff consent records, exact scope snapshot, own-only RLS, nothing sent (Phase 115) | Record consent on calculator with ticked fields, copy summary, revoke; another account cannot see it; nothing is sent. |
+| 42 | `20270101090000_duplicate_merge.sql` | Admin duplicate merge RPC: dry-run preview, move favorites/leads/viewings/offers/photos, archive duplicate, audit counts (Phase 117) | Admin dry-runs a duplicate pair (counts shown, nothing changes), executes with a reason: duplicate ARCHIVED with merged_into stamp, favorites/leads/viewings on canonical, DUPLICATE_MERGED in audit log; re-run says already merged. |
 
 ## After the last file
 
@@ -99,7 +111,7 @@ absent (pre-migration grace: honest unavailable / not-saved /
       public agent profiles, leaderboard, tenant profiles, document
       vault shares, lead-routing panel, data export/deletion request.
 - [ ] Tell Muse which rows you applied and when, so the go-live
-      checklist and memory stop saying "33 queued".
+      checklist and memory stop saying "42 queued".
 - [ ] Demo cleanup ([`demo-cleanup.md`](demo-cleanup.md)) is a
       separate manual procedure — applying migrations does not remove
       demo rows, and demo cleanup does not apply migrations.

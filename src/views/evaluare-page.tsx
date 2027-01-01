@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { parseValuationShareParams, VALUATION_SHARE_HONESTY } from '@/lib/valuation-share'
 import {
   BadgeDollarSign,
   Scale,
@@ -25,6 +26,8 @@ export function EvaluarePage() {
   const [isLoading, setIsLoading] = useState(false)
   const [result, setResult] = useState<ValuationResultData | null>(null)
   const [resultFormData, setResultFormData] = useState<ValuationFormData | null>(null)
+  const [sharedInput, setSharedInput] = useState<ValuationFormData | null>(null)
+  const sharedRan = useRef(false)
 
   const handleSubmit = useCallback(async (data: ValuationFormData) => {
     setIsLoading(true)
@@ -59,6 +62,20 @@ export function EvaluarePage() {
       setIsLoading(false)
     }
   }, [])
+
+  // Share link (Phase 116): inputs only in the URL; prefill the form
+  // and recompute once from today's published listings. The result is
+  // fresh — it may differ from what the sender saw, and says so.
+  useEffect(() => {
+    if (sharedRan.current) return
+    sharedRan.current = true
+    const parsed = parseValuationShareParams(window.location.search)
+    if (parsed) {
+      setSharedInput(parsed)
+      toast.info('Estimare partajată: recalculăm din anunțurile publicate acum.')
+      void handleSubmit(parsed)
+    }
+  }, [handleSubmit])
 
   const handleHistorySelect = useCallback((entry: ValuationHistoryEntry) => {
     if (entry.legacy) {
@@ -110,7 +127,17 @@ export function EvaluarePage() {
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
             {/* Form — left side on desktop */}
             <div className="lg:col-span-2 print:hidden">
-              <ValuationForm onSubmit={handleSubmit} isLoading={isLoading} />
+              {sharedInput && (
+                <p className="mb-4 border-l-2 border-primary pl-3 text-sm leading-6 text-muted-foreground">
+                  Ai deschis un link de estimare partajată. {VALUATION_SHARE_HONESTY}
+                </p>
+              )}
+              <ValuationForm
+                key={sharedInput ? 'shared' : 'blank'}
+                onSubmit={handleSubmit}
+                isLoading={isLoading}
+                initialValues={sharedInput}
+              />
             </div>
 
             {/* Result — right side on desktop */}

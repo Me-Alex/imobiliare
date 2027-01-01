@@ -34,6 +34,7 @@ import { savePropertyTrustFields, updateManagedProperty } from '@/lib/managed-pr
 import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
 import { parseAmenitiesInput, type CoachEditTarget } from '@/lib/listing-quality-coach'
 import { validateTrustFields } from '@/lib/trust-fields'
+import { assessPublishGate } from '@/lib/publish-gate'
 import { ImageEditor, emptyForm, propertyToForm, type EditFormData } from './edit-property-dialog-parts'
 
 export interface EditPropertyDialogProps {
@@ -114,6 +115,36 @@ export function EditPropertyDialog({
     if (isNaN(areaSqm) || areaSqm <= 0) {
       toast.error('Suprafata trebuie sa fie un numar pozitiv')
       return
+    }
+
+    // Phase 104: editing a live listing must not strip it below the
+    // publish gate (e.g. deleting every photo). Drafts stay free.
+    if (property.status === 'PUBLISHED') {
+      const gate = assessPublishGate({
+        title: form.title,
+        description: form.description,
+        type: form.type,
+        transaction: form.transaction,
+        price: Number.isFinite(price) ? price : null,
+        currency: form.currency,
+        areaSqm: Number.isFinite(areaSqm) ? areaSqm : null,
+        rooms: parseInt(form.rooms) || null,
+        zone: form.zone,
+        sector: form.sector,
+        address: form.address,
+        lat: property.lat ?? null,
+        lng: property.lng ?? null,
+        photoCount: form.galleryUrls.filter((url) => url.trim()).length,
+        yearBuilt: form.yearBuilt !== '' ? parseInt(form.yearBuilt) : null,
+        trust: validateTrustFields(form.trust).value,
+        trustKnown: true,
+      })
+      if (!gate.canPublish) {
+        toast.error('Anunțul publicat ar deveni incomplet', {
+          description: gate.blockers.map((issue) => issue.message).join(' '),
+        })
+        return
+      }
     }
 
     const trustValidation = validateTrustFields(form.trust)

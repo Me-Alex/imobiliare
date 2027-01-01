@@ -11,6 +11,11 @@ import { VIEWING_BOOKING_TERMS, VIEWING_BOOKING_TERMS_VERSION } from '@/lib/cons
 import type { Vizionare } from '@/lib/types'
 import type { User } from '@supabase/supabase-js'
 import { relationRow } from './viewing-documents-shared'
+import { bucharestWallToInstant } from './viewing-availability'
+import {
+  rescheduleErrorMessage, validateReschedule,
+  type ViewingActor, type ViewingNotifyEvent,
+} from './viewing-reschedule'
 import { getAgencyLegalProfile } from './viewing-legal-documents'
 import {
   isStructuredFeedbackMissingError,
@@ -267,6 +272,76 @@ export async function cancelViewing(id: string, reason = 'Anulare solicitată de
 export async function cancelViewingByAgent(id: string, reason: string): Promise<void> {
   if (reason.trim().length < 3) throw new Error('Motivul anulării este obligatoriu.')
   await transitionViewing(id, 'CANCELLED_BY_AGENT', reason)
+}
+
+/**
+ * Phase 106: move the same appointment to a new slot (history stays
+ * united; audit trigger records RESCHEDULED). Client moves land in
+ * PENDING for agency reconfirmation, agency moves keep CONFIRMED.
+ * Slot conflicts are decided by the database exclusion constraint /
+ * availability guard — a rejection leaves the original untouched.
+ * Pre-migration, a client move is rejected by the old staff-only
+ * trigger and mapped to an honest fallback message.
+ */
+export async function rescheduleViewing(
+  viewing: Pick<Vizionare, 'id' | 'status' | 'date' | 'startTime' | 'endTime'>,
+  input: { date: string; startTime: string; durationMinutes: number; actor: ViewingActor },
+): Promise<{ nextStatus: string }> {
+  const start = bucharestWallToInstant(input.date, input.startTime)
+  if (!start) throw new Error('Data sau ora aleasă nu există (verifică trecerea la ora de vară/iarnă).')
+  const end = new Date(start.getTime() + input.durationMinutes * 60_000)
+  const currentStart = bucharestWallToInstant(viewing.date, viewing.startTime)
+  const currentEnd = bucharestWallToInstant(viewing.date, viewing.endTime)
+  const validation = validateReschedule({
+    currentStatus: viewing.status,
+    currentStartAt: currentStart?.toISOString() ?? null,
+    currentEndAt: currentEnd?.toISOString() ?? null,
+    newStartAt: start.toISOString(),
+    newEndAt: end.toISOString(),
+    actor: input.actor,
+  })
+  if (!validation.ok) throw new Error(validation.error)
+  const { data, error } = await supabase
+    .from('appointments')
+    .update({
+      start_at: start.toISOString(),
+      end_at: end.toISOString(),
+      status: validation.nextStatus,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', viewing.id)
+    .select('id')
+    .maybeSingle()
+  if (error) throw new Error(rescheduleErrorMessage(error))
+  if (!data) throw new Error('Reprogramarea nu este permisă pentru acest cont sau în starea curentă. Programarea inițială rămâne neschimbată.')
+  return { nextStatus: validation.nextStatus }
+}
+
+/**
+ * Best-effort notification fan-out after a stored cancel/reschedule
+ * (Phase 106). Never throws and never claims delivery: the route
+ * re-reads the row under the caller's RLS, dedupes per row version,
+ * and records honest email states like the new-request fan-out.
+ */
+export async function requestViewingUpdateNotification(
+  appointmentId: string,
+  event: Exclude<ViewingNotifyEvent, 'requested'>,
+): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) return
+    await fetch('/api/viewings/notify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ appointmentId, event }),
+    })
+  } catch {
+    // Notification fan-out is best-effort; the appointment is the record.
+  }
 }
 
 export async function confirmViewing(id: string): Promise<void> {

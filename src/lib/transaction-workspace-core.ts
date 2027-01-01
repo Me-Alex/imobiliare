@@ -140,6 +140,13 @@ export interface DealRequirement {
   status: string
   due_at?: string | null
   notes?: string | null
+  /** Phase 108 response/review; absent pre-migration. */
+  response_note?: string | null
+  responded_at?: string | null
+  responded_by?: string | null
+  review_note?: string | null
+  reviewed_at?: string | null
+  reviewed_by?: string | null
   client_documents?: {
     id: string
     title: string
@@ -217,6 +224,15 @@ export interface DealRoom {
   next_step?: string | null
   next_step_owner_id?: string | null
   next_step_due_at?: string | null
+  /** Phase 107 conversion snapshot; absent pre-migration. */
+  accepted_offer_id?: string | null
+  agreed_price?: number | string | null
+  agreed_currency?: string | null
+  agreed_deposit_amount?: number | string | null
+  agreed_financing_type?: string | null
+  agreed_closing_target_date?: string | null
+  agreed_conditions?: string | null
+  agreement_recorded_at?: string | null
   created_at: string
   updated_at: string
   properties?: WorkspaceProperty | WorkspaceProperty[] | null
@@ -301,6 +317,28 @@ export function getDealRequirementState(requirement: DealRequirement): DealRequi
   const requiredSigners = signers.filter((signer) => signer.status !== 'DECLINED')
   const signedCount = signers.filter((signer) => signer.status === 'SIGNED').length
   const needsSignature = signers.some((signer) => signer.status === 'PENDING')
+
+  if (requirement.status === 'DECLINED') {
+    return {
+      bucket: 'blocked',
+      displayStatus: 'DECLINED',
+      helper: 'Persoana solicitată a răspuns că nu poate furniza documentul. Agentul decide următorul pas.',
+      isReceived: false,
+      isComplete: false,
+      needsSignature: false,
+    }
+  }
+
+  if (requirement.status === 'NEEDS_INFO') {
+    return {
+      bucket: 'missing',
+      displayStatus: 'NEEDS_INFO',
+      helper: 'Agenția a cerut completări. Responsabilul trebuie să răspundă sau să reîncarce documentul.',
+      isReceived: false,
+      isComplete: false,
+      needsSignature: false,
+    }
+  }
 
   if (requirement.status === 'REJECTED' || (document && BLOCKED_DOCUMENT_STATUSES.has(document.status))) {
     return {

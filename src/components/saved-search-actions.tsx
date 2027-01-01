@@ -34,6 +34,7 @@ import {
 } from '@/lib/shortlist-sync-client'
 import type { ShortlistSyncState } from '@/lib/shortlist-sync'
 import type { SavedSearch, SavedSearchAlertPreference } from '@/lib/types'
+import { SavedSearchPreview } from '@/components/saved-search-preview'
 
 interface SavedSearchActionsProps {
   search: SavedSearch
@@ -303,6 +304,7 @@ export function SavedSearchActions({
               {nameError}
             </p>
           )}
+          <SavedSearchPreview filters={search.filters} />
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">

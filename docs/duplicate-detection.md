@@ -77,3 +77,21 @@ flow. Deletion is never suggested.
 - True perceptual hashing would require fetching/decoding photo
   bytes server-side (or hashing at upload into a new column) — not
   done here and not claimed.
+
+## Merge execution (Phase 117)
+
+The advisory suggestion can now be executed by an admin, explicitly,
+per pair: choose the canonical listing, dry-run preview (exact counts
+of favorites/leads/viewings/offers/photos that would move, and deal
+rooms/reports that stay), then execute with a mandatory reason. The
+`merge_duplicate_property` RPC (queued migration
+`20270101090000_duplicate_merge.sql`, #42, NOT applied) moves
+favorites (deduped per user), leads, viewings and offers, unions
+gallery photos by canonical identity, fills a missing cover, and
+**archives** the duplicate with `merged_into_id/merged_at/merged_by`
+— it never hard-deletes. Deal rooms, price history, metrics, reports
+and the virtual tour stay on the archived duplicate. Execution writes
+one `DUPLICATE_MERGED` audit row (counts only). Re-running the same
+merge is idempotent; merging into an already-merged or archived
+canonical is refused. Before the migration is applied the UI/API say
+the merge is not yet activated and nothing is pretended merged.

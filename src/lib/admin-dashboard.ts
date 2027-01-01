@@ -329,6 +329,39 @@ export interface AdminDashboardData {
       d1: 'ok' | 'unavailable' | 'not_configured'
       summary: string
     }
+    /** Phase 102: deploy/config self-diagnosis (names/states only). */
+    diagnosis?: {
+      verdict: string
+      basis: string
+      findings: Array<{
+        level: 'blocker' | 'warning' | 'manual' | 'ok'
+        id: string
+        message: string
+      }>
+      featureGroups: Array<{
+        id: string
+        label: string
+        state: 'configured' | 'partial' | 'off' | 'unknown'
+        variables: string[]
+        note: string
+      }>
+    }
+    /** Phase 103: queued-migration sentinel probe report. */
+    migrations?: {
+      verdict: string
+      basis: string
+      firstMissing: string | null
+      appliedAfterMissing: string[]
+      counts: { applied: number; missing: number; unknown: number }
+      items: Array<{
+        position: number
+        file: string
+        summary: string
+        probe: string
+        state: 'applied' | 'missing' | 'unknown'
+        detail: string | null
+      }>
+    }
     /** Client-error aggregate (30d); null counts = not stored, not zero. */
     clientErrors: {
       state: 'd1' | 'log-only' | 'unavailable'
