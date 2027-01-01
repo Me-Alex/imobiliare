@@ -5,7 +5,8 @@ import { getPublishedSupabaseProperties } from '@/lib/supabase-properties'
 import { withDemoVirtualTours } from '@/lib/demo-virtual-tours'
 import type { Property } from '@/lib/types'
 import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
-import { sortCatalogProperties } from '@/lib/search-ranking'
+import { normalizeCatalogSort, sortCatalogProperties } from '@/lib/search-ranking'
+import { matchListingSearch, sortBySearchRelevance } from '@/lib/search-relevance'
 
 const PROPERTY_TYPE_ALIASES: Record<string, string> = {
   APARTAMENT: 'APARTMENT',
@@ -116,19 +117,19 @@ export async function GET(request: NextRequest) {
   if (virtualTour === 'with') filtered = filtered.filter((property) => Boolean(property.virtualTour))
   if (virtualTour === 'without') filtered = filtered.filter((property) => !property.virtualTour)
   if (query) {
-    const normalizedQuery = comparableValue(query)
-    filtered = filtered.filter((property) => [
-      property.title,
-      property.description,
-      property.address,
-      property.zone,
-    ].some((value) => comparableValue(value).includes(normalizedQuery)))
+    // Phase 119: tokenized AND matching, diacritic-insensitive, with
+    // the disclosed Romanian synonym map (garsonieră↔apartament,
+    // chirie↔închiriere…) over title/description/address/zone plus
+    // type/transaction labels. See src/lib/search-relevance.ts.
+    filtered = filtered.filter((property) => matchListingSearch(property, query).matched)
   }
 
-  // Plain field sort with a disclosed deterministic tie-break (newer first,
-  // then id). No relevance score, no featured/paid boost — see
-  // src/lib/search-ranking.ts, which also powers the UI explanation.
-  filtered = sortCatalogProperties(filtered, sort)
+  // Plain field sort with a disclosed deterministic tie-break (newer
+  // first, then id). Relevance orders ONLY on explicit sort=relevance
+  // with a query; no featured/paid boost — see search-ranking.ts.
+  filtered = normalizeCatalogSort(sort) === 'relevance' && query
+    ? sortBySearchRelevance(filtered, query)
+    : sortCatalogProperties(filtered, sort)
 
   const total = filtered.length
   const start = (page - 1) * pageSize

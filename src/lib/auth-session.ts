@@ -3,15 +3,15 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js'
 /** Auth events take precedence over a slower initial session read. Keep callbacks synchronous. */
 export function observeAuthSession(
   auth: SupabaseClient['auth'],
-  onSession: (session: Session | null) => void,
+  onSession: (session: Session | null, event?: string) => void,
   onError: () => void,
 ) {
   let active = true
   let receivedEvent = false
-  const { data: { subscription } } = auth.onAuthStateChange((_event, session) => {
+  const { data: { subscription } } = auth.onAuthStateChange((event, session) => {
     if (!active) return
     receivedEvent = true
-    onSession(session)
+    onSession(session, event)
   })
   void auth.getSession().then(({ data, error }) => {
     if (!active || receivedEvent) return

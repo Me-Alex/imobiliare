@@ -1,4 +1,4 @@
-# Auth runbook (Phase 77, preparation)
+# Auth runbook (Phase 77 preparation; Phase 101 password reset)
 
 Status: **prepared, awaiting operator — auth is not live-tested by
 this phase.** The code paths exist and are unit/guard-tested; the
@@ -12,9 +12,10 @@ manual steps below. Nothing here claims otherwise.
   needs-email-confirmation state), Google OAuth (`signInWithOAuth`,
   `skipBrowserRedirect` then explicit navigation). Unconfigured
   Supabase → honest "not available" errors, no demo login.
-- Both redirect flows return to the **initiating origin**:
-  `<origin>/login?auth_callback=google` and
-  `<origin>/login?auth_callback=email`
+- All redirect flows return to the **initiating origin**:
+  `<origin>/login?auth_callback=google`,
+  `<origin>/login?auth_callback=email` and (Phase 101)
+  `<origin>/login?auth_callback=recovery`
   (`getAuthCallbackUrl`, `src/lib/auth-return.ts`). Callback
   parameters/tokens are scrubbed from browser history after use;
   the pre-login return target is session-stored (1h TTL, internal
@@ -22,11 +23,17 @@ manual steps below. Nothing here claims otherwise.
 - `/login` is `noindex`; legacy `?page=login&auth_callback=…` links
   redirect to `/login` preserving callback parameters
   (`src/lib/route-config.ts`).
-- **Gap, stated plainly:** there is no password-reset flow in the
-  repo (no `resetPasswordForEmail` call anywhere). A user who
-  forgets their password has no self-service recovery today. Adding
-  reset (email → `/login` callback → update password) is a separate
-  approved change; until then no UI copy may promise it.
+- **Password reset (Phase 101):** "Am uitat parola" on `/login`
+  calls `resetPasswordForEmail` with the recovery callback above;
+  the emailed link returns with a recovery session
+  (`PASSWORD_RECOVERY` event) and the login page shows the
+  set-new-password form (`auth.updateUser`, min. 8 chars with
+  letters+digits). Honest states: a request being accepted does
+  **not** prove an account exists or an email was delivered (the UI
+  copy is conditional), and an expired/used link shows an explicit
+  dead-link state with a fresh-request action. Delivery depends on
+  the Supabase Auth mailer/sender configuration — operator-owned,
+  not verified by this phase.
 
 ## Repo-side check (names only, contacts nothing)
 
@@ -56,6 +63,7 @@ deployed site with real env.
    while it is still in use; `http://localhost:3000` for dev):
    - `<origin>/login?auth_callback=google`
    - `<origin>/login?auth_callback=email`
+   - `<origin>/login?auth_callback=recovery`
    A missing entry makes Supabase fall back to the Site URL and the
    callback marker is lost — sign-in may still work, return-target
    and error handling degrade. Add entries before announcing auth.
@@ -81,6 +89,10 @@ deployed site with real env.
    - save a favorite + a saved search, reload — both persist
      (also proves migration queue #3);
    - `bun run check:auth` against production env passes.
-5. **Decide the password-reset gap**: approve adding the flow, or
-   accept manual operator-assisted resets and say so in support copy.
-   Do not leave it ambiguous once real users register.
+5. **Password reset live check (Phase 101)**: confirm the Supabase
+   Auth mailer/sender can actually deliver (custom SMTP or the
+   built-in mailer's limits — operator choice), then request a
+   reset for a real inbox, follow the link, set a new password,
+   sign out and sign in with it; also open the same link again and
+   confirm the explicit expired-link state. Until this passes, do
+   not announce self-service recovery in support copy.

@@ -1226,6 +1226,69 @@ export function AdminPage() {
                     </ul>
                   </details>
                   {data.health.probes ? <p>{data.health.probes.summary}</p> : null}
+                  {data.health.diagnosis ? (
+                    <details>
+                      <summary className="cursor-pointer font-medium text-foreground">
+                        Diagnostic deploy/configurare: {data.health.diagnosis.verdict}
+                      </summary>
+                      <div className="mt-2 space-y-3">
+                        <ul className="space-y-1.5">
+                          {data.health.diagnosis.findings.map((finding) => (
+                            <li key={finding.id} className="flex gap-2">
+                              <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full',
+                                finding.level === 'blocker' ? 'bg-rose-500'
+                                  : finding.level === 'warning' ? 'bg-amber-500'
+                                    : finding.level === 'ok' ? 'bg-emerald-500' : 'bg-sky-500')} />
+                              <span>
+                                <span className="font-medium text-foreground">
+                                  {finding.level === 'blocker' ? 'Blocant' : finding.level === 'warning' ? 'Avertisment' : finding.level === 'ok' ? 'În regulă' : 'Verificare manuală'}:
+                                </span>{' '}
+                                {finding.message}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <ul className="grid gap-1 sm:grid-cols-2">
+                          {data.health.diagnosis.featureGroups.map((group) => (
+                            <li key={group.id}>
+                              <span className="font-medium text-foreground">{group.label}:</span>{' '}
+                              {group.state === 'configured' ? 'configurat' : group.state === 'partial' ? 'parțial' : group.state === 'off' ? 'oprit' : 'necunoscut'}
+                              {' — '}{group.note}
+                            </li>
+                          ))}
+                        </ul>
+                        <p>{data.health.diagnosis.basis}</p>
+                      </div>
+                    </details>
+                  ) : null}
+                  {data.health.migrations ? (
+                    <details>
+                      <summary className="cursor-pointer font-medium text-foreground">
+                        Migrări în coadă: {data.health.migrations.counts.applied} aplicate la sondă,{' '}
+                        {data.health.migrations.counts.missing} lipsă,{' '}
+                        {data.health.migrations.counts.unknown} necunoscute
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        <p>{data.health.migrations.verdict}</p>
+                        <ul className="space-y-1">
+                          {data.health.migrations.items.map((migration) => (
+                            <li key={migration.file} className="flex gap-2">
+                              <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full',
+                                migration.state === 'applied' ? 'bg-emerald-500'
+                                  : migration.state === 'missing' ? 'bg-rose-500' : 'bg-amber-500')} />
+                              <span>
+                                <span className="font-mono text-[11px]">#{migration.position} {migration.file}</span>{' — '}
+                                {migration.state === 'applied' ? 'aplicată la sondă' : migration.state === 'missing' ? 'lipsă' : 'necunoscută'}
+                                {' · sondă: '}{migration.probe}
+                                {migration.detail ? <> · {migration.detail}</> : null}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p>{data.health.migrations.basis}</p>
+                      </div>
+                    </details>
+                  ) : null}
                   <p>Uptime-ul nu este măsurat în aplicație și niciun procent de uptime nu este afișat; necesită monitor extern pe <span className="font-mono">/api/health</span> (vezi docs/uptime-cost-monitoring.md).</p>
                 </div>
               </CardContent>
@@ -1254,13 +1317,14 @@ export function AdminPage() {
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="data-quality" className="space-y-5">
-            <SectionHeader icon={Copy} title="Calitatea datelor" description="Posibile duplicate, anunțuri publicate fără cerere recentă și date de transparență lipsă — verificare manuală, fără fuziune sau ștergere automată." />
+            <SectionHeader icon={Copy} title="Calitatea datelor" description="Posibile duplicate, anunțuri publicate fără cerere recentă și date de transparență lipsă — verificare manuală, fără fuziune sau ștergere automată; fuziunea duplicatelor se execută explicit, cu previzualizare, și arhivează duplicatul." />
             {dataQualityReport ? (
               <DataQualityPanel
                 report={dataQualityReport}
                 properties={data.properties}
                 trustSchemaAvailable={data.trustSchemaAvailable !== false}
                 busyKey={busyKey}
+                accessToken={session?.access_token || ''}
                 onRefresh={() => void fetchDashboard()}
                 onUnpublish={(property) => setConfirmation({
                   title: 'Retragi anunțul de pe site?',

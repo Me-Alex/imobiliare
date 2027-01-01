@@ -6,6 +6,7 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { normalizeAccountRole, type AccountRole } from '@/lib/account-roles'
 import { getAuthCallbackUrl, ensureAuthReturnTarget } from '@/lib/auth-return'
 import { authErrorMessage, observeAuthSession } from '@/lib/auth-session'
+import { recoveryErrorMessage } from '@/lib/password-recovery'
 
 export interface GoogleAuthError {
   code: string
@@ -54,6 +55,15 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signUp: (email: string, password: string, fullName?: string, role?: 'CLIENT' | 'OWNER') => Promise<{ error: string | null; needsEmailConfirmation?: boolean }>
   signInWithGoogle: () => Promise<{ error: GoogleAuthError | null }>
+  /** Phase 101: request a Supabase password-reset email. `accepted`
+   * means Supabase accepted the request — not that an account exists
+   * or that an email was delivered. */
+  requestPasswordReset: (email: string) => Promise<{ error: string | null; accepted: boolean }>
+  /** Phase 101: set a new password inside a recovery session. */
+  updatePasswordAfterRecovery: (password: string) => Promise<{ error: string | null }>
+  /** True while the session came from a recovery link and the
+   * password has not been replaced yet. */
+  passwordRecovery: boolean
   signOut: () => Promise<{ error: string | null }>
   refreshProfile: () => Promise<void>
   updateProfile: (updates: AccountProfileUpdate) => Promise<{ error: string | null }>
@@ -118,12 +128,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const profileRequestRef = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     let mounted = true
-    const applySession = (currentSession: Session | null) => {
+    const applySession = (currentSession: Session | null, event?: string) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
       if (!mounted) return
 
       const nextUser = currentSession?.user ?? null
@@ -346,6 +359,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    if (!isSupabaseConfigured || typeof window === 'undefined') {
+      return { error: 'Resetarea parolei nu este disponibilă momentan: autentificarea nu este configurată.', accepted: false }
+    }
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: getAuthCallbackUrl('recovery', window.location.origin),
+      })
+      return error
+        ? { error: recoveryErrorMessage(error), accepted: false }
+        : { error: null, accepted: true }
+    } catch {
+      return { error: 'Nu s-a putut contacta serviciul de autentificare. Încearcă din nou.', accepted: false }
+    }
+  }, [])
+
+  const updatePasswordAfterRecovery = useCallback(async (password: string) => {
+    if (!isSupabaseConfigured) return { error: 'Resetarea parolei nu este disponibilă momentan.' }
+    if (!user) return { error: 'Sesiunea de resetare a expirat sau linkul a fost deja folosit. Cere un link nou.' }
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) return { error: recoveryErrorMessage(error) }
+      setPasswordRecovery(false)
+      return { error: null }
+    } catch {
+      return { error: 'Parola nu a putut fi actualizată. Încearcă din nou.' }
+    }
+  }, [user])
+
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
@@ -371,6 +413,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signInWithGoogle,
+      requestPasswordReset,
+      updatePasswordAfterRecovery,
+      passwordRecovery,
       signOut,
       refreshProfile,
       updateProfile,

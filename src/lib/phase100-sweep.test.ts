@@ -84,9 +84,9 @@ describe('phase 100 sweep: docs + migration queue', () => {
     }
   })
 
-  it('migration queue is 33, ending with quiet hours, doc parity', () => {
-    expect(MIGRATION_QUEUE).toHaveLength(33)
-    expect(MIGRATION_QUEUE[32]?.file).toBe('20261231060000_quiet_hours.sql')
+  it('migration queue is 42, ending with the latest phase, doc parity', () => {
+    expect(MIGRATION_QUEUE).toHaveLength(42)
+    expect(MIGRATION_QUEUE[41]?.file).toBe('20270101090000_duplicate_merge.sql')
     const doc = read('docs/migrations-apply.md')
     for (const queued of MIGRATION_QUEUE) {
       expect(doc, queued.file).toContain(queued.file)

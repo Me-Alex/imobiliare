@@ -7,6 +7,7 @@ import { OfferCostsCalculator } from '@/components/property/offer-costs-calculat
 import { PrequalificationPlanner } from '@/components/property/prequalification-planner'
 import { BuyerPlanPanel } from '@/components/property/buyer-plan-panel'
 import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
+import { MortgageHandoffConsentPanel } from '@/components/property/mortgage-handoff-consent-panel'
 import { PageHero } from '@/components/layout/page-hero'
 
 export function CalculatorPage() {
@@ -131,6 +132,24 @@ export function CalculatorPage() {
             </p>
           </div>
           <RentVsBuyCalculator />
+        </div>
+      </section>
+
+      {/* Mortgage handoff consent (Phase 115): explicit, revocable
+          consent record with exact field scope. No lender partner is
+          configured and nothing is sent. */}
+      <section id="consimtamant-credit" className="scroll-mt-24 py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Datele tale, alegerea ta</p>
+            <h2 className="mt-2 font-display text-2xl font-medium tracking-tight sm:text-3xl">Consimțământ pentru o discuție despre credit</h2>
+            <p className="text-muted-foreground mt-2">
+              Bifezi exact ce date ar fi partajate, le vezi înainte, înregistrezi
+              consimțământul și îl poți revoca oricând. Nimic nu este trimis către
+              vreo bancă sau broker — nu există un partener configurat.
+            </p>
+          </div>
+          <MortgageHandoffConsentPanel />
         </div>
       </section>
 

@@ -74,6 +74,8 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     minArea, setMinArea,
     maxArea, setMaxArea,
     virtualTourFilter, setVirtualTourFilter, resetFilters,
+    maxPricePerRoom, setMaxPricePerRoom, maxPricePerSqm, setMaxPricePerSqm,
+    maxTotalMonthlyCost, setMaxTotalMonthlyCost,
   } = useAppStore()
 
   const { data: zones } = useZones()
@@ -96,6 +98,9 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
     onRemove: () => setVirtualTourFilter('all'),
   })
 
+  if (maxPricePerRoom !== null) activeFilters.push({ key: 'perRoom', label: `Preț/cameră ≤ ${maxPricePerRoom.toLocaleString('ro-RO')}€`, onRemove: () => setMaxPricePerRoom(null) })
+  if (maxPricePerSqm !== null) activeFilters.push({ key: 'perSqm', label: `Preț/m² ≤ ${maxPricePerSqm.toLocaleString('ro-RO')}€`, onRemove: () => setMaxPricePerSqm(null) })
+  if (maxTotalMonthlyCost !== null) activeFilters.push({ key: 'totalCost', label: `Cost lunar total ≤ ${maxTotalMonthlyCost.toLocaleString('ro-RO')}€`, onRemove: () => setMaxTotalMonthlyCost(null) })
   if (mapBounds) activeFilters.push({ key: 'mapBounds', label: 'Zona vizibilă de pe hartă', onRemove: () => setMapBounds(null) })
   if (mapRadius) activeFilters.push({ key: 'mapRadius', label: `Rază ${mapRadius.km.toLocaleString('ro-RO')} km`, onRemove: () => setMapRadius(null) })
   if (mapPolygon) activeFilters.push({ key: 'mapPolygon', label: 'Zonă desenată pe hartă', onRemove: () => setMapPolygon(null) })
@@ -271,7 +276,7 @@ export function PropertyFilters({ onSaveSearch }: PropertyFiltersProps) {
           </Button>}
         </div>
       </div>
-      <SortTransparency sort={sort} featuredOnly={featuredOnly} hasQuery={Boolean(searchQuery.trim())} />
+      <SortTransparency sort={sort} featuredOnly={featuredOnly} hasQuery={Boolean(searchQuery.trim())} query={searchQuery} />
     </div>
   )
 }
@@ -374,6 +379,9 @@ function FilterPanel({
           </Select>
         </div>
 
+        {/* Derived caps (Phase 111) */}
+        <DerivedCapInputs />
+
         {/* Featured toggle */}
         <div className="flex items-end pb-0.5">
           <div className="flex items-center gap-2">
@@ -390,5 +398,39 @@ function FilterPanel({
       </div>
 
     </div>
+  )
+}
+
+
+function DerivedCapInputs() {
+  const {
+    maxPricePerRoom, setMaxPricePerRoom, maxPricePerSqm, setMaxPricePerSqm,
+    maxTotalMonthlyCost, setMaxTotalMonthlyCost,
+  } = useAppStore()
+  const cap = (value: string) => {
+    const parsed = Number(value)
+    return value.trim() && Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null
+  }
+  const field = (
+    label: string, value: number | null, set: (v: number | null) => void, hint: string,
+  ) => (
+    <div>
+      <Label className="text-sm font-medium text-muted-foreground mb-1.5 block">{label}</Label>
+      <Input
+        type="number" min={1} placeholder="Fără limită" aria-label={label}
+        value={value ?? ''} onChange={(e) => set(cap(e.target.value))} className="h-11"
+      />
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+    </div>
+  )
+  return (
+    <>
+      {field('Preț maxim / cameră (€)', maxPricePerRoom, setMaxPricePerRoom,
+        'Calculat din preț ÷ camere; fără camere declarate, anunțul e exclus și numărat.')}
+      {field('Preț maxim / m² (€)', maxPricePerSqm, setMaxPricePerSqm,
+        'Calculat din preț ÷ suprafață; fără suprafață declarată, anunțul e exclus și numărat.')}
+      {field('Cost lunar total maxim (€, închiriere)', maxTotalMonthlyCost, setMaxTotalMonthlyCost,
+        'Chirie + costuri lunare declarate, aceeași monedă; nedeclarate = excluse și numărate, nu estimate.')}
+    </>
   )
 }

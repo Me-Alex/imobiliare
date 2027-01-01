@@ -12,11 +12,11 @@ function diskFiles() {
 }
 
 describe('migration queue (Phase 72)', () => {
-  it('manifest holds exactly the 33 queued migrations, strictly ordered', () => {
-    expect(MIGRATION_QUEUE).toHaveLength(33)
+  it('manifest holds exactly the 42 queued migrations, strictly ordered', () => {
+    expect(MIGRATION_QUEUE).toHaveLength(42)
     const stamps = MIGRATION_QUEUE.map((queued) => queued.file.slice(0, 14))
     expect([...stamps].sort()).toEqual(stamps)
-    expect(new Set(stamps).size).toBe(33)
+    expect(new Set(stamps).size).toBe(42)
     for (const queued of MIGRATION_QUEUE) {
       expect(queued.summary.length).toBeGreaterThan(0)
       expect(queued.smoke.length).toBeGreaterThan(0)

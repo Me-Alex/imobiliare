@@ -28,7 +28,8 @@ import { readAppointmentContext } from '@/lib/document-navigation'
 import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
 import { getTransactionProcess } from '@/lib/transaction-process'
 import { getViewingProcessGroup } from '@/lib/viewing-guidance'
-import { cancelViewing, cancelViewingByAgent, checkInViewing, completeViewing, confirmViewing, listViewings, markViewingNoShow, saveViewingFeedback } from '@/lib/viewing-documents'
+import { cancelViewing, cancelViewingByAgent, checkInViewing, completeViewing, confirmViewing, listViewings, markViewingNoShow, requestViewingUpdateNotification, rescheduleViewing, saveViewingFeedback } from '@/lib/viewing-documents'
+import { RESCHEDULE_DURATIONS, RESCHEDULE_HONESTY } from '@/lib/viewing-reschedule'
 
 type ViewingGroup = 'active' | 'followup' | 'history'
 const GROUPS: { value: ViewingGroup; label: string; description: string; empty: string }[] = [
@@ -68,6 +69,9 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
   const [cancelRequest, setCancelRequest] = useState<{ id: string; actor: 'client' | 'agency' } | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [rescheduleRequest, setRescheduleRequest] = useState<Vizionare | null>(null)
+  const [rescheduleDate, setRescheduleDate] = useState('')
+  const [rescheduleTime, setRescheduleTime] = useState('')
+  const [rescheduleDuration, setRescheduleDuration] = useState(60)
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set())
   const [actionErrors, setActionErrors] = useState<Record<string, string>>({})
   const locks = useRef(new Set<string>())
@@ -186,6 +190,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
       await (actor === 'agency' ? cancelViewingByAgent(id, reason) : cancelViewing(id, reason || 'Anulare solicitată de client'))
       if (!alive.current) return
       updateStatus(id, actor === 'agency' ? 'cancelled_by_agent' : 'cancelled_by_client', reason)
+      void requestViewingUpdateNotification(id, 'cancelled')
       setCancelRequest(null)
       setCancelReason('')
       toast.success('Vizionare anulată. Intervalul a fost eliberat.', { id: 'viewing-status' })
@@ -197,22 +202,45 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     if (!beginAction(viewing.id)) return
     try {
       const activeAppointment = viewing.status === 'pending' || viewing.status === 'confirmed'
-      if (activeAppointment) {
-        await cancelViewing(viewing.id, 'Anulată pentru reprogramare')
-        if (!alive.current) return
+      if (!activeAppointment) {
+        // History stays untouched; a fresh booking is a new request.
+        setRescheduleRequest(null)
+        setVizionareProperty(viewing.propertyId, viewing.propertyTitle)
+        navigateTo('programare-vizionare')
+        toast.info('Programarea din istoric se păstrează. Alege o nouă dată.', { id: 'viewing-status' })
+        return
       }
+      const actor = canManage ? 'agency' : 'client'
+      const result = await rescheduleViewing(viewing, {
+        date: rescheduleDate, startTime: rescheduleTime,
+        durationMinutes: rescheduleDuration, actor,
+      })
       if (!alive.current) return
+      void requestViewingUpdateNotification(viewing.id, 'rescheduled')
       setRescheduleRequest(null)
-      setVizionareProperty(viewing.propertyId, viewing.propertyTitle)
-      navigateTo('programare-vizionare')
-      toast.info(activeAppointment ? 'Programarea anterioară a fost anulată. Alege o nouă dată.' : 'Programarea din istoric se păstrează. Alege o nouă dată.', { id: 'viewing-status' })
+      toast.success(
+        result.nextStatus === 'PENDING' && actor === 'client'
+          ? 'Vizionare reprogramată. Noul interval așteaptă reconfirmarea agenției.'
+          : 'Vizionare reprogramată la noul interval.',
+        { id: 'viewing-status' },
+      )
+      await refreshViewings()
     } catch (error) { actionFailure(viewing.id, error) }
     finally { endAction(viewing.id) }
   }
   const requestReschedule = (viewing: Vizionare) => {
     setActionErrors(current => ({ ...current, [viewing.id]: '' }))
-    if (['pending', 'confirmed'].includes(viewing.status)) setRescheduleRequest(viewing)
-    else void reschedule(viewing)
+    if (['pending', 'confirmed'].includes(viewing.status)) {
+      setRescheduleDate(viewing.date)
+      setRescheduleTime(viewing.startTime)
+      const [startH = 0, startM = 0] = viewing.startTime.split(':').map(Number)
+      const [endH = 0, endM = 0] = viewing.endTime.split(':').map(Number)
+      const minutes = (endH * 60 + endM) - (startH * 60 + startM)
+      setRescheduleDuration(
+        (RESCHEDULE_DURATIONS as readonly number[]).includes(minutes) ? minutes : 60,
+      )
+      setRescheduleRequest(viewing)
+    } else void reschedule(viewing)
   }
   const saveFeedback = async (input: Parameters<typeof saveViewingFeedback>[1]) => {
     if (!feedbackVizionare) throw new Error('Selectează vizionarea din nou.')
@@ -262,7 +290,7 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     {loaded && (appointmentId ? (focusedViewing ? renderViewing(focusedViewing) : <PageState compact title="Vizionarea nu este disponibilă" description="Poate aparține altui cont sau nu mai este disponibilă." action={<Button className="min-h-11" onClick={() => navigateTo('vizionarile-mele')}>Vezi toate vizionările</Button>} />) : <>
       <ReviewCollectionPrompt candidates={reviewPromptCandidates(vizionari, userId, canManage)} />
       <ViewingReminders viewings={vizionari} />
-      <ViewingDayPlanner viewings={vizionari} />
+      <ViewingDayPlanner viewings={vizionari} canShareItinerary={role === 'CLIENT'} />
       <Tabs value={activeTab} onValueChange={value => { setActiveTab(value as ViewingGroup); setStatusFilter('all') }}>
         <TabsList aria-label="Etapele vizionărilor" className="mb-5 grid h-auto w-full grid-cols-3 gap-1 p-1">
           {GROUPS.map(group => <TabsTrigger key={group.value} value={group.value} className="min-h-12 min-w-0 flex-col gap-0.5 whitespace-normal px-1 text-xs sm:flex-row sm:gap-2 sm:text-sm">{group.label}<span className="text-xs tabular-nums text-muted-foreground">{groups[group.value].length}</span></TabsTrigger>)}
@@ -297,9 +325,15 @@ function ViewingWorkspace({ userId, role }: { userId: string; role: AccountRole 
     </ViewingDialogContent>
   </Dialog>
   <Dialog open={Boolean(rescheduleRequest)} onOpenChange={open => { if (!open && !rescheduling) setRescheduleRequest(null) }}>
-    <ViewingDialogContent title="Schimbi programarea?" description="Programarea actuală va fi anulată. Alegi apoi o altă dată și trimiți o nouă solicitare pentru a o rezerva." closeLabel="Închide reprogramarea" busy={rescheduling}
-      footer={<><Button variant="outline" disabled={rescheduling} onClick={() => setRescheduleRequest(null)}>Păstrează programarea</Button><Button disabled={rescheduling} onClick={() => { if (rescheduleRequest) void reschedule(rescheduleRequest) }}>{rescheduling ? 'Se pregătește…' : 'Anulează și alege o altă dată'}</Button></>}>
-      {rescheduleRequest && <p className="break-words text-sm">{rescheduleRequest.propertyTitle} · {formatDateRO(rescheduleRequest.date)}, {rescheduleRequest.startTime}</p>}
+    <ViewingDialogContent title="Reprogramezi vizionarea?" description={RESCHEDULE_HONESTY} closeLabel="Închide reprogramarea" busy={rescheduling}
+      footer={<><Button variant="outline" disabled={rescheduling} onClick={() => setRescheduleRequest(null)}>Păstrează programarea</Button><Button disabled={rescheduling || !rescheduleDate || !rescheduleTime} onClick={() => { if (rescheduleRequest) void reschedule(rescheduleRequest) }}>{rescheduling ? 'Se reprogramează…' : 'Reprogramează'}</Button></>}>
+      {rescheduleRequest && <p className="break-words text-sm">{rescheduleRequest.propertyTitle} · acum: {formatDateRO(rescheduleRequest.date)}, {rescheduleRequest.startTime}–{rescheduleRequest.endTime} (ora României)</p>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-2"><Label htmlFor="reschedule-date">Data nouă</Label><Input id="reschedule-date" type="date" disabled={rescheduling} value={rescheduleDate} onChange={event => setRescheduleDate(event.target.value)} /></div>
+        <div className="space-y-2"><Label htmlFor="reschedule-time">Ora de început</Label><Input id="reschedule-time" type="time" disabled={rescheduling} value={rescheduleTime} onChange={event => setRescheduleTime(event.target.value)} /></div>
+        <div className="space-y-2"><Label htmlFor="reschedule-duration">Durata</Label><select id="reschedule-duration" disabled={rescheduling} value={rescheduleDuration} onChange={event => setRescheduleDuration(Number(event.target.value))} className="h-11 w-full rounded-md border bg-background px-3 text-base">{RESCHEDULE_DURATIONS.map(minutes => <option key={minutes} value={minutes}>{minutes} minute</option>)}</select></div>
+      </div>
+      {!canManage && <p className="text-sm text-muted-foreground">După reprogramare, agenția trebuie să reconfirme noul interval.</p>}
       {rescheduleRequest && actionErrors[rescheduleRequest.id] && <p role="alert" className="break-words text-sm text-destructive">{actionErrors[rescheduleRequest.id]}</p>}
     </ViewingDialogContent>
   </Dialog>

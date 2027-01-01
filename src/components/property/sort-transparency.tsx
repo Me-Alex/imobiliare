@@ -2,11 +2,14 @@
 
 import { Info } from 'lucide-react'
 import { explainCatalogSort } from '@/lib/search-ranking'
+import { describeSearchExpansion } from '@/lib/search-relevance'
 
 interface SortTransparencyProps {
   sort: string
   featuredOnly: boolean
   hasQuery: boolean
+  /** Raw query text, for disclosing synonym expansion (Phase 119). */
+  query?: string
 }
 
 /**
@@ -15,8 +18,9 @@ interface SortTransparencyProps {
  * list is one tap away. Copy comes from the same lib that sorts, so the
  * explanation cannot drift from the behaviour.
  */
-export function SortTransparency({ sort, featuredOnly, hasQuery }: SortTransparencyProps) {
+export function SortTransparency({ sort, featuredOnly, hasQuery, query = '' }: SortTransparencyProps) {
   const explanation = explainCatalogSort(sort, { featuredOnly, hasQuery })
+  const expansions = hasQuery ? describeSearchExpansion(query) : []
   return (
     <div className="mt-3 rounded-lg border bg-muted/40 px-3 py-2.5 text-sm" role="note" aria-label="Cum sunt ordonate rezultatele">
       <p className="flex items-start gap-2">
@@ -37,6 +41,12 @@ export function SortTransparency({ sort, featuredOnly, hasQuery }: SortTranspare
           <li>
             Sub fiecare anunț vezi valoarea criteriului care l-a așezat pe poziția lui, ca să poți verifica ordinea.
           </li>
+          {expansions.length > 0 ? (
+            <li>
+              Sinonime aplicate căutării tale: {expansions.join('; ')}. Căutarea ignoră
+              diacriticele și cere ca toate cuvintele să apară în anunț.
+            </li>
+          ) : null}
         </ul>
       </details>
     </div>

@@ -34,6 +34,14 @@ import {
 import type { DealMessageSummary } from '@/lib/deal-messages'
 import { DealMessages } from './deal-messages'
 import { DealMilestonesPanel } from './deal-milestones-panel'
+import { offerConversion } from '@/lib/offer-conversion'
+import {
+  canRespondToRequirement, canReviewRequirement, createDocumentRequest,
+  respondToDocumentRequest, reviewDocumentRequest,
+  DOCUMENT_REQUEST_HONESTY, REQUIREMENT_STATUS_LABELS,
+  type DocumentRespondAction, type DocumentReviewAction,
+} from '@/lib/document-requests'
+import type { DealRequirement } from '@/lib/transaction-workspace'
 const CONTROL = 'min-h-11 h-auto whitespace-normal'
 const SUMMARY = 'min-h-11 cursor-pointer py-3 font-medium'
 
@@ -98,6 +106,13 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   const [defaultExpiry] = useState(() =>
     formatLocalDateTimeInput(new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString()))
   const [messageSummary, setMessageSummary] = useState<DealMessageSummary | null>(null)
+  const [docRequestLabel, setDocRequestLabel] = useState('')
+  const [docRequestInstructions, setDocRequestInstructions] = useState('')
+  const [docRequestRole, setDocRequestRole] = useState<'CLIENT' | 'OWNER'>('CLIENT')
+  const [docRequestDue, setDocRequestDue] = useState('')
+  const [responseNotes, setResponseNotes] = useState<Record<string, string>>({})
+  const [responseFiles, setResponseFiles] = useState<Record<string, File | null>>({})
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({})
   const errorFor = (kind: TransactionMutationKind) => validationError?.kind === kind ? validationError.message : actionError?.kind === kind ? actionError.message : ''
   const offerError = errorFor('offer')
   const decisionError = errorFor('decision')
@@ -236,6 +251,60 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
     }, rows.length === 1 ? 'Elementul a fost adăugat în dosar.' : `${rows.length} elemente au fost adăugate în dosar.`, () => {})
   }
 
+  const handleCreateDocumentRequest = async () => {
+    if (disabled || !canManage) return
+    setValidationError(null)
+    await onMutation('documents', async () => {
+      await createDocumentRequest({
+        room, requestedBy: userId,
+        request: {
+          label: docRequestLabel, instructions: docRequestInstructions,
+          responsibleRole: docRequestRole,
+          dueAt: docRequestDue ? new Date(`${docRequestDue}T23:59:59`).toISOString() : null,
+        },
+      })
+    }, 'Cererea de document a fost adăugată în dosar.', () => {
+      setDocRequestLabel(''); setDocRequestInstructions(''); setDocRequestDue('')
+    })
+  }
+  const handleRespondDocument = async (requirement: DealRequirement, action: DocumentRespondAction) => {
+    if (disabled) return
+    setValidationError(null)
+    const labels: Record<DocumentRespondAction, string> = {
+      UPLOADED: 'Documentul a fost încărcat și așteaptă verificarea agenției.',
+      DECLINED: 'Răspunsul a fost înregistrat în dosar.',
+      NOTE: 'Răspunsul a fost înregistrat în dosar.',
+    }
+    await onMutation('documents', async () => {
+      await respondToDocumentRequest({
+        requirement, room, userId, action,
+        note: responseNotes[requirement.id] || '',
+        file: responseFiles[requirement.id] || null,
+      })
+    }, labels[action], () => {
+      setResponseNotes(current => ({ ...current, [requirement.id]: '' }))
+      setResponseFiles(current => ({ ...current, [requirement.id]: null }))
+    })
+  }
+  const handleReviewDocument = async (requirement: DealRequirement, action: DocumentReviewAction) => {
+    if (disabled) return
+    setValidationError(null)
+    const labels: Record<DocumentReviewAction, string> = {
+      APPROVED: 'Documentul a fost aprobat în dosar.',
+      REJECTED: 'Documentul a fost respins, cu explicația înregistrată.',
+      NEEDS_INFO: 'Completările au fost solicitate în dosar.',
+      WAIVED: 'Agenția a renunțat la acest document.',
+    }
+    await onMutation('documents', async () => {
+      await reviewDocumentRequest({
+        requirementId: requirement.id, action,
+        note: reviewNotes[requirement.id] || '',
+      })
+    }, labels[action], () => {
+      setReviewNotes(current => ({ ...current, [requirement.id]: '' }))
+    })
+  }
+
   const offerCurrency = activeOffer?.currency || property?.currency || 'EUR'
   const offerForm = canSendOffer ? <form aria-label="Propune o ofertă" aria-describedby={offerError ? 'transaction-offer-error' : undefined} noValidate className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void handleOffer() }}>
     <div><Label htmlFor="deal-offer">{offerKind === 'COUNTER_OFFER' ? 'Propune altă sumă' : 'Suma oferită'} ({offerCurrency})</Label>
@@ -271,7 +340,22 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   </form> : null
 
   const activeExpired = Boolean(activeOffer && isOfferExpiredByClock(activeOffer))
+  const conversion = offerConversion(room)
   const offerSection = <section id="dosar-oferta" aria-label="Oferta tranzacției" className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
+    {conversion && <div className="rounded-lg border p-4">
+      <h2 className="font-semibold">Acord înregistrat în dosar</h2>
+      <p className="mt-1 text-sm">{conversion.summary}</p>
+      <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+        <li>Preț convenit: {conversion.price !== null ? formatTransactionMoney(conversion.price, conversion.currency) : 'neînregistrat'}</li>
+        <li>Avans convenit: {conversion.depositAmount !== null ? formatTransactionMoney(conversion.depositAmount, conversion.currency) : 'nespecificat'}</li>
+        <li>Finanțare: {conversion.financingLabel ?? 'nespecificată'}</li>
+        <li>Termen propus pentru finalizare: {conversion.closingTargetDate ? formatTransactionDate(conversion.closingTargetDate) : 'nespecificat'}</li>
+        {conversion.conditions && <li>Condiții: {conversion.conditions}</li>}
+        <li>Părți în dosar: {conversion.parties.length ? conversion.parties.join(', ') : 'niciuna confirmată'}{conversion.missingParties.length ? ` · lipsește: ${conversion.missingParties.join(', ')}` : ''}</li>
+        {conversion.recordedAt && <li>Înregistrat la {formatTransactionDate(conversion.recordedAt)}</li>}
+      </ul>
+      <p className="mt-2 text-sm text-muted-foreground">{OFFER_ACCEPTANCE_NOTE}</p>
+    </div>}
     {activeOffer ? <div>
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-xl font-semibold">{formatTransactionMoney(activeOffer.offer_price, activeOffer.currency)}</h2><StatusBadge status={activeExpired ? 'EXPIRED' : activeOffer.status} /></div>
       <p className="mt-1 text-sm text-muted-foreground">{activeOffer.offer_kind === 'COUNTER_OFFER' ? 'Contraoferta curentă' : 'Oferta curentă'}</p>
@@ -297,8 +381,78 @@ export function TransactionDetail({ room, profile, userId, userEmail, appointmen
   const documentSection = <section id="dosar-documente" aria-label="Documentele tranzacției">
     {requirements.length ? <>
       <p className="text-sm text-muted-foreground"><span className="tabular-nums">{readiness.complete} din {readiness.total}</span> documente finalizate{readiness.awaitingSignature ? <> · <span className="tabular-nums">{readiness.awaitingSignature}</span> în așteptarea semnăturii</> : null}{readiness.blocked ? <> · <span className="tabular-nums">{readiness.blocked}</span> blocate</> : null}. Semnarea se face în platformă și nu este o semnătură electronică calificată.</p>
-      <div className="divide-y">{requirements.map(requirement => { const state = getDealRequirementState(requirement); return <div key={requirement.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)} · {state.helper}{requirement.due_at ? <> · termen <span className="tabular-nums">{formatTransactionDate(requirement.due_at)}</span></> : null}</p></div><StatusBadge status={state.displayStatus} /></div> })}</div>
+      <p className="mt-2 text-xs text-muted-foreground">{DOCUMENT_REQUEST_HONESTY}</p>
+      <div className="divide-y">{requirements.map(requirement => {
+        const state = getDealRequirementState(requirement)
+        const canRespond = canRespondToRequirement(requirement, room, userId)
+        const canReview = canReviewRequirement(requirement, room, userId, profile.role)
+        return <div key={requirement.id} className="py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 [overflow-wrap:anywhere]"><p className="text-sm font-medium">{requirement.label}</p><p className="mt-1 text-xs text-muted-foreground">{getRoleLabel(requirement.responsible_role)} · {REQUIREMENT_STATUS_LABELS[requirement.status] || state.helper}{requirement.due_at ? <> · termen <span className="tabular-nums">{formatTransactionDate(requirement.due_at)}</span></> : null}</p></div>
+            <StatusBadge status={state.displayStatus} />
+          </div>
+          {requirement.notes && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">Instrucțiuni: {requirement.notes}</p>}
+          {requirement.response_note && <p className="mt-2 whitespace-pre-wrap text-sm">Răspuns{requirement.responded_at ? <> ({formatTransactionDate(requirement.responded_at)})</> : null}: {requirement.response_note}</p>}
+          {requirement.review_note && <p className="mt-2 whitespace-pre-wrap text-sm">Verificare{requirement.reviewed_at ? <> ({formatTransactionDate(requirement.reviewed_at)})</> : null}: {requirement.review_note}</p>}
+          {canRespond && <details className="mt-2">
+            <summary className={`${SUMMARY} text-sm`}>Răspunde la această cerere</summary>
+            <div className="space-y-3 py-2">
+              <div><Label htmlFor={`doc-file-${requirement.id}`}>Fișier (PDF sau imagine)</Label>
+                <Input id={`doc-file-${requirement.id}`} className="mt-1 min-h-11" type="file" disabled={Boolean(busy)}
+                  onChange={event => setResponseFiles(current => ({ ...current, [requirement.id]: event.target.files?.[0] || null }))} /></div>
+              <div><Label htmlFor={`doc-note-${requirement.id}`}>Mesaj (obligatoriu dacă nu poți furniza documentul)</Label>
+                <Textarea id={`doc-note-${requirement.id}`} className="mt-1" rows={2} maxLength={2000} disabled={Boolean(busy)}
+                  value={responseNotes[requirement.id] || ''}
+                  onChange={event => setResponseNotes(current => ({ ...current, [requirement.id]: event.target.value }))} /></div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" className={CONTROL} disabled={disabled || !responseFiles[requirement.id]} onClick={() => void handleRespondDocument(requirement, 'UPLOADED')}>Încarcă documentul</Button>
+                <Button type="button" variant="outline" className={CONTROL} disabled={disabled} onClick={() => void handleRespondDocument(requirement, 'NOTE')}>Trimite doar mesajul</Button>
+                <Button type="button" variant="outline" className={CONTROL} disabled={disabled} onClick={() => void handleRespondDocument(requirement, 'DECLINED')}>Nu pot furniza acest document</Button>
+              </div>
+            </div>
+          </details>}
+          {canReview && <details className="mt-2">
+            <summary className={`${SUMMARY} text-sm`}>Verifică răspunsul</summary>
+            <div className="space-y-3 py-2">
+              <div><Label htmlFor={`doc-review-${requirement.id}`}>Nota verificării (obligatorie la respingere/completări)</Label>
+                <Textarea id={`doc-review-${requirement.id}`} className="mt-1" rows={2} maxLength={2000} disabled={Boolean(busy)}
+                  value={reviewNotes[requirement.id] || ''}
+                  onChange={event => setReviewNotes(current => ({ ...current, [requirement.id]: event.target.value }))} /></div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" className={CONTROL} disabled={disabled || !requirement.document_id} onClick={() => void handleReviewDocument(requirement, 'APPROVED')}>Aprobă</Button>
+                <Button type="button" variant="outline" className={CONTROL} disabled={disabled} onClick={() => void handleReviewDocument(requirement, 'NEEDS_INFO')}>Cere completări</Button>
+                <Button type="button" variant="outline" className={CONTROL} disabled={disabled} onClick={() => void handleReviewDocument(requirement, 'REJECTED')}>Respinge</Button>
+                <Button type="button" variant="ghost" className={CONTROL} disabled={disabled} onClick={() => void handleReviewDocument(requirement, 'WAIVED')}>Renunță la document</Button>
+              </div>
+              {!requirement.document_id && <p className="text-xs text-muted-foreground">Aprobarea cere un document asociat; fără document poți cere completări sau renunța la cerere.</p>}
+            </div>
+          </details>}
+        </div>
+      })}</div>
     </> : <p className="text-sm text-muted-foreground">Agentul stabilește documentele necesare. Lista apare aici când este creată.</p>}
+    {documentsError && <FormError id="transaction-documents-error" message={documentsError} />}
+    {canManage && process.phase !== 'closed' && <details className="mt-4 border-t pt-2">
+      <summary className={`${SUMMARY} text-sm`}>Cere un document specific</summary>
+      <div className="space-y-3 py-2">
+        <div><Label htmlFor="doc-request-label">Documentul cerut</Label>
+          <Input id="doc-request-label" className="mt-1 min-h-11" maxLength={180} disabled={Boolean(busy)} value={docRequestLabel}
+            onChange={event => setDocRequestLabel(event.target.value)} placeholder="Ex. Adeverință de venit pe ultimele 3 luni" /></div>
+        <div><Label htmlFor="doc-request-instructions">Instrucțiuni pentru client (opțional)</Label>
+          <Textarea id="doc-request-instructions" className="mt-1" rows={2} maxLength={2000} disabled={Boolean(busy)} value={docRequestInstructions}
+            onChange={event => setDocRequestInstructions(event.target.value)} placeholder="Ce trebuie să conțină, de unde se obține, în ce format" /></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div><Label htmlFor="doc-request-role">Cui i se cere</Label>
+            <select id="doc-request-role" className="mt-1 min-h-11 w-full rounded-md border bg-background px-3 text-sm" disabled={Boolean(busy)} value={docRequestRole}
+              onChange={event => setDocRequestRole(event.target.value as 'CLIENT' | 'OWNER')}>
+              <option value="CLIENT">Client</option><option value="OWNER">Proprietar</option>
+            </select></div>
+          <div><Label htmlFor="doc-request-due">Termen (opțional)</Label>
+            <Input id="doc-request-due" className="mt-1 min-h-11" type="date" disabled={Boolean(busy)} value={docRequestDue}
+              onChange={event => setDocRequestDue(event.target.value)} /></div>
+        </div>
+        <Button type="button" className={CONTROL} disabled={disabled || docRequestLabel.trim().length < 3} onClick={() => void handleCreateDocumentRequest()}>Adaugă cererea în dosar</Button>
+      </div>
+    </details>}
     <Button variant={process.phase === 'contract' ? 'default' : 'outline'} className={`mt-4 ${CONTROL}`} disabled={!appointmentId} onClick={onOpenDocuments}>{process.phase === 'contract' && process.target === 'documents' ? process.actionLabel : 'Consultă documentele'}</Button>
     {!appointmentId && <p className="mt-2 text-sm text-muted-foreground">{appointments.length ? 'Alege vizionarea de mai sus pentru a deschide documentele potrivite.' : 'Documentele se deschid după asocierea unei vizionări cu acest dosar.'}</p>}
     <DocumentTemplateChecklist

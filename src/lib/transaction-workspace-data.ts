@@ -35,6 +35,7 @@ import {
   type OfferAnalyticsRow,
 } from '@/lib/offer-analytics'
 import { PIPELINE_DEAL_LIMIT, type PipelineDeal } from '@/lib/crm-pipeline'
+import { isConversionSchemaMissingError } from '@/lib/offer-conversion'
 import type { AccountRole } from '@/lib/account-roles'
 import type { DealRequirementInsertRow } from '@/lib/document-templates'
 import {
@@ -51,30 +52,43 @@ import {
 
 const DEAL_ROOM_SELECT_BASE = `
       id, property_id, primary_client_id, owner_id, agent_id, lead_id, title,
-      stage, status, next_step, next_step_owner_id, next_step_due_at, created_at, updated_at,
+      stage, status, next_step, next_step_owner_id, next_step_due_at__CONVERSION__, created_at, updated_at,
       properties!deal_rooms_property_id_fkey(id,title,slug,address,city,zone,type,transaction_type,status,price,currency,area_sqm,cover_image_url,agent_id,owner_id),
       deal_participants(profile_id,participant_role,attendance_status,confirmed_at,profiles!deal_participants_profile_id_fkey(id,full_name,name,email,avatar_url)),
       deal_appointments(appointment_id,appointments!deal_appointments_appointment_id_fkey(id,requested_at,start_at,end_at,status,checked_in_at,completed_at,rating,feedback,would_proceed,client_name,staff_name)),
-      deal_document_requirements(id,document_id,document_type,label,responsible_role,assigned_to,status,due_at,notes,client_documents!deal_document_requirements_document_id_fkey(id,title,type,status,version,signed_at,signature_requirement,document_signers(id,user_id,signer_role,status,signed_at))),
+      deal_document_requirements(id,document_id,document_type,label,responsible_role,assigned_to,status,due_at,notes__REQRESP__,client_documents!deal_document_requirements_document_id_fkey(id,title,type,status,version,signed_at,signature_requirement,document_signers(id,user_id,signer_role,status,signed_at))),
       deal_events(id,actor_id,event_type,summary,metadata,created_at),
       property_offers!property_offers_deal_id_fkey(id,user_id,parent_offer_id,created_by,offer_kind,offer_price,list_price,currency,status,notes,submitted_at,expires_at,created_at,updated_at__TERMS__)
     `
 
 export async function fetchDealRooms(signal?: AbortSignal): Promise<DealRoom[]> {
-  const run = (termsColumns: string) => {
+  const run = (termsColumns: string, conversionColumns: string, responseColumns: string) => {
     const query = supabase
       .from('deal_rooms')
-      .select(DEAL_ROOM_SELECT_BASE.replace('__TERMS__', termsColumns))
+      .select(DEAL_ROOM_SELECT_BASE
+        .replace('__TERMS__', termsColumns)
+        .replace('__CONVERSION__', conversionColumns)
+        .replace('__REQRESP__', responseColumns))
       .order('updated_at', { ascending: false })
     if (signal) query.abortSignal(signal)
     return query
   }
-  // Phase 25 structured terms; pre-migration the extended select fails
-  // on the missing columns and we retry with the legacy shape — offers
-  // keep loading, terms are simply absent (never fabricated).
-  let result = await run(',deposit_amount,financing_type,closing_target_date,conditions')
+  // Phase 25 structured terms + Phase 107 conversion snapshot;
+  // pre-migration the extended select fails on the missing columns
+  // and we retry with the legacy shape — rooms keep loading, the
+  // absent parts are simply absent (never fabricated).
+  const terms = ',deposit_amount,financing_type,closing_target_date,conditions'
+  const conversion = ',accepted_offer_id,agreed_price,agreed_currency,agreed_deposit_amount,agreed_financing_type,agreed_closing_target_date,agreed_conditions,agreement_recorded_at'
+  const response = ',response_note,responded_at,responded_by,review_note,reviewed_at,reviewed_by'
+  let result = await run(terms, conversion, response)
+  if (result.error && /response_note|review_note/.test(result.error.message)) {
+    result = await run(terms, conversion, '')
+  }
+  if (result.error && isConversionSchemaMissingError(result.error)) {
+    result = await run(terms, '', '')
+  }
   if (result.error && isOfferTermsSchemaMissingError(result.error)) {
-    result = await run('')
+    result = await run('', '', '')
   }
   if (result.error) throw result.error
   return (result.data ?? []) as unknown as DealRoom[]

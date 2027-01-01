@@ -3,7 +3,7 @@
  * Run: bun run check:migrations [--pack]
  *
  * Reads supabase/migrations/ from disk only. It never connects to a
- * database and applies nothing: applying the 33 queued migrations is a
+ * database and applies nothing: applying the 42 queued migrations is a
  * manual user action (docs/migrations-apply.md). --pack additionally
  * prints each file's sha256 so the user can confirm the SQL they paste
  * into the Supabase editor is byte-identical to the reviewed file.

@@ -37,6 +37,7 @@ import {
   comparePhotoFingerprints,
   shortFingerprint,
 } from '@/lib/duplicate-depth'
+import { DuplicateMergeControls } from '@/components/admin/duplicate-merge-controls'
 import { fetchManagedPropertyById, toManagedUserProperty } from '@/lib/managed-properties'
 import type { UserProperty } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -65,13 +66,18 @@ function fieldValue(value: number | string | null | undefined, suffix = ''): str
  * URL identity set + exact blur-placeholder hashes where stored —
  * explicitly NOT a perceptual hash), clusters of 3+ copies, and an
  * advisory merge suggestion (suggested keeper + field plan + manual
- * steps). The suggestion executes nothing.
+ * steps). The suggestion executes nothing by itself.
+ *
+ * Phase 117: each non-demo pair also gets explicit merge execution
+ * (dry-run preview, then reasoned execute; duplicate archived, never
+ * deleted). Still nothing automatic.
  */
 export function DataQualityPanel({
   report,
   properties,
   trustSchemaAvailable,
   busyKey,
+  accessToken,
   onUnpublish,
   onRefresh,
 }: {
@@ -79,6 +85,7 @@ export function DataQualityPanel({
   properties: AdminPropertyRow[]
   trustSchemaAvailable: boolean
   busyKey: string | null
+  accessToken: string
   onUnpublish: (property: AdminPropertyRow) => void
   onRefresh: () => void
 }) {
@@ -324,6 +331,15 @@ export function DataQualityPanel({
           {listingCard(a, suggestion.suggestedKeeperId === a.id)}
           {listingCard(b, suggestion.suggestedKeeperId === b.id)}
         </div>
+        {!dismissed && !pair.demoSuspected ? (
+          <DuplicateMergeControls
+            a={a}
+            b={b}
+            suggestedKeeperId={suggestion.suggestedKeeperId}
+            accessToken={accessToken}
+            onMerged={onRefresh}
+          />
+        ) : null}
       </li>
     )
   }
@@ -342,7 +358,7 @@ export function DataQualityPanel({
             <Copy className="h-5 w-5 text-primary" /> Cozi de calitate a datelor
           </CardTitle>
           <CardDescription>
-            Verificare manuală, fără fuziune sau ștergere automată. {scanNote}{' '}
+            Verificare manuală, fără fuziune sau ștergere automată; fuziunea se execută doar explicit, cu previzualizare. {scanNote}{' '}
             {report.demoSuspectedCount > 0
               ? `${report.demoSuspectedCount} anunțuri suspecte demo sunt separate din cozi.`
               : 'Niciun anunț suspect demo în scanare.'}

@@ -182,7 +182,8 @@ describe('coverage honesty', () => {
     // Phase 82: listing_reports audit trigger actions.
     expect(knownAuditActions('admin')).toContain('LISTING_REPORTED')
     expect(knownAuditActions('admin')).toContain('LISTING_MODERATION_ACTIONED')
-    expect(knownAuditActions('admin')).toHaveLength(14)
+    expect(knownAuditActions('admin')).toContain('DUPLICATE_MERGED')
+    expect(knownAuditActions('admin')).toHaveLength(15)
     expect(knownAuditActions('document')).toEqual(
       ['VIEW', 'DOWNLOAD', 'VERIFY', 'REJECT', 'DELETE'],
     )

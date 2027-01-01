@@ -47,7 +47,7 @@ describe('normalizeCatalogSort', () => {
     expect(normalizeCatalogSort('commuteAsc')).toBe('commuteAsc')
     expect(normalizeCatalogSort('')).toBe('newest')
     expect(normalizeCatalogSort(null)).toBe('newest')
-    expect(normalizeCatalogSort('relevance')).toBe('newest')
+    expect(normalizeCatalogSort('relevance')).toBe('relevance') // Phase 119: explicit opt-in sort
   })
 })
 
@@ -91,7 +91,7 @@ describe('explainCatalogSort', () => {
     const explanation = explainCatalogSort('priceAsc')
     expect(explanation.title).toContain('Preț crescător')
     expect(explanation.rule).toContain('cel mai mic la cel mai mare')
-    expect(explanation.factors.join(' ')).toContain('nu există un scor de relevanță')
+    expect(explanation.factors.join(' ')).toContain('nu reordonează decât dacă alegi explicit')
     expect(explanation.noBoost).toContain('contra cost')
     expect(explanation.noBoost).toContain('nu influențează ordinea')
     expect(explanation.noBoost).not.toContain('popularitate măsurată')
@@ -101,7 +101,7 @@ describe('explainCatalogSort', () => {
     const plain = explainCatalogSort('newest')
     expect(plain.factors.join(' ')).not.toContain('Textul căutat')
     const contextual = explainCatalogSort('newest', { hasQuery: true, featuredOnly: true })
-    expect(contextual.factors.join(' ')).toContain('doar filtrează')
+    expect(contextual.factors.join(' ')).toContain('nu schimbă ordinea')
     expect(contextual.factors.join(' ')).toContain('Doar evidențiate')
   })
 

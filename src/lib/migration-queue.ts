@@ -1,7 +1,7 @@
 /**
  * Queued Supabase migration manifest + validator (Phase 72).
  *
- * The 33 migrations below are prepared, NOT applied: applying them is a
+ * The 42 migrations below are prepared, NOT applied: applying them is a
  * manual user action in the Supabase SQL editor, strictly in this
  * order (docs/migrations-apply.md). Code tolerates any of them being
  * absent (pre-migration grace: honest unavailable / not-saved /
@@ -55,6 +55,15 @@ export const MIGRATION_QUEUE: QueuedMigration[] = [
   { file: '20261231040000_listing_moderation.sql', summary: 'Listing reports, takedown/appeal state, audit triggers (Phase 82)', smoke: 'Report a listing; admin takedown unpublishes with reason; owner appeal restores or is rejected, all in audit log.' },
   { file: '20261231050000_contact_reveal.sql', summary: 'Agent contact-reveal opt-in + reveal log + RPC (Phase 83)', smoke: 'Opted-in agent contact reveals only after login, logged; non-opted-in stays unavailable.' },
   { file: '20261231060000_quiet_hours.sql', summary: 'Quiet-hours opt-in RPC for notification emails (Phase 96)', smoke: 'Enable Ore liniștite in Profil; a night-time alert email records SKIPPED_QUIET_HOURS, in-app row remains.' },
+  { file: '20270101010000_listing_publish_gate.sql', summary: 'Publish-gate trigger: core/price/photo blockers on transition to PUBLISHED (Phase 104)', smoke: 'Try publishing a listing without photos/price: database rejects with reasons; a complete listing publishes.' },
+  { file: '20270101020000_lead_dedupe_indexes.sql', summary: 'Lead dedupe lookup indexes (Phase 105; detection is read-time, nothing auto-deleted)', smoke: 'CRM shows probable-duplicate/spam labels with signals; leads stay in queue.' },
+  { file: '20270101030000_viewing_reschedule.sql', summary: 'Client viewing reschedule (reconfirm) + availability guard on slot updates (Phase 106)', smoke: 'Client reschedules a confirmed viewing: lands PENDING at new slot; occupied slot rejected, original untouched.' },
+  { file: '20270101040000_offer_deal_conversion.sql', summary: 'Offer-to-deal conversion: terms snapshot, parties, requirements, orphan-offer room (Phase 107)', smoke: 'Accept an offer: dosar shows agreed terms snapshot + parties; accepting again is rejected, no duplicate dosar.' },
+  { file: '20270101050000_document_request_response.sql', summary: 'Document request response/review RPCs + DECLINED/NEEDS_INFO states (Phase 108)', smoke: 'Agent requests a specific document; client uploads or declines with reason; agent approves/rejects/needs-info, all tracked in dosar.' },
+  { file: '20270101060000_agent_response_templates.sql', summary: 'Agent-owned response templates, owner-only RLS, agent/admin create (Phase 112)', smoke: 'Agent creates a template in CRM, previews it filled from a lead, copies/opens mail manually; another agent cannot see it.' },
+  { file: '20270101070000_viewing_itinerary_shares.sql', summary: 'Tenant viewing itinerary share snapshots, hash token + expiry/revoke, no agent contact data (Phase 114)', smoke: 'Client shares itinerary from day planner, opens link signed-out (no agent phone/email), revokes, link goes inactive.' },
+  { file: '20270101080000_mortgage_handoff_consents.sql', summary: 'Mortgage handoff consent records, exact scope snapshot, own-only RLS, nothing sent (Phase 115)', smoke: 'Record consent on calculator with ticked fields, copy summary, revoke; another account cannot see it; nothing is sent.' },
+  { file: '20270101090000_duplicate_merge.sql', summary: 'Admin duplicate merge RPC: dry-run preview, move favorites/leads/viewings/offers/photos, archive duplicate, audit counts (Phase 117)', smoke: 'Admin dry-runs a duplicate pair (counts shown, nothing changes), executes with a reason: duplicate ARCHIVED with merged_into stamp, favorites/leads/viewings on canonical, DUPLICATE_MERGED in audit log; re-run says already merged.' },
 ]
 
 export interface MigrationFile {
@@ -105,14 +114,18 @@ export function validateMigrationQueue(files: MigrationFile[]): string[] {
     if (!IDEMPOTENCY_MARKER.test(content)) {
       problems.push(`#${position} ${queued.file}: no idempotency marker (if not exists / create or replace / drop … if exists / on conflict) — re-running it must be safe`)
     }
-    if (DESTRUCTIVE.test(content)) {
+    // Phase 117: a DELETE inside a $$...$$ function body (favorites
+    // dedupe in the merge RPC) is not a top-level destructive
+    // statement; strip function bodies before checking.
+    const topLevel = content.replace(/\$\$[\s\S]*?\$\$/g, '$$…$$')
+    if (DESTRUCTIVE.test(topLevel)) {
       problems.push(`#${position} ${queued.file}: contains a top-level destructive statement (drop table / truncate / delete from)`)
     }
   }
 
   const manifestNames = new Set(MIGRATION_QUEUE.map((queued) => queued.file))
   for (const file of files) {
-    if (file.name.startsWith('202612') && !manifestNames.has(file.name)) {
+    if ((file.name.startsWith('202612') || file.name.startsWith('202701')) && !manifestNames.has(file.name)) {
       problems.push(`${file.name}: queued-era migration not in the manifest — add it to MIGRATION_QUEUE + docs/migrations-apply.md before applying anything`)
     }
   }

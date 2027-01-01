@@ -4,10 +4,11 @@ import type { Property } from '@/lib/types'
  * Search ranking transparency (Phase 51).
  *
  * Verified against the code (2026-12-30):
- * - The catalog has NO relevance score and NO paid/hidden boost. Ordering is
- *   a plain sort on one user-chosen field (price, area, creation date) or,
- *   when the user opts in, driving time. The text query only filters
- *   (substring match on title/description/address/zone); it never reorders.
+ * - The catalog has NO paid/hidden boost. Ordering is a plain sort on
+ *   one user-chosen field (price, area, creation date), driving time,
+ *   or — only when the user explicitly picks it (Phase 119) — the
+ *   disclosed text-relevance score from search-relevance.ts. The
+ *   default order never reorders by relevance.
  * - `featured` is a flag the listing owner/agent sets themselves in the
  *   publish/edit form. There is no payment, popularity metric, or view count
  *   behind it, so it must never be labelled "popular". In the catalog it is
@@ -20,10 +21,11 @@ import type { Property } from '@/lib/types'
  *   removed in Phase 51 in favour of a disclosed deterministic tie-break.
  */
 
-export type CatalogSort = 'newest' | 'priceAsc' | 'priceDesc' | 'areaDesc' | 'commuteAsc' | 'commute2Asc' | 'commuteSumAsc' | 'commuteMaxAsc'
+export type CatalogSort = 'newest' | 'relevance' | 'priceAsc' | 'priceDesc' | 'areaDesc' | 'commuteAsc' | 'commute2Asc' | 'commuteSumAsc' | 'commuteMaxAsc'
 
 export const CATALOG_SORT_OPTIONS: ReadonlyArray<{ value: CatalogSort; label: string }> = [
   { value: 'newest', label: 'Cele mai noi' },
+  { value: 'relevance', label: 'Relevanță (după textul căutat)' },
   { value: 'priceAsc', label: 'Preț crescător' },
   { value: 'priceDesc', label: 'Preț descrescător' },
   { value: 'areaDesc', label: 'Suprafață' },
@@ -36,6 +38,7 @@ export const CATALOG_SORT_OPTIONS: ReadonlyArray<{ value: CatalogSort; label: st
 /** Unknown/empty sort values fall back to the API default: newest first. */
 export function normalizeCatalogSort(value: string | null | undefined): CatalogSort {
   switch (value) {
+    case 'relevance':
     case 'priceAsc':
     case 'priceDesc':
     case 'areaDesc':
@@ -66,6 +69,7 @@ export interface SortExplanation {
 
 const SORT_RULES: Record<CatalogSort, string> = {
   newest: 'Anunțurile sunt ordonate după data publicării, de la cel mai nou la cel mai vechi.',
+  relevance: 'Anunțurile sunt ordonate după scorul de relevanță al textului căutat: titlu 3 puncte, zonă/adresă/tip/tranzacție 2 puncte, descriere 1 punct, pentru fiecare cuvânt căutat (potrivirea doar prin sinonim valorează cu un punct mai puțin); fără text căutat, ordinea este cea mai nouă întâi.',
   priceAsc: 'Anunțurile sunt ordonate după preț, de la cel mai mic la cel mai mare.',
   priceDesc: 'Anunțurile sunt ordonate după preț, de la cel mai mare la cel mai mic.',
   areaDesc: 'Anunțurile sunt ordonate după suprafață, de la cea mai mare la cea mai mică.',
@@ -90,11 +94,16 @@ export function explainCatalogSort(
 ): SortExplanation {
   const sort = normalizeCatalogSort(value)
   const factors = [
-    'Un singur criteriu de ordonare, ales de tine din lista de sortare — nu există un scor de relevanță.',
+    sort === 'relevance'
+      ? 'Scorul de relevanță este suma punctelor pe câmp pentru fiecare cuvânt căutat (titlu 3, zonă/adresă/tip/tranzacție 2, descriere 1); sinonimele românești cunoscute (garsonieră↔apartament, chirie↔închiriere etc.) sunt afișate lângă căutare.'
+      : 'Un singur criteriu de ordonare, ales de tine din lista de sortare; relevanța textului nu reordonează decât dacă alegi explicit sortarea „Relevanță”.',
     'La valori egale ale criteriului, anunțul mai nou apare primul; dacă și data e identică, ordinea e stabilită după identificatorul anunțului.',
   ]
-  if (context.hasQuery) {
-    factors.push('Textul căutat doar filtrează anunțurile (titlu, descriere, adresă, zonă); nu schimbă ordinea rezultatelor.')
+  if (context.hasQuery && sort !== 'relevance') {
+    factors.push('Textul căutat filtrează anunțurile (toate cuvintele trebuie să apară în titlu, descriere, adresă, zonă, tip sau tranzacție, fără diacritice, cu sinonimele afișate); nu schimbă ordinea rezultatelor la sortarea curentă.')
+  }
+  if (sort === 'relevance' && !context.hasQuery) {
+    factors.push('Fără text căutat nu există scor de relevanță: rezultatele apar cele mai noi întâi.')
   }
   if (context.featuredOnly) {
     factors.push('Filtrul „Doar evidențiate” arată numai anunțurile marcate ca evidențiate de proprietar sau agent; ordinea dintre ele rămâne cea aleasă de tine.')
@@ -190,6 +199,8 @@ export function listingSortFactor(
   if (property.isDemo) notes.push('Anunț Demo')
   if (property.featured) notes.push('Evidențiat de proprietar/agent — fără efect asupra ordinii')
   switch (sort) {
+    case 'relevance':
+      return { criterion: 'Relevanță', value: 'scor din textul căutat (titlu 3, zonă/adresă/tip 2, descriere 1)', notes }
     case 'priceAsc':
     case 'priceDesc':
       return { criterion: 'Preț', value: formatPriceValue(property), notes }

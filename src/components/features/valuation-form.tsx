@@ -41,18 +41,20 @@ const APARTMENT_TYPES = new Set(['Apartament', 'Garsoniera', 'Studio'])
 interface ValuationFormProps {
   onSubmit: (data: ValuationFormData) => void
   isLoading: boolean
+  /** Prefill from a share link (Phase 116); inputs only, no figure. */
+  initialValues?: ValuationFormData | null
 }
 
-export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
-  const [type, setType] = useState('')
-  const [transaction, setTransaction] = useState('')
-  const [zone, setZone] = useState('')
-  const [sector, setSector] = useState('')
-  const [areaSqm, setAreaSqm] = useState('')
-  const [rooms, setRooms] = useState('')
-  const [floor, setFloor] = useState('')
-  const [yearBuilt, setYearBuilt] = useState('')
-  const [condition, setCondition] = useState('')
+export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationFormProps) {
+  const [type, setType] = useState(initialValues?.type ?? '')
+  const [transaction, setTransaction] = useState(initialValues?.transaction ?? '')
+  const [zone, setZone] = useState(initialValues?.zone ?? '')
+  const [sector, setSector] = useState(initialValues?.sector ?? '')
+  const [areaSqm, setAreaSqm] = useState(initialValues ? String(initialValues.areaSqm) : '')
+  const [rooms, setRooms] = useState(initialValues ? String(initialValues.rooms) : '')
+  const [floor, setFloor] = useState(initialValues?.floor != null ? String(initialValues.floor) : '')
+  const [yearBuilt, setYearBuilt] = useState(initialValues?.yearBuilt != null ? String(initialValues.yearBuilt) : '')
+  const [condition, setCondition] = useState(initialValues?.condition ?? '')
 
   const showFloor = type ? APARTMENT_TYPES.has(type) : false
 

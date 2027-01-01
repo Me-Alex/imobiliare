@@ -31,6 +31,9 @@ function stateFromStore(): CatalogFilterState {
     commuteDestination2: s.commuteDestination2,
     commuteMaxMinutes2: s.commuteMaxMinutes2,
     commuteFilterMode: s.commuteFilterMode,
+    maxPricePerRoom: s.maxPricePerRoom,
+    maxPricePerSqm: s.maxPricePerSqm,
+    maxTotalMonthlyCost: s.maxTotalMonthlyCost,
   }
 }
 

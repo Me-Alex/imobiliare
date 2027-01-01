@@ -181,3 +181,35 @@ describe('formatDistanceM', () => {
     expect(formatDistanceM(1234)).toBe('1,2 km')
   })
 })
+
+describe('transit depth (Phase 110)', () => {
+  it('classifies modern public_transport tagging and trolleybus', () => {
+    const result = parseOverpassResponse({ elements: [
+      node(44.4365, 26.1025, { name: 'Universitate', public_transport: 'station', subway: 'yes', ref: 'M2' }),
+      node(44.437, 26.103, { name: 'Universitate', public_transport: 'stop_position', subway: 'yes' }),
+      node(44.434, 26.1, { name: 'Piața Romană', public_transport: 'platform', tram: 'yes', route_ref: '41;47' }),
+      node(44.433, 26.099, { name: 'Cișmigiu', public_transport: 'platform', trolleybus: 'yes' }),
+      node(44.4335, 26.0995, { name: 'Fără mod', public_transport: 'platform' }),
+    ] }, CENTER, 1500)
+    const byKey = Object.fromEntries(result.categories.map((c) => [c.key, c]))
+    expect(byKey.metro?.count).toBe(1) // station + stop_position deduped by name
+    expect(byKey.metro?.nearest[0]?.lines).toBe('M2')
+    expect(byKey.tram?.nearest[0]?.lines).toBe('41;47')
+    expect(byKey.bus?.count).toBe(1)
+    const q = buildOverpassQuery(CENTER, 1000)
+    expect(q).toContain('["trolleybus"="yes"]')
+    expect(q).not.toContain('subway_entrance')
+  })
+
+  it('nearestTransit gives per-mode nearest or explicit null', async () => {
+    const { nearestTransit } = await import('@/lib/osm-nearby')
+    const result = parseOverpassResponse({ elements: [
+      node(44.4365, 26.1025, { name: 'Universitate', station: 'subway' }),
+    ] }, CENTER, 1500)
+    const transit = nearestTransit(result)
+    expect(transit.map((t) => t.key)).toEqual(['metro', 'tram', 'bus'])
+    expect(transit[0]?.place?.name).toBe('Universitate')
+    expect(transit[1]?.place).toBeNull()
+    expect(transit[2]?.count).toBe(0)
+  })
+})

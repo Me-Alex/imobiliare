@@ -253,6 +253,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
               )}
               <FallbackImage loading="eager" decoding="async"
                 key={currentImage}
+                variant="lightbox"
                 src={currentImage}
                 alt={`Imaginea ${currentIndex + 1}`}
                 className={`max-h-[calc(100dvh-160px)] max-w-full object-contain rounded-sm select-none transition-transform duration-200 motion-reduce:transition-none ${
@@ -303,7 +304,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
                     aria-current={i === currentIndex ? 'true' : undefined}
                   >
                     {shouldRenderGalleryThumbnailImages({ reducedDataEnabled: reducedEnabled, userLoaded: false }) ? (
-                      <FallbackImage loading="lazy" decoding="async"
+                      <FallbackImage loading="lazy" decoding="async" variant="thumb"
                         src={img}
                         alt=""
                         className="w-full h-full object-cover"

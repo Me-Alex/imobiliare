@@ -11,7 +11,7 @@ import { getAuthCallbackUrl } from './auth-return'
 const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), 'utf8')
 
 describe('requiredAuthAllowList (Phase 77)', () => {
-  it('enumerates both callback URLs per origin, deduplicated', () => {
+  it('enumerates all three callback URLs per origin, deduplicated', () => {
     const { urls, rejected } = requiredAuthAllowList([
       'https://hqsimobiliare.ro/some/path',
       'https://hqsimobiliare.ro',
@@ -21,8 +21,10 @@ describe('requiredAuthAllowList (Phase 77)', () => {
     expect(urls).toEqual([
       'https://hqsimobiliare.ro/login?auth_callback=google',
       'https://hqsimobiliare.ro/login?auth_callback=email',
+      'https://hqsimobiliare.ro/login?auth_callback=recovery',
       'http://localhost:3000/login?auth_callback=google',
       'http://localhost:3000/login?auth_callback=email',
+      'http://localhost:3000/login?auth_callback=recovery',
     ])
   })
 
@@ -54,7 +56,7 @@ describe('assessAuthReadiness (Phase 77)', () => {
     expect(JSON.stringify(findings)).not.toContain('anon-secret-value')
     // Manual steps always remain: repo-side green ≠ live-tested.
     expect(findings.some((f) => f.level === 'manual')).toBe(true)
-    expect(findings.some((f) => f.id === 'auth:no-password-reset')).toBe(true)
+    expect(findings.some((f) => f.id === 'auth:password-reset' && f.level === 'manual')).toBe(true)
   })
 })
 
@@ -64,16 +66,19 @@ describe('auth callback guard (Phase 77)', () => {
       .toBe('https://example.ro/login?auth_callback=google')
     expect(getAuthCallbackUrl('email', 'https://example.ro'))
       .toBe('https://example.ro/login?auth_callback=email')
+    expect(getAuthCallbackUrl('recovery', 'https://example.ro'))
+      .toBe('https://example.ro/login?auth_callback=recovery')
   })
 
-  it('both redirect flows in auth-context use getAuthCallbackUrl with their kind', () => {
+  it('all redirect flows in auth-context use getAuthCallbackUrl with their kind', () => {
     const context = read('src/contexts/auth-context.tsx')
     expect(context).toContain("getAuthCallbackUrl('email', window.location.origin)")
     expect(context).toContain("getAuthCallbackUrl('google', window.location.origin)")
+    expect(context).toContain("getAuthCallbackUrl('recovery', window.location.origin)")
     // No other hard-coded auth redirect target may appear unnoticed:
     // adding one must update the runbook allow-list in the same change.
     const redirectTargets = context.match(/emailRedirectTo:|redirectTo:/g) ?? []
-    expect(redirectTargets).toHaveLength(2)
+    expect(redirectTargets).toHaveLength(3)
   })
 
   it('login route stays noindex and legacy links preserve the callback', () => {
@@ -81,11 +86,12 @@ describe('auth callback guard (Phase 77)', () => {
     expect(read('src/lib/route-config.ts')).toContain('auth_callback')
   })
 
-  it('runbook lists the exact allow-list URLs and the reset gap', () => {
+  it('runbook lists the exact allow-list URLs and the reset flow', () => {
     const doc = read('docs/auth-runbook.md')
     expect(doc).toContain('/login?auth_callback=google')
     expect(doc).toContain('/login?auth_callback=email')
-    expect(doc).toContain('no password-reset')
+    expect(doc).toContain('/login?auth_callback=recovery')
+    expect(doc).toContain('resetPasswordForEmail')
     expect(doc).toContain('not live-tested')
   })
 })

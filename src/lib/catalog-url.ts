@@ -60,6 +60,10 @@ export interface CatalogFilterState {
   commuteMaxMinutes2: number | null
   /** Combined filter mode (mod-timp=fiecare|suma); suma needs destination 2. */
   commuteFilterMode: CommuteFilterMode
+  /** Derived caps (Phase 111): pret-camera-max / pret-mp-max / cost-lunar-max. */
+  maxPricePerRoom: number | null
+  maxPricePerSqm: number | null
+  maxTotalMonthlyCost: number | null
 }
 
 export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
@@ -85,6 +89,9 @@ export const DEFAULT_CATALOG_STATE: CatalogFilterState = {
   commuteDestination2: null,
   commuteMaxMinutes2: null,
   commuteFilterMode: 'each',
+  maxPricePerRoom: null,
+  maxPricePerSqm: null,
+  maxTotalMonthlyCost: null,
 }
 
 const TYPE_TO_PARAM: Record<string, string> = {
@@ -120,6 +127,7 @@ const SORT_TO_PARAM: Record<string, string> = {
   commute2Asc: 'timp-drum-2',
   commuteSumAsc: 'timp-drum-suma',
   commuteMaxAsc: 'timp-drum-maxim',
+  relevance: 'relevanta',
 }
 const PARAM_TO_SORT: Record<string, string> = {
   ...Object.fromEntries(Object.entries(SORT_TO_PARAM).map(([value, param]) => [param, value])),
@@ -127,6 +135,7 @@ const PARAM_TO_SORT: Record<string, string> = {
   pricedesc: 'priceDesc',
   areadesc: 'areaDesc',
   newest: 'newest',
+  relevance: 'relevance',
 }
 
 function parseCoordinateList(value: string | null, count: number): number[] | null {
@@ -179,6 +188,14 @@ export function parseCatalogParams(params: URLSearchParams): CatalogFilterState 
   const maxArea = parseNonNegativeInt(params.get('suprafata-max'))
   state.minArea = minArea ? String(minArea) : ''
   state.maxArea = maxArea ? String(maxArea) : ''
+
+  const positiveCap = (value: string | null) => {
+    const parsed = parseNonNegativeInt(value)
+    return parsed !== null && parsed > 0 ? parsed : null
+  }
+  state.maxPricePerRoom = positiveCap(params.get('pret-camera-max'))
+  state.maxPricePerSqm = positiveCap(params.get('pret-mp-max'))
+  state.maxTotalMonthlyCost = positiveCap(params.get('cost-lunar-max'))
 
   state.featuredOnly = params.get('populare') === '1'
   const tour = params.get('tur-virtual')
@@ -248,6 +265,9 @@ export function serializeCatalogParams(state: CatalogFilterState): URLSearchPara
   if (state.rooms > 0) params.set('camere', String(state.rooms))
   if (state.minArea) params.set('suprafata-min', state.minArea)
   if (state.maxArea) params.set('suprafata-max', state.maxArea)
+  if (state.maxPricePerRoom !== null && state.maxPricePerRoom > 0) params.set('pret-camera-max', String(Math.floor(state.maxPricePerRoom)))
+  if (state.maxPricePerSqm !== null && state.maxPricePerSqm > 0) params.set('pret-mp-max', String(Math.floor(state.maxPricePerSqm)))
+  if (state.maxTotalMonthlyCost !== null && state.maxTotalMonthlyCost > 0) params.set('cost-lunar-max', String(Math.floor(state.maxTotalMonthlyCost)))
   if (state.featuredOnly) params.set('populare', '1')
   if (state.virtualTourFilter !== 'all') params.set('tur-virtual', state.virtualTourFilter === 'with' ? 'cu' : 'fara')
   const sortMode = commuteSortModeForSort(state.sort)

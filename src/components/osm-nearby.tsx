@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { formatDistanceM, osmCategoryLabel, type OsmNearbyResult } from '@/lib/osm-nearby'
+import { formatDistanceM, nearestTransit, osmCategoryLabel, type OsmNearbyResult } from '@/lib/osm-nearby'
 import type { Locale } from '@/lib/i18n'
 
 /**
@@ -159,8 +159,43 @@ export function OsmNearby({
       })
     : null
 
+  const transit = nearestTransit(result)
   return (
     <div>
+      <div className="mb-6 rounded-lg border border-border bg-card p-4">
+        <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          {locale === 'en' ? 'Nearest transit (straight-line)' : 'Transport public cel mai apropiat (linie dreaptă)'}
+        </h3>
+        <ul className="mt-2 space-y-1.5 text-sm">
+          {transit.map((mode) => (
+            <li key={mode.key} className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span>
+                <span className="font-medium">{osmCategoryLabel(mode.key, locale)}:</span>{' '}
+                {mode.place ? (
+                  <>
+                    {mode.place.name}
+                    {mode.place.lines && (
+                      <span className="text-muted-foreground"> · {locale === 'en' ? 'lines' : 'linii'} {mode.place.lines}</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {locale === 'en' ? 'none mapped within the radius' : 'nimic cartografiat în rază'}
+                  </span>
+                )}
+              </span>
+              {mode.place && (
+                <span className="shrink-0 tabular-nums text-muted-foreground">{formatDistanceM(mode.place.distanceM)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+          {locale === 'en'
+            ? 'Straight-line distances to named OpenStreetMap stops — not walking or travel times.'
+            : 'Distanțe în linie dreaptă până la stații cu nume din OpenStreetMap — nu sunt timpi de mers sau de călătorie.'}
+        </p>
+      </div>
       <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         {result.categories.map((category) => (
           <div key={category.key} className="border-t border-border pt-4">
@@ -176,7 +211,7 @@ export function OsmNearby({
               <ul className="mt-3 space-y-1.5 text-sm">
                 {category.nearest.map((place) => (
                   <li key={place.name} className="flex items-baseline justify-between gap-3">
-                    <span>{place.name}</span>
+                    <span>{place.name}{place.lines && <span className="text-muted-foreground"> · {place.lines}</span>}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
                       {formatDistanceM(place.distanceM)}
                     </span>

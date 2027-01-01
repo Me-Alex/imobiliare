@@ -25,6 +25,7 @@ path, or Workers Builds build variables for that path.
 | `NEXT_PUBLIC_SITE_URL` | `src/lib/seo.ts`, layout, robots, alert emails | Falls back to the `workers.dev` origin; invalid values also fall back. Set when a custom domain goes live. |
 | `NEXT_PUBLIC_MAP_TILE_URL` | map components | Public OSM tile endpoint. |
 | `NEXT_PUBLIC_DEMO_MODE` | `src/lib/data-source.ts` | Demo catalogue only when nothing is configured. Leave unset in production. |
+| `NEXT_PUBLIC_SUPABASE_IMAGE_TRANSFORMS` | `src/lib/responsive-image.ts` | `1`/`true` enables Supabase Storage responsive photo variants (srcset). Enable only after verifying transformations work on the project/plan; unset serves originals, failed variants retry the original (Phase 118). |
 | `NEXT_PUBLIC_ENABLE_DEV_PREVIEWS` | `src/app/dev/layout.tsx` | `/dev/*` returns 404. Staging only; never set in production. |
 | `NEXT_PUBLIC_OUTPUT_EXPORT` | `next.config.ts` | Legacy static-export switch; not used by the Workers deploy. Leave unset. |
 

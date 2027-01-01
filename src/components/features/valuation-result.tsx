@@ -11,7 +11,15 @@ import {
   TriangleAlert,
   Download,
   FileText,
+  Link2,
+  Copy,
 } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  buildValuationShareUrl,
+  valuationShareSummary,
+  VALUATION_SHARE_HONESTY,
+} from '@/lib/valuation-share'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useAppStore } from '@/store/use-app-store'
@@ -79,6 +87,43 @@ function downloadReport(
   URL.revokeObjectURL(url)
 }
 
+/**
+ * Share actions (Phase 116), identical for estimated and
+ * insufficient results: copy a link carrying inputs only (recomputed
+ * on open), copy the inputs+method+n= summary, or print/save PDF via
+ * the browser. No figure is ever put in the link.
+ */
+function ValuationShareActions({ result, formData }: ValuationResultProps) {
+  const shareUrl = () => `${window.location.origin}${buildValuationShareUrl(formData)}`
+  const copy = (text: string, ok: string) =>
+    void navigator.clipboard.writeText(text).then(
+      () => toast.success(ok),
+      () => toast.error('Copierea nu a reușit în acest browser.'),
+    )
+  return (
+    <div className="print:hidden">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        <Button variant="outline" className="h-11" onClick={() => copy(shareUrl(), 'Link copiat. Se recalculează la deschidere.')}>
+          <Link2 className="mr-2 h-4 w-4" aria-hidden="true" />
+          Copiază linkul de partajare
+        </Button>
+        <Button
+          variant="outline" className="h-11"
+          onClick={() => copy(valuationShareSummary(result, formData, shareUrl()), 'Rezumat copiat (date, metodă, n=).')}
+        >
+          <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
+          Copiază rezumatul
+        </Button>
+        <Button variant="outline" className="h-11" onClick={() => window.print()}>
+          <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+          Printează / salvează PDF
+        </Button>
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{VALUATION_SHARE_HONESTY}</p>
+    </div>
+  )
+}
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('ro-RO', {
     day: '2-digit',
@@ -94,6 +139,18 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
   if (result.status === 'insufficient_data') {
     return (
       <div className="animate-rise-in space-y-6">
+        {/* Print-only header: the insufficient state prints/shares too,
+            with inputs + method + n= and no figure (Phase 116). */}
+        <div className="hidden print:block">
+          <h2 className="font-display text-xl font-medium">Estimare din comparabile — date insuficiente</h2>
+          <p className="mt-1 text-sm">
+            {formData.type}, {formData.zone}
+            {formData.sector ? `, ${formData.sector}` : ''} · {formData.areaSqm} m² ·{' '}
+            {formData.rooms} camere · {formData.transaction} · metodă {result.method} ·{' '}
+            calculat la {formatDate(result.computedAt)} · n={result.sample} comparabile reale.
+            Nu există o cifră estimată.
+          </p>
+        </div>
         <div className="glass-card rounded-2xl p-6 lg:p-8">
           <div className="flex items-start gap-3">
             <TriangleAlert className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
@@ -165,6 +222,9 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
               <FileText className="mr-2 h-4 w-4" />
               Descarcă raportul (text)
             </Button>
+          </div>
+          <div className="mt-4">
+            <ValuationShareActions result={result} formData={formData} />
           </div>
         </div>
       </div>
@@ -461,6 +521,7 @@ export function ValuationResult({ result, formData }: ValuationResultProps) {
           <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
       </div>
+      <ValuationShareActions result={result} formData={formData} />
     </div>
   )
 }

@@ -51,6 +51,12 @@ export interface FiltersSlice {
   setMaxArea: (v: string) => void
   virtualTourFilter: 'all' | 'with' | 'without'
   setVirtualTourFilter: (v: 'all' | 'with' | 'without') => void
+  maxPricePerRoom: number | null
+  setMaxPricePerRoom: (v: number | null) => void
+  maxPricePerSqm: number | null
+  setMaxPricePerSqm: (v: number | null) => void
+  maxTotalMonthlyCost: number | null
+  setMaxTotalMonthlyCost: (v: number | null) => void
   resetFilters: () => void
   setCatalogState: (state: CatalogFilterState) => void
 }
@@ -146,12 +152,19 @@ export const createFiltersSlice: StateCreator<FiltersSlice> = (set, get) => {
   setMaxArea: (v) => set({ maxArea: v }),
   virtualTourFilter: initial?.virtualTourFilter ?? 'all',
   setVirtualTourFilter: (v) => set({ virtualTourFilter: v }),
+  maxPricePerRoom: initial?.maxPricePerRoom ?? null,
+  setMaxPricePerRoom: (v) => set({ maxPricePerRoom: v }),
+  maxPricePerSqm: initial?.maxPricePerSqm ?? null,
+  setMaxPricePerSqm: (v) => set({ maxPricePerSqm: v }),
+  maxTotalMonthlyCost: initial?.maxTotalMonthlyCost ?? null,
+  setMaxTotalMonthlyCost: (v) => set({ maxTotalMonthlyCost: v }),
   resetFilters: () => set({
     searchQuery: '', selectedZone: '', selectedType: '', priceRange: [0, null],
     rooms: 0, transaction: '', featuredOnly: false, sort: '', minArea: '', maxArea: '',
     virtualTourFilter: 'all', mapBounds: null, mapRadius: null, mapPolygon: null,
     commuteDestination: null, commuteMaxMinutes: null,
     commuteDestination2: null, commuteMaxMinutes2: null, commuteFilterMode: 'each',
+    maxPricePerRoom: null, maxPricePerSqm: null, maxTotalMonthlyCost: null,
   }),
   setCatalogState: (state) => set({ ...state }),
   }

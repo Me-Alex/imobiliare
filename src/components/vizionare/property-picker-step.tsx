@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { AlertCircle, MapPin, User, Check, Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import type { UserProperty } from '@/lib/types'
 import { useProperties } from '@/hooks/use-properties'
+import { FallbackImage } from '@/components/property/fallback-image'
 
 interface PropertyPickerStepProps {
   selectedId: string | null
@@ -18,7 +19,6 @@ interface PropertyPickerStepProps {
 export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepProps) {
   const { user } = useAuth()
   const { data: properties = [], isLoading, isError, refetch } = useProperties()
-  const [failedCovers, setFailedCovers] = useState<ReadonlySet<string>>(new Set())
   const allProperties = useMemo<UserProperty[]>(() => properties.map((property) => ({
     id: property.id,
     title: property.title,
@@ -111,15 +111,12 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
               `}
             >
               <div className="flex gap-3 sm:gap-4">
-                {prop.coverUrl && !failedCovers.has(prop.id) ? (
+                {prop.coverUrl ? (
                   <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
-                    <img loading="lazy" decoding="async"
+                    <FallbackImage variant="thumb" sizes="80px" loading="lazy" decoding="async"
                       src={prop.coverUrl}
                       alt={prop.title}
                       className="w-full h-full object-cover"
-                      onError={() =>
-                        setFailedCovers((prev) => new Set(prev).add(prop.id))
-                      }
                     />
                   </div>
                 ) : (

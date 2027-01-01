@@ -227,7 +227,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
         className="aspect-video sm:aspect-[16/9] relative overflow-hidden cursor-zoom-in"
         onClick={() => onExpand(currentImage)}
       >
-        <FallbackImage loading="eager" decoding="async"
+        <FallbackImage loading="eager" decoding="async" variant="hero"
           src={images[currentImage] || coverImage}
           alt={`${title} - Imaginea ${currentImage + 1}`}
           className="w-full h-full object-cover transition-opacity duration-300"
@@ -295,7 +295,7 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
               aria-current={i === currentImage}
               className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
-              <FallbackImage loading="lazy" decoding="async" src={img} alt="" className="w-full h-full object-cover" />
+              <FallbackImage loading="lazy" decoding="async" variant="thumb" src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
