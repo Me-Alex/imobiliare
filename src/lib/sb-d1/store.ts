@@ -1,6 +1,6 @@
 import type { D1Database } from '@/lib/db-d1'
 import { LEGAL_DOCUMENT_DEFINITIONS } from '@/lib/legal-documents'
-import { hashPassword, randomHex } from './crypto'
+import { randomHex } from './crypto'
 
 export interface AuthUserRecord {
   id: string
@@ -106,7 +106,6 @@ export const HQS_DEMO_ACCOUNTS = [
   },
 ] as const
 
-export const HQS_DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || 'HqsDemo2026!'
 
 const DEFAULT_REWARDS = [
   {
@@ -226,7 +225,7 @@ function buildBaselineLegalTemplates(nowIso: string): Array<{ id: string; row: R
   })
 }
 
-async function seedStoreDefaults(store: SbStore, checkExistingUser: (id: string) => Promise<boolean>) {
+async function seedStoreDefaults(store: SbStore) {
   const nowIso = new Date().toISOString()
 
   const existingProfiles = await store.listTableRecords('agency_legal_profiles')
@@ -240,75 +239,6 @@ async function seedStoreDefaults(store: SbStore, checkExistingUser: (id: string)
     for (const tpl of buildBaselineLegalTemplates(nowIso)) {
       await store.upsertTableRecord('admin_document_templates', tpl.id, tpl.row)
     }
-  }
-
-  let sharedDemoHash: string | null = null
-  for (const demo of HQS_DEMO_ACCOUNTS) {
-    const exists = await checkExistingUser(demo.id)
-    if (exists) continue
-    if (!sharedDemoHash) {
-      sharedDemoHash = await hashPassword(HQS_DEMO_PASSWORD, 100_000)
-    }
-    await store.createUser({
-      id: demo.id,
-      email: demo.email,
-      password_hash: sharedDemoHash,
-      user_metadata: {
-        full_name: demo.fullName,
-        name: demo.fullName,
-        account_type: demo.role,
-      },
-      app_metadata: {
-        provider: 'email',
-        providers: ['email'],
-      },
-      email_confirmed_at: nowIso,
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
-
-    await store.upsertTableRecord('profiles', demo.id, {
-      id: demo.id,
-      email: demo.email,
-      name: demo.fullName,
-      full_name: demo.fullName,
-      phone: '+40 722 100 200',
-      bio: `Cont ${demo.label} HQS Imobiliare`,
-      avatar_url: '',
-      company_name: demo.role === 'AGENT' || demo.role === 'ADMIN' ? 'HQS Imobiliare' : '',
-      license_number: '',
-      role: demo.role,
-      is_active: true,
-      notification_preferences: { email: true, price_alerts: true, viewings: true },
-      display_preferences: {},
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
-
-    await store.upsertTableRecord('coin_wallets', demo.id, {
-      id: demo.id,
-      user_id: demo.id,
-      balance: demo.initialCoins,
-      lifetime_earned: demo.initialCoins,
-      lifetime_spent: 0,
-      current_streak: 1,
-      last_claim_date: '',
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
-
-    const txId = `tx-welcome-${demo.id}`
-    await store.upsertTableRecord('coin_transactions', txId, {
-      id: txId,
-      user_id: demo.id,
-      type: 'welcome_bonus',
-      amount: demo.initialCoins,
-      balanceAfter: demo.initialCoins,
-      description: 'Bonus de bun venit în contul HQS Imobiliare',
-      timestamp: nowIso,
-      created_at: nowIso,
-      updated_at: nowIso,
-    })
   }
 }
 
@@ -441,13 +371,7 @@ export class D1SbStore implements SbStore {
       .bind('jwt_secret', generatedSecret)
       .run()
 
-    await seedStoreDefaults(this, async (userId) => {
-      const existing = await this.d1
-        .prepare('SELECT id FROM sb_auth_users WHERE id = ?1 LIMIT 1')
-        .bind(userId)
-        .first<{ id: string }>()
-      return Boolean(existing)
-    })
+    await seedStoreDefaults(this)
   }
 
   async getJwtSecret(): Promise<string> {
@@ -787,7 +711,7 @@ export class MemorySbStore implements SbStore {
   async ensureInitialized(): Promise<void> {
     if (this.initialized) return
     if (!this.initPromise) {
-      this.initPromise = seedStoreDefaults(this, async (id) => this.usersById.has(id)).then(() => {
+      this.initPromise = seedStoreDefaults(this).then(() => {
         this.initialized = true
       })
     }

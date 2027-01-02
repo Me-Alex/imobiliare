@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { writeBrowserPreference } from '@/lib/storage'
-import { Building2, Mail, Phone, MapPin, Loader2 } from 'lucide-react'
+import { Building2, Mail, MapPin, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Separator } from '@/components/ui/separator'
@@ -89,10 +89,6 @@ export function SiteFooter() {
             </p>
             <div className="space-y-1.5 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
-                <Phone className="h-4 w-4 text-primary" />
-                <span>+40 21 123 4567</span>
-              </div>
-              <div className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-primary" />
                 <a href="mailto:contact@hqsimobiliare.ro" className="hover:text-foreground">
                   contact@hqsimobiliare.ro
@@ -100,7 +96,7 @@ export function SiteFooter() {
               </div>
               <div className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-primary" />
-                <span>București, România</span>
+                <span>HQS IMOBILIARE S.R.L. · CUI 52014343 · Reg. Com. J2025044682007<br />București, Sector 6, Str. Sg. Constantin Moise nr. 5D</span>
               </div>
             </div>
           </div>
