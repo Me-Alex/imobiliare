@@ -1,38 +1,63 @@
 import type { MetadataRoute } from 'next'
-import { getPublishedPropertiesServer } from '@/lib/property-server'
-import { getZonesServer } from '@/lib/zone-server'
-import { getPublicAgentsServer } from '@/lib/public-agents-server'
-import { buildSitemapEntries } from '@/lib/seo'
-import { qualifyingZoneTypeCombos, zoneTypeSitemapPaths } from '@/lib/programmatic-seo'
-import { groupListingsByProject, qualifyingProjectPaths } from '@/lib/projects'
-import { qualifyingZones } from '@/lib/internal-linking'
+import { getSafeDb } from '@/lib/edge-db'
+import { MOCK_PROPERTIES } from '@/lib/mock-data'
 
-// Dynamic: real listings/zones only. Demo catalogue is excluded by
-// buildSitemapEntries; a configured-but-down data source yields the
-// static routes only rather than fabricated URLs. Agent URLs are only
-// the opted-in public profiles returned by the RPC.
-export const dynamic = 'force-dynamic'
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://hqsimobiliare.ro').replace(/\/+$/, '')
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [catalogue, { zones }, { agents }] = await Promise.all([
-    getPublishedPropertiesServer(500),
-    getZonesServer(),
-    getPublicAgentsServer(),
-  ])
-  // Phase 18: zone+type URLs only for qualifying combos (n>=3 real
-  // published non-demo listings); a demo catalogue yields none.
-  const zoneTypePaths = qualifyingZoneTypeCombos(catalogue.properties, zones, {
-    catalogueIsDemo: catalogue.isDemo,
-  }).map(zoneTypeSitemapPaths)
-  // Phase 31: project URLs only for groups of n>=3 real published
-  // listings declaring the same project; demo catalogue yields none.
-  const projectPaths = qualifyingProjectPaths(
-    groupListingsByProject(catalogue.properties, { catalogueIsDemo: catalogue.isDemo }),
-  )
-  // Phase 95: plain zone URLs only for zones backed by n>=3 real
-  // published listings; thin zones stay reachable but unlisted.
-  const sitemapZones = qualifyingZones(catalogue.properties, zones, {
-    catalogueIsDemo: catalogue.isDemo,
-  }).map((entry) => entry.zone)
-  return buildSitemapEntries(catalogue.properties, sitemapZones, undefined, agents, zoneTypePaths, projectPaths)
+  const staticRoutes = [
+    '/',
+    '/proprietati',
+    '/analiza-piata',
+    '/zone',
+    '/servicii',
+    '/evaluare',
+    '/despre-noi',
+    '/termeni',
+    '/confidentialitate',
+  ]
+
+  const entries: MetadataRoute.Sitemap = staticRoutes.map((route, index) => ({
+    url: `${SITE_URL}${route === '/' ? '' : route}`,
+    lastModified: new Date(),
+    changeFrequency: index < 3 ? 'daily' : 'weekly',
+    priority: index === 0 ? 1 : index === 1 ? 0.9 : 0.7,
+  }))
+
+  let propertySlugs: Array<{ slug: string; updatedAt?: string | Date }> = []
+  try {
+    const db = await getSafeDb()
+    if (db) {
+      const rows = await db.property.findMany({
+        where: { status: 'PUBLISHED' },
+        select: { slug: true, updatedAt: true },
+        take: 200,
+      })
+      propertySlugs = rows.map((r) => ({
+        slug: String(r.slug),
+        updatedAt: r.updatedAt as string | Date | undefined,
+      }))
+    }
+  } catch {
+    // Fall back to embedded property slugs
+  }
+
+  if (propertySlugs.length === 0) {
+    propertySlugs = MOCK_PROPERTIES.map((p) => ({ slug: p.slug, updatedAt: p.updatedAt }))
+  }
+
+  const seen = new Set<string>()
+  for (const item of propertySlugs) {
+    if (!item.slug || seen.has(item.slug)) continue
+    seen.add(item.slug)
+    const parsedDate = item.updatedAt ? new Date(item.updatedAt) : new Date()
+    entries.push({
+      url: `${SITE_URL}/proprietati/${encodeURIComponent(item.slug)}`,
+      lastModified: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
+      changeFrequency: 'weekly',
+      priority: 0.8,
+    })
+  }
+
+  return entries
 }

@@ -1,14 +1,16 @@
 'use client'
 
 import { useState, useEffect, useCallback, type FormEvent } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Tag, Euro, Building2, MapPin, Ruler, BedDouble, Bath, Calendar,
-  ImagePlus, Loader2, Pencil, ShieldCheck,
+  ImagePlus, Plus, Loader2, X, Pencil,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import {
   Select,
@@ -30,20 +32,208 @@ import { PROPERTY_TYPES, TRANSACTIONS, CURRENCIES, SECTOARE, ZONES } from '@/lib
 import type { UserProperty } from '@/lib/types'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
-import { savePropertyTrustFields, updateManagedProperty } from '@/lib/managed-properties'
-import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
-import { parseAmenitiesInput, type CoachEditTarget } from '@/lib/listing-quality-coach'
-import { validateTrustFields } from '@/lib/trust-fields'
-import { assessPublishGate } from '@/lib/publish-gate'
-import { ImageEditor, emptyForm, propertyToForm, type EditFormData } from './edit-property-dialog-parts'
+import { updateManagedProperty } from '@/lib/managed-properties'
+
+/* ─── Form data (camelCase for UI) ─── */
+
+interface EditFormData {
+  title: string
+  description: string
+  type: string
+  transaction: string
+  price: string
+  currency: string
+  areaSqm: string
+  rooms: string
+  bathrooms: string
+  floor: string
+  totalFloors: string
+  yearBuilt: string
+  address: string
+  zone: string
+  sector: string
+  featured: boolean
+  galleryUrls: string[]
+}
+
+function emptyForm(): EditFormData {
+  return {
+    title: '', description: '', type: '', transaction: 'VANZARE',
+    price: '', currency: 'EUR', areaSqm: '', rooms: '', bathrooms: '',
+    floor: '', totalFloors: '', yearBuilt: '', address: '',
+    zone: '', sector: '', featured: false, galleryUrls: [],
+  }
+}
+
+function propertyToForm(prop: UserProperty): EditFormData {
+  let galleryUrls: string[] = []
+  try {
+    const raw = prop.gallery_urls
+    if (typeof raw === 'string' && raw) {
+      galleryUrls = JSON.parse(raw)
+    } else if (Array.isArray(raw)) {
+      galleryUrls = raw as string[]
+    }
+  } catch {
+    galleryUrls = []
+  }
+
+  // Ensure cover_url is first in the gallery
+  const coverUrl = (prop.cover_url as string) || ''
+  if (coverUrl && !galleryUrls.includes(coverUrl)) {
+    galleryUrls.unshift(coverUrl)
+  }
+
+  return {
+    title: (prop.title as string) || '',
+    description: (prop.description as string) || '',
+    type: (prop.type as string) || '',
+    transaction: (prop.transaction as string) || 'VANZARE',
+    price: prop.price != null ? String(prop.price) : '',
+    currency: (prop.currency as string) || 'EUR',
+    areaSqm: prop.area_sqm != null ? String(prop.area_sqm) : '',
+    rooms: prop.rooms != null ? String(prop.rooms) : '',
+    bathrooms: prop.bathrooms != null ? String(prop.bathrooms) : '',
+    floor: prop.floor != null ? String(prop.floor) : '',
+    totalFloors: prop.total_floors != null ? String(prop.total_floors) : '',
+    yearBuilt: prop.year_built != null ? String(prop.year_built) : '',
+    address: (prop.address as string) || '',
+    zone: (prop.zone as string) || '',
+    sector: (prop.sector as string) || '',
+    featured: !!(prop.featured),
+    galleryUrls,
+  }
+}
+
+/* ─── Image Editor (URL-based, simplified for dialog) ─── */
+
+function ImageEditor({
+  urls,
+  onChange,
+}: {
+  urls: string[]
+  onChange: (urls: string[]) => void
+}) {
+  const [urlInput, setUrlInput] = useState('')
+  const [erroredIndices, setErroredIndices] = useState<Set<number>>(new Set())
+  const MAX_IMAGES = 15
+
+  const addUrl = () => {
+    const trimmed = urlInput.trim()
+    if (!trimmed) return
+    if (urls.length >= MAX_IMAGES) {
+      toast.error(`Maximum ${MAX_IMAGES} imagini permise`)
+      return
+    }
+    if (urls.includes(trimmed)) {
+      toast.error('Aceasta imagine este deja adaugata')
+      return
+    }
+    onChange([...urls, trimmed])
+    setUrlInput('')
+  }
+
+  const removeUrl = (index: number) => {
+    onChange(urls.filter((_, i) => i !== index))
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Existing thumbnails */}
+      <AnimatePresence>
+        {urls.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+          >
+            <div className="flex flex-wrap gap-2">
+              {urls.map((url, i) => (
+                <motion.div
+                  key={`${url.slice(0, 80)}-${i}`}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  className="relative group"
+                >
+                  <div className="h-20 w-20 rounded-lg overflow-hidden border border-border">
+                    {erroredIndices.has(i) ? (
+                      <div className="h-full w-full flex items-center justify-center bg-muted text-muted-foreground text-[10px]">
+                        Eroare
+                      </div>
+                    ) : (
+                      <img
+                        src={url}
+                        alt={`Poza ${i + 1}`}
+                        className="h-full w-full object-cover"
+                        onError={() => {
+                          setErroredIndices(prev => new Set(prev).add(i))
+                        }}
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeUrl(i)}
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    aria-label={`Sterge poza ${i + 1}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                  {i === 0 && (
+                    <Badge className="absolute bottom-0.5 left-0.5 text-[8px] px-1 h-3.5 bg-primary">
+                      Cover
+                    </Badge>
+                  )}
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* URL input */}
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <ImagePlus className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+          <Input
+            placeholder="https://exemplu.ro/imagine.jpg"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addUrl()
+              }
+            }}
+            className="pl-10 h-10"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={addUrl}
+          disabled={!urlInput.trim()}
+        >
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Prima imagine va fi folosita ca coperta.
+      </p>
+    </div>
+  )
+}
+
+/* ─── Main Component ─── */
 
 export interface EditPropertyDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   property: UserProperty | null
   onSaved: () => void
-  /** Phase 43 coach deep link: section to scroll to, field to focus. */
-  focusTarget?: CoachEditTarget | null
 }
 
 export function EditPropertyDialog({
@@ -51,9 +241,8 @@ export function EditPropertyDialog({
   onOpenChange,
   property,
   onSaved,
-  focusTarget = null,
 }: EditPropertyDialogProps) {
-  const { user, session } = useAuth()
+  const { user } = useAuth()
   const [form, setForm] = useState<EditFormData>(emptyForm)
   const [isSaving, setIsSaving] = useState(false)
   const [initialized, setInitialized] = useState(false)
@@ -71,20 +260,6 @@ export function EditPropertyDialog({
     })
     return () => cancelAnimationFrame(frame)
   }, [open, property])
-
-  // Phase 43: coach "Repară acum" lands on the exact section/field.
-  useEffect(() => {
-    if (!open || !initialized || !focusTarget?.sectionId) return
-    const frame = requestAnimationFrame(() => {
-      document
-        .getElementById(focusTarget.sectionId as string)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      if (focusTarget.fieldId) {
-        document.getElementById(focusTarget.fieldId)?.focus({ preventScroll: true })
-      }
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [open, initialized, focusTarget])
 
   const updateField = useCallback(
     <K extends keyof EditFormData>(key: K, value: EditFormData[K]) => {
@@ -117,44 +292,6 @@ export function EditPropertyDialog({
       return
     }
 
-    // Phase 104: editing a live listing must not strip it below the
-    // publish gate (e.g. deleting every photo). Drafts stay free.
-    if (property.status === 'PUBLISHED') {
-      const gate = assessPublishGate({
-        title: form.title,
-        description: form.description,
-        type: form.type,
-        transaction: form.transaction,
-        price: Number.isFinite(price) ? price : null,
-        currency: form.currency,
-        areaSqm: Number.isFinite(areaSqm) ? areaSqm : null,
-        rooms: parseInt(form.rooms) || null,
-        zone: form.zone,
-        sector: form.sector,
-        address: form.address,
-        lat: property.lat ?? null,
-        lng: property.lng ?? null,
-        photoCount: form.galleryUrls.filter((url) => url.trim()).length,
-        yearBuilt: form.yearBuilt !== '' ? parseInt(form.yearBuilt) : null,
-        trust: validateTrustFields(form.trust).value,
-        trustKnown: true,
-      })
-      if (!gate.canPublish) {
-        toast.error('Anunțul publicat ar deveni incomplet', {
-          description: gate.blockers.map((issue) => issue.message).join(' '),
-        })
-        return
-      }
-    }
-
-    const trustValidation = validateTrustFields(form.trust)
-    if (!trustValidation.ok) {
-      toast.error('Verifică datele de transparență', {
-        description: trustValidation.errors.join(' '),
-      })
-      return
-    }
-
     setIsSaving(true)
     try {
       if (!user) {
@@ -182,23 +319,8 @@ export function EditPropertyDialog({
           sector: form.sector,
           featured: form.featured,
           galleryUrls: form.galleryUrls,
-          galleryBlurUrls: form.galleryBlurUrls,
-          amenities: parseAmenitiesInput(form.amenities),
         },
       })
-
-      try {
-        if (!session?.access_token) throw new Error('Sesiunea a expirat. Autentifică-te din nou.')
-        await savePropertyTrustFields({
-          accessToken: session.access_token,
-          propertyId: property.id,
-          trust: trustValidation.value,
-        })
-      } catch (trustError) {
-        toast.warning('Anunțul a fost salvat, dar datele de transparență nu', {
-          description: trustError instanceof Error ? trustError.message : 'Reîncearcă salvarea.',
-        })
-      }
 
       toast.success('Proprietate actualizata cu succes!', {
         description: `"${form.title}" a fost salvata.`,
@@ -240,9 +362,10 @@ export function EditPropertyDialog({
           <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
             <div className="max-h-[70vh] overflow-y-auto px-6 py-4 space-y-6">
               {/* ── Basic Info ── */}
-              <section
-                id="edit-section-basic"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Tag className="h-4 w-4 text-primary" />
@@ -319,13 +442,14 @@ export function EditPropertyDialog({
                     </Select>
                   </div>
                 </div>
-              </section>
+              </motion.section>
 
               {/* ── Pricing & Size ── */}
-              <section
-                id="edit-section-price"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '40ms' }}
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.04 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Euro className="h-4 w-4 text-primary" />
@@ -392,20 +516,21 @@ export function EditPropertyDialog({
 
                 {showPricePerSqm && (
                   <div className="flex items-center gap-2 p-2.5 rounded-lg bg-primary/5 border border-primary/10">
-                    <span className="text-xs text-muted-foreground">Preț/m²:</span>
+                    <span className="text-xs text-muted-foreground">Pret/mp:</span>
                     <span className="text-xs font-semibold text-primary">
                       {Math.round(priceVal / areaVal).toLocaleString('ro-RO')}{' '}
                       {form.currency}/m²
                     </span>
                   </div>
                 )}
-              </section>
+              </motion.section>
 
               {/* ── Rooms & Details ── */}
-              <section
-                id="edit-section-details"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '80ms' }}
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.08 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-primary" />
@@ -504,13 +629,14 @@ export function EditPropertyDialog({
                     </div>
                   </div>
                 </div>
-              </section>
+              </motion.section>
 
               {/* ── Location ── */}
-              <section
-                id="edit-section-location"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '120ms' }}
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.12 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-primary" />
@@ -568,13 +694,14 @@ export function EditPropertyDialog({
                     className="h-10 text-sm"
                   />
                 </div>
-              </section>
+              </motion.section>
 
               {/* ── Images ── */}
-              <section
-                id="edit-section-images"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '160ms' }}
+              <motion.section
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.16 }}
+                className="rounded-xl border bg-muted/20 p-4 space-y-4"
               >
                 <h3 className="text-sm font-semibold flex items-center gap-2">
                   <ImagePlus className="h-4 w-4 text-primary" />
@@ -582,59 +709,9 @@ export function EditPropertyDialog({
                 </h3>
                 <ImageEditor
                   urls={form.galleryUrls}
-                  blurUrls={form.galleryBlurUrls}
-                  onChange={(urls, blurUrls) => {
-                    updateField('galleryUrls', urls)
-                    updateField('galleryBlurUrls', blurUrls)
-                  }}
+                  onChange={(urls) => updateField('galleryUrls', urls)}
                 />
-              </section>
-
-              {/* ── Facilități (Phase 43 coach) ── */}
-              <section
-                id="edit-section-amenities"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '180ms' }}
-              >
-                <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  Facilități
-                </h3>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-amenities" className="text-xs">
-                    Facilități, separate prin virgulă
-                  </Label>
-                  <Input
-                    id="edit-amenities"
-                    placeholder="parcare, lift, balcon, centrală proprie"
-                    value={form.amenities}
-                    onChange={(e) => updateField('amenities', e.target.value)}
-                    className="h-10 text-sm"
-                  />
-                  <p className="text-xs leading-5 text-muted-foreground">
-                    Scrie doar dotările reale ale proprietății. Rubrica de calitate
-                    numără minimum 4 facilități salvate.
-                  </p>
-                </div>
-              </section>
-
-              {/* ── Transparență ── */}
-              <section
-                id="edit-section-trust"
-                className="animate-rise-in rounded-xl border bg-muted/20 p-4 space-y-4"
-                style={{ animationDelay: '200ms' }}
-              >
-                <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  Transparență: comision, costuri, acte
-                </h3>
-                <TrustFieldsEditor
-                  idPrefix="edit-trust"
-                  value={form.trust}
-                  onChange={(trust) => updateField('trust', trust)}
-                  showRentalTerms={['INCHIRIERE', 'RENT', 'Inchiriere'].includes(form.transaction)}
-                />
-              </section>
+              </motion.section>
             </div>
 
             {/* ── Footer ── */}

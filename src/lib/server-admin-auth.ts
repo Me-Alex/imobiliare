@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAuthenticatedSupabaseClient } from '@/lib/supabase'
 import { normalizeAccountRole, type AccountRole } from '@/lib/account-roles'
+import { verifySameOrigin } from '@/lib/csrf'
 
 type AuthenticatedClient = ReturnType<typeof createAuthenticatedSupabaseClient>
 
@@ -64,6 +65,11 @@ async function authenticateRequest(request: NextRequest): Promise<AuthenticatedI
 }
 
 export async function requireAuthenticatedAccount(request: NextRequest): Promise<AccountAuthResult> {
+  if (request && typeof request.method === 'string' && request.headers) {
+    const csrfError = verifySameOrigin(request)
+    if (csrfError) return { response: csrfError }
+  }
+
   const identity = await authenticateRequest(request)
   if ('response' in identity) return identity
 

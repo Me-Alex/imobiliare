@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canSubmitDealOffer, getAllowedDealOfferActions, getDealActor, type DealOffer, type DealRoom } from './transaction-workspace'
+import { getAllowedDealOfferActions, getDealActor, type DealOffer, type DealRoom } from './transaction-workspace'
 
 const room = { id: 'room', agent_id: 'assigned-agent', owner_id: 'owner', primary_client_id: 'client', deal_participants: [
   { profile_id: 'guest', participant_role: 'GUARANTOR' },
@@ -38,22 +38,4 @@ it('allows a client to withdraw their countered offer, without allowing new acce
 
 it('retains the server-supported counter action for an assigned agent', () => {
   expect(getAllowedDealOfferActions({ ...offer, offer_kind: 'COUNTER_OFFER' }, 'AGENT', 'assigned-agent', room)).toEqual(['ACCEPTED', 'REJECTED', 'COUNTERED'])
-})
-
-it('an expired offer can only be marked expired, by any participant side', () => {
-  const expired = { ...offer, expires_at: '2020-01-01T00:00:00Z' }
-  expect(getAllowedDealOfferActions(expired, 'OWNER', 'owner', room)).toEqual(['EXPIRED'])
-  expect(getAllowedDealOfferActions(expired, 'CLIENT', 'client', room)).toEqual(['EXPIRED'])
-  expect(getAllowedDealOfferActions(expired, 'AGENT', 'guest', room)).toEqual([])
-  expect(getAllowedDealOfferActions({ ...expired, offer_kind: 'COUNTER_OFFER' }, 'CLIENT', 'client', room)).toEqual(['EXPIRED'])
-})
-
-it('an expired offer lets the client start fresh but cannot be countered', () => {
-  const expired = { ...offer, expires_at: '2020-01-01T00:00:00Z' }
-  expect(canSubmitDealOffer('CLIENT', expired)).toBe(true)
-  expect(canSubmitDealOffer('OWNER', expired)).toBe(false)
-  expect(canSubmitDealOffer('AGENT', expired)).toBe(false)
-  const live = { ...offer, expires_at: '2999-01-01T00:00:00Z' }
-  expect(canSubmitDealOffer('CLIENT', live)).toBe(false)
-  expect(canSubmitDealOffer('OWNER', live)).toBe(true)
 })

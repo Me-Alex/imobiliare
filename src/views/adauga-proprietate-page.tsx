@@ -1,9 +1,9 @@
 'use client'
 
 import { AccountHelp } from '@/components/account/account-help'
-import { FEATURED_LABEL } from '@/lib/featured-disclosure'
 
 import { useState, useCallback, useEffect } from 'react'
+import { motion } from 'framer-motion'
 import {
   Loader2, MapPin, Ruler, BedDouble, Bath, Calendar,
   ArrowLeft, ArrowRight, User, Check, List, Rotate3D, ImageIcon, X,
@@ -31,11 +31,6 @@ import { PropertyForm } from '@/components/property/property-form'
 import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
 import type { PropertyFormData } from '@/lib/property-form-data'
 import {
-  hasAnyBlur,
-  isBlurSchemaMissingError,
-  sanitizeBlurUrls,
-} from '@/lib/gallery-blur'
-import {
   clearPropertyPublicationDraft,
   propertyPublicationDraftKey,
 } from '@/lib/property-publication-draft'
@@ -51,12 +46,9 @@ import {
 import {
   archiveManagedProperty,
   fetchManagedProperties,
-  savePropertyTrustFields,
   toSupabasePropertyType,
   userPropertyCacheKey,
 } from '@/lib/managed-properties'
-import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
-import { assessPublishGate, publishGateInputFromForm } from '@/lib/publish-gate'
 import type { PageKey } from '@/store/slices/navigation'
 
 const MANAGED_ROLES = ['OWNER', 'AGENT', 'ADMIN'] as const
@@ -218,7 +210,7 @@ function PropertyPreviewDialog({
         <div className="overflow-hidden rounded-2xl bg-card">
           <div className="relative aspect-[16/8] min-h-52 overflow-hidden bg-[radial-gradient(circle_at_top_right,var(--primary),transparent_45%),linear-gradient(135deg,var(--muted),var(--background))] sm:min-h-80">
             {form?.galleryUrls[0] ? (
-              <img loading="lazy" decoding="async"
+              <img
                 src={form.galleryUrls[0]}
                 alt={form.title || 'Coperta proprietății'}
                 className="h-full w-full object-cover"
@@ -240,7 +232,7 @@ function PropertyPreviewDialog({
                 {form?.type || 'Tip nespecificat'}
               </Badge>
               {form?.featured ? (
-                <Badge className="border-0 bg-amber-700 text-white hover:bg-amber-700">{FEATURED_LABEL}</Badge>
+                <Badge className="border-0 bg-amber-500 text-white hover:bg-amber-500">Evidențiat</Badge>
               ) : null}
             </div>
           </div>
@@ -341,7 +333,7 @@ function PropertyPreviewDialog({
 }
 
 export function AdaugaProprietatePage() {
-  const { user, session, profile, loading: authLoading } = useAuth()
+  const { user, profile, loading: authLoading } = useAuth()
   const navigateTo = useAppStore((s) => s.navigateTo)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [previewMode, setPreviewMode] = useState(false)
@@ -351,8 +343,6 @@ export function AdaugaProprietatePage() {
   const [editProperty, setEditProperty] = useState<UserProperty | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [previewData, setPreviewData] = useState<PropertyFormData | null>(null)
-  // Phase 104: warning set the publisher explicitly acknowledged.
-  const [acknowledgedGateWarnings, setAcknowledgedGateWarnings] = useState('')
   const publisherRole = profile && isManagedRole(profile.role) ? profile.role : null
   const publicationFlow = publisherRole
     ? getPropertyPublicationFlow({
@@ -401,26 +391,6 @@ export function AdaugaProprietatePage() {
   const handleFormSubmit = async (form: PropertyFormData) => {
     if (!user || !profile || !isManagedRole(profile.role)) return
 
-    // Phase 104 publish gate: blockers stop here with reasons;
-    // warnings (missing trust/pin/gallery depth) must be seen and
-    // acknowledged once before publishing anyway. Nothing is
-    // invented to pass.
-    const gate = assessPublishGate(publishGateInputFromForm(form))
-    if (!gate.canPublish) {
-      toast.error('Publicarea este blocată', {
-        description: gate.blockers.map((issue) => issue.message).join(' '),
-      })
-      return
-    }
-    const gateWarningKey = `${form.title}::${gate.warnings.map((issue) => issue.id).join(',')}`
-    if (gate.warnings.length > 0 && acknowledgedGateWarnings !== gateWarningKey) {
-      setAcknowledgedGateWarnings(gateWarningKey)
-      toast.warning('Anunțul are lipsuri semnalate', {
-        description: `${gate.warnings.map((issue) => issue.message).join(' ')} Dacă le accepți, apasă din nou butonul de publicare.`,
-      })
-      return
-    }
-
     setIsSubmitting(true)
     try {
       const slug = generateSlug(form.title)
@@ -457,12 +427,6 @@ export function AdaugaProprietatePage() {
       }
 
       if (hasSupabaseConfig && publishedGalleryUrls.every((url) => !url.startsWith('data:'))) {
-        // Phase 104: when trust data is declared, insert as DRAFT,
-        // save the trust fields, and only then publish — a failed
-        // trust save must not leave a live listing silently missing
-        // the transparency data the publisher declared.
-        const trustValidation = validateTrustFields(form.trust)
-        const trustDeclared = trustValidation.ok && hasDeclaredTrustFields(trustValidation.value)
         const supabaseData = {
           id: propertyId,
           title: form.title,
@@ -471,7 +435,7 @@ export function AdaugaProprietatePage() {
           price: parseFloat(form.price) || 0,
           currency: form.currency,
           type: toSupabasePropertyType(form.type),
-          status: trustDeclared ? 'DRAFT' : 'PUBLISHED',
+          status: 'PUBLISHED',
           city: 'București',
           address: form.address,
           zone: form.zone,
@@ -491,31 +455,11 @@ export function AdaugaProprietatePage() {
           year_built: form.yearBuilt ? parseInt(form.yearBuilt) : null,
           cover_image_url: publishedGalleryUrls[0] || form.coverUrl || null,
           gallery_urls: publishedGalleryUrls,
-          // Parallel blur placeholders (slice 9), aligned by index so
-          // the data:-URL → storage rewrite cannot detach them.
-          ...(hasAnyBlur(
-            sanitizeBlurUrls(form.galleryBlurUrls, publishedGalleryUrls.length),
-          )
-            ? {
-                gallery_blur_urls: sanitizeBlurUrls(
-                  form.galleryBlurUrls,
-                  publishedGalleryUrls.length,
-                ),
-              }
-            : {}),
           transaction_type: form.transaction,
-          published_at: trustDeclared ? null : new Date().toISOString(),
+          published_at: new Date().toISOString(),
         }
 
-        let { error: propertyError } = await supabase.from('properties').insert([supabaseData])
-        if (propertyError && isBlurSchemaMissingError(propertyError)) {
-          // Pre-migration grace: publish without blur placeholders.
-          const { gallery_blur_urls: _dropped, ...baseData } =
-            supabaseData as Record<string, unknown>
-          ;({ error: propertyError } = await supabase
-            .from('properties')
-            .insert([baseData]))
-        }
+        const { error: propertyError } = await supabase.from('properties').insert([supabaseData])
         if (propertyError) {
           console.warn('Supabase property save skipped:', propertyError.message)
           toast.warning('Anunțul nu a fost publicat', {
@@ -524,31 +468,6 @@ export function AdaugaProprietatePage() {
           throw new Error(propertyError.message)
         } else {
           remotePropertySaved = true
-          if (trustDeclared) {
-            try {
-              if (!session?.access_token) throw new Error('Sesiunea a expirat. Autentifică-te din nou.')
-              await savePropertyTrustFields({
-                accessToken: session.access_token,
-                propertyId,
-                trust: trustValidation.value,
-              })
-            } catch (error) {
-              // Still a draft: nothing went public without its
-              // declared transparency data. Say exactly that.
-              throw new Error(
-                `Anunțul a rămas ciornă, nepublicat: datele de transparență nu au putut fi salvate (${error instanceof Error ? error.message : 'eroare necunoscută'}). Completează-le din editare și publică din nou.`,
-              )
-            }
-            const { error: publishError } = await supabase
-              .from('properties')
-              .update({ status: 'PUBLISHED', published_at: new Date().toISOString() })
-              .eq('id', propertyId)
-            if (publishError) {
-              throw new Error(
-                `Anunțul a rămas ciornă, nepublicat: publicarea a fost respinsă (${publishError.message}).`,
-              )
-            }
-          }
           if (form.virtualTour.mode !== 'NONE') {
             try {
               submittedTour = await submitVirtualTour({
@@ -654,7 +573,11 @@ export function AdaugaProprietatePage() {
   if (!authLoading && !user) {
     return (
       <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center py-12 px-4">
-        <div className="animate-rise-in glass-card rounded-2xl p-8 text-center max-w-md">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card rounded-2xl p-8 text-center max-w-md"
+        >
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary mb-4">
             <User className="h-7 w-7" />
           </div>
@@ -666,7 +589,7 @@ export function AdaugaProprietatePage() {
             Autentifică-te
             <ArrowLeft className="h-4 w-4 rotate-180" />
           </Button>
-        </div>
+        </motion.div>
       </div>
     )
   }
@@ -702,7 +625,7 @@ export function AdaugaProprietatePage() {
             )}
             {submittedCount > 0 && (
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Check className="h-3.5 w-3.5 text-emerald-700" />
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
                 {submittedCount} publicate în sesiune
               </span>
             )}

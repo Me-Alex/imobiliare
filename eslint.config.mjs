@@ -30,9 +30,6 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     // clean.
     "react-hooks/exhaustive-deps": "warn",
     "react-hooks/purity": "warn",
-    "react-hooks/set-state-in-effect": "warn",
-    "react-hooks/refs": "warn",
-    "react-hooks/preserve-manual-memoization": "warn",
     "react/no-unescaped-entities": "off",
     "react/display-name": "off",
     "react/prop-types": "off",
@@ -71,6 +68,7 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "examples/**",
     "skills/**",
     "tool-results/**",
+    "public/vendor/**",
   ]
 }];
 

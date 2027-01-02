@@ -1,5 +1,4 @@
 'use client'
-import 'leaflet/dist/leaflet.css'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet'
@@ -307,7 +306,7 @@ export function PropertyLocationPicker({
                 key={`${result.lat}-${result.lng}-${index}`}
                 type="button"
                 onClick={() => selectResult(result)}
-                className="group flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="group flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none"
               >
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                   <MapPin className="h-4 w-4" />

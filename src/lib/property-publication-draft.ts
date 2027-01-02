@@ -2,11 +2,6 @@ import {
   createEmptyPropertyFormData,
   type PropertyFormData,
 } from '@/lib/property-form-data'
-import {
-  createEmptyTrustFormFields,
-  type TrustFormFields,
-} from '@/lib/trust-fields'
-import { sanitizeBlurUrls } from '@/lib/gallery-blur'
 import type {
   VirtualTourDraft,
   VirtualTourHotspot,
@@ -119,58 +114,15 @@ function sanitizeVirtualTour(value: unknown): VirtualTourDraft {
   }
 }
 
-function sanitizeTrustFormFields(value: unknown): TrustFormFields {
-  const empty = createEmptyTrustFormFields()
-  if (!isRecord(value)) return empty
-  return {
-    responsibleName: asString(value.responsibleName),
-    responsibleRole: asString(value.responsibleRole),
-    commissionType: asString(value.commissionType),
-    commissionPercent: asString(value.commissionPercent),
-    commissionAmount: asString(value.commissionAmount),
-    commissionCurrency: asString(value.commissionCurrency, empty.commissionCurrency),
-    commissionPayer: asString(value.commissionPayer),
-    commissionNote: asString(value.commissionNote),
-    monthlyCosts: asString(value.monthlyCosts),
-    monthlyCostsCurrency: asString(value.monthlyCostsCurrency, empty.monthlyCostsCurrency),
-    energyClass: asString(value.energyClass),
-    energyCertificateNumber: asString(value.energyCertificateNumber),
-    energyCertificateExpiresAt: asString(value.energyCertificateExpiresAt),
-    cadastreStatus: asString(value.cadastreStatus),
-    cadastralNumber: asString(value.cadastralNumber),
-    documentsStatus: asString(value.documentsStatus),
-    rentalDepositAmount: asString(value.rentalDepositAmount),
-    rentalDepositCurrency: asString(value.rentalDepositCurrency, empty.rentalDepositCurrency),
-    rentalAdvanceMonths: asString(value.rentalAdvanceMonths),
-    rentalLeaseTermMonths: asString(value.rentalLeaseTermMonths),
-    rentalUtilitiesStatus: asString(value.rentalUtilitiesStatus),
-    rentalUtilitiesNote: asString(value.rentalUtilitiesNote),
-    rentalFurnishedStatus: asString(value.rentalFurnishedStatus),
-    rentalAvailableFrom: asString(value.rentalAvailableFrom),
-    rentalPetsAllowed: asString(value.rentalPetsAllowed),
-    rentalTermsNote: asString(value.rentalTermsNote),
-    projectName: asString(value.projectName),
-    buildingName: asString(value.buildingName),
-    developerName: asString(value.developerName),
-  }
-}
-
 function sanitizeFormData(value: unknown): PropertyFormData | null {
   if (!isRecord(value)) return null
 
   const empty = createEmptyPropertyFormData()
-  const rawGallery = Array.isArray(value.galleryUrls)
-    ? value.galleryUrls.slice(0, MAX_GALLERY_IMAGES)
+  const galleryUrls = Array.isArray(value.galleryUrls)
+    ? value.galleryUrls
+      .slice(0, MAX_GALLERY_IMAGES)
+      .filter((url): url is string => typeof url === 'string' && isRemoteAsset(url))
     : []
-  const rawBlur = sanitizeBlurUrls(value.galleryBlurUrls, rawGallery.length)
-  const galleryUrls: string[] = []
-  const galleryBlurUrls: (string | null)[] = []
-  rawGallery.forEach((url, index) => {
-    if (typeof url === 'string' && isRemoteAsset(url)) {
-      galleryUrls.push(url)
-      galleryBlurUrls.push(rawBlur[index] ?? null)
-    }
-  })
 
   return {
     title: asString(value.title),
@@ -195,9 +147,7 @@ function sanitizeFormData(value: unknown): PropertyFormData | null {
       ? asString(value.coverUrl)
       : galleryUrls[0] || '',
     galleryUrls,
-    galleryBlurUrls,
     virtualTour: sanitizeVirtualTour(value.virtualTour),
-    trust: sanitizeTrustFormFields(value.trust),
   }
 }
 
@@ -226,8 +176,6 @@ export function hasMeaningfulPropertyDraft(data: PropertyFormData): boolean {
     || data.featured
     || data.galleryUrls.length > 0
     || data.virtualTour.mode !== 'NONE'
-    || Object.values(data.trust).some((value) => value.trim().length > 0
-      && value !== 'EUR' && value !== 'RON')
 }
 
 export function countTransientPropertyAssets(data: PropertyFormData): number {

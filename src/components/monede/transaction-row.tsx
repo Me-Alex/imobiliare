@@ -1,5 +1,6 @@
 'use client'
 
+import { motion } from 'framer-motion'
 import { formatDistanceToNow } from 'date-fns'
 import { ro } from 'date-fns/locale'
 import { CircleDollarSign, ShoppingBag } from 'lucide-react'
@@ -22,8 +23,13 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
   const bordered = variant === 'bordered'
 
   return (
-    <div
-      className={`animate-rise-in flex items-center gap-3 ${
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, x: -20, transition: { duration: 0.2 } }}
+      transition={{ duration: 0.25, ease: 'easeOut' }}
+      className={`flex items-center gap-3 ${
         bordered
           ? 'rounded-lg border bg-card px-4 py-3'
           : 'px-5 py-3.5'
@@ -37,7 +43,7 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
         }`}
       >
         {isEarned ? (
-          <CircleDollarSign className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+          <CircleDollarSign className="h-4 w-4 text-amber-600 dark:text-amber-400" />
         ) : (
           <ShoppingBag className="h-4 w-4 text-red-600 dark:text-red-400" />
         )}
@@ -55,7 +61,7 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
       <span
         className={`text-sm font-bold shrink-0 tabular-nums ${
           isEarned
-            ? 'text-emerald-700 dark:text-emerald-400'
+            ? 'text-emerald-600 dark:text-emerald-400'
             : 'text-red-600 dark:text-red-400'
         }`}
       >
@@ -67,6 +73,6 @@ export function TransactionRow({ transaction, variant = 'default' }: Transaction
           </span>
         )}
       </span>
-    </div>
+    </motion.div>
   )
 }

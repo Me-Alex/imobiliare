@@ -1,70 +1,50 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Fraunces } from "next/font/google";
+import { PwaRegistrar } from "@/components/layout/pwa-registrar";
+import { buildRealEstateAgentJsonLd, safeJsonLdStringify } from "@/lib/seo-jsonld";
 import "./globals.css";
-import { AuthProvider } from "@/contexts/auth-context";
-import { siteUrl } from "@/lib/seo";
-import { PwaManager } from "@/components/pwa-manager";
-
-// Editorial display face for headlines/zone pages. latin-ext carries
-// Romanian diacritics (ă â î ș ț); latin alone would fall back mid-word.
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
-  subsets: ["latin", "latin-ext"],
-  axes: ["opsz"],
-});
-
-// Workhorse grotesque for UI. tabular numerals come from font-variant-numeric.
-const archivo = Archivo({
-  variable: "--font-archivo",
-  subsets: ["latin", "latin-ext"],
-});
+import "leaflet/dist/leaflet.css";
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf6ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#171410" },
-  ],
+  themeColor: "#047857",
 };
 
 export const metadata: Metadata = {
-  applicationName: "HQS Imobiliare",
-  appleWebApp: { capable: true, title: "HQS Imobiliare", statusBarStyle: "default" },
-  // Icon links come from the src/app/icon.tsx + apple-icon.tsx
-  // conventions (runtime-rendered, no committed PNG binaries);
-  // manifest icons are route handlers under src/app/icons/.
-  // siteUrl() validates NEXT_PUBLIC_SITE_URL and falls back to the
-  // workers.dev origin, so a malformed variable cannot crash the build.
-  metadataBase: new URL(siteUrl()),
-  // No root canonical here: it would be inherited by every page that
-  // does not set its own. Each public route declares its canonical.
-  title: "HQS Imobiliare | Proprietăți în București",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hqsimobiliare.ro"),
+  manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: ["/favicon.ico"],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "HQS Imobiliare",
+  },
+  title: "HQS Imobiliare | Analiza Imobiliara Bucuresti",
   description:
-    "Proprietăți de vânzare și închiriere în București, cu zone, prețuri orientative și instrumente pentru cumpărare, vânzare și închiriere.",
+    "Platforma de analiza imobiliara pentru Bucuresti. Descopera proprietati verificate, tendinte de pret si statistici de piata in timp real.",
   keywords: [
-    "proprietăți",
-    "București",
+    "proprietati",
+    "Bucuresti",
     "imobiliare",
-    "analiză piață",
-    "prețuri",
+    "analiza piata",
+    "preturi",
     "apartamente",
     "case",
     "vile",
   ],
   authors: [{ name: "HQS Imobiliare" }],
   openGraph: {
-    title: "HQS Imobiliare | Proprietăți în București",
+    title: "HQS Imobiliare | Analiza Imobiliara Bucuresti",
     description:
-      "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
+      "Descopera proprietati verificate si tendinte de piata pentru Bucuresti.",
     type: "website",
-    url: "/",
-    siteName: "HQS Imobiliare",
-    locale: "ro_RO",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "HQS Imobiliare | Proprietăți în București",
-    description:
-      "Descoperă proprietăți, zone și instrumente utile pentru piața imobiliară din București.",
   },
 };
 
@@ -84,12 +64,18 @@ export default function RootLayout({
               'globalThis.__name=globalThis.__name||function(target,value){try{Object.defineProperty(target,"name",{value:value,configurable:true})}catch(error){}return target};',
           }}
         />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: safeJsonLdStringify(buildRealEstateAgentJsonLd()),
+          }}
+        />
       </head>
       <body
-        className={`${fraunces.variable} ${archivo.variable} antialiased bg-background text-foreground`}
+        className="antialiased bg-background text-foreground"
       >
-        <AuthProvider>{children}</AuthProvider>
-        <PwaManager />
+        <PwaRegistrar />
+        {children}
       </body>
     </html>
   );

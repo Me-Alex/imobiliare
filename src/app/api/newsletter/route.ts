@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { isValidEmail, normalizeEmail } from '@/lib/validators'
-import { rateLimitResponse } from '@/lib/rate-limit'
-import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
+import { createIpRateLimiter, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+import { verifySameOrigin } from '@/lib/csrf'
+
+// Newsletter is a one-shot subscription. Keep the limit tight so a script
+// can't burn through the address space.
+const newsletterRateLimiter = createIpRateLimiter({ windowMs: 60_000, max: 3 })
 
 export async function POST(request: NextRequest) {
-  // One-shot subscription: tight global limit (3/minute/IP), memory
-  // fallback if D1 is down so real subscribers are not turned away.
-  const limit = await checkGlobalRateLimit(request, {
-    route: 'newsletter', windowMs: 60_000, max: 3, onStoreFailure: 'memory',
-  })
+  const csrfError = verifySameOrigin(request)
+  if (csrfError) return csrfError
+
+  const ip = getClientIp(request)
+  const limit = newsletterRateLimiter.check(ip)
   if (limit.limited) {
     return rateLimitResponse(
       limit,

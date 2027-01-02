@@ -8,7 +8,7 @@ for (const role of ['CLIENT', 'OWNER', 'AGENT', 'ADMIN']) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto('/?page=login')
-    await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
+    await page.getByLabel('Email', { exact: true }).fill(accounts[role])
     await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
     const loginResponse = page.waitForResponse(response => response.url().includes('/auth/v1/token'))
     await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()

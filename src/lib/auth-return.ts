@@ -10,11 +10,10 @@ const MAX_CONTEXT_VALUE_LENGTH = 1_000
 
 export const AUTH_CALLBACK_QUERY_PARAM = 'auth_callback'
 
-export type AuthCallbackKind = 'google' | 'email' | 'recovery'
-
-export function getAuthCallbackUrl(kind: AuthCallbackKind, origin: string): string {
-  const url = new URL('/login', origin)
+export function getAuthCallbackUrl(kind: 'google' | 'email', origin: string): string {
+  const url = new URL('/', origin)
   if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid callback origin')
+  url.searchParams.set('page', 'login')
   url.searchParams.set(AUTH_CALLBACK_QUERY_PARAM, kind)
   return url.toString()
 }

@@ -1,7 +1,6 @@
 name = "imobiliare"
 main = ".open-next/worker.js"
 compatibility_date = "2025-04-01"
-# OpenNext requires nodejs_compat and compatibility_date >= 2024-09-23.
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
@@ -14,16 +13,12 @@ routes = [
 directory = ".open-next/assets"
 binding = "ASSETS"
 
-# D1 Database — single backend for listings/market data and /api/sb auth & records.
+# D1 Database
 [[d1_databases]]
 binding = "DB"
 database_name = "hqs-imobiliare-db"
 database_id = "f5dd366e-e190-48ef-b054-b4c42ad435db"
 
-# Runtime vars. NOTE: NEXT_PUBLIC_* are inlined at BUILD time, so the builder
-# (GitHub Actions / local build) must also pass them. Secrets (ZAI_API_KEY,
-# RESEND_API_KEY, ALERT_RUN_SECRET, ...) belong in Worker secrets, never here.
-# Deploys use --keep-vars so dashboard-managed vars/secrets survive.
 [vars]
 NEXT_PUBLIC_SUPABASE_URL = "https://hqsimobiliare.ro/api/sb"
 NEXT_PUBLIC_SUPABASE_ANON_KEY = "sb_publishable_24oJXCI0JLY1VyLq_Ls-AA_-tYFf729"

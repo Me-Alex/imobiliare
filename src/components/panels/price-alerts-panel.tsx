@@ -27,22 +27,21 @@ import {
 import { useZones } from '@/hooks/use-properties'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
-import {
-  fillTemplate,
-  localeFromDisplayPreferences,
-  t,
-  type Locale,
-} from '@/lib/i18n'
 
 const propertyTypes = [
-  { labelKey: 'alerts.typeApartment', value: 'APARTMENT' },
-  { labelKey: 'alerts.typeHouse', value: 'HOUSE' },
-  { labelKey: 'alerts.typeVilla', value: 'VILLA' },
-  { labelKey: 'alerts.typeLand', value: 'LAND' },
-  { labelKey: 'alerts.typeCommercial', value: 'COMMERCIAL' },
-] as const
+  { label: 'Apartament', value: 'APARTMENT' },
+  { label: 'Casa', value: 'HOUSE' },
+  { label: 'Vila', value: 'VILLA' },
+  { label: 'Teren', value: 'LAND' },
+  { label: 'Comercial', value: 'COMMERCIAL' },
+]
 
-const roomOptions = [1, 2, 3, 4]
+const roomOptions = [
+  { label: '1+ camere', value: 1 },
+  { label: '2+ camere', value: 2 },
+  { label: '3+ camere', value: 3 },
+  { label: '4+ camere', value: 4 },
+]
 
 interface PriceAlert {
   id: string
@@ -62,13 +61,10 @@ interface PriceAlertsPanelProps {
 }
 
 export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) {
-  const { user, session, profile, loading: authLoading } = useAuth()
-  // Account-stored locale (Phase 38); signed out → Romanian.
-  const locale = localeFromDisplayPreferences(profile?.displayPreferences)
+  const { user, session, loading: authLoading } = useAuth()
   const navigateTo = useAppStore((state) => state.navigateTo)
   const { data: zones } = useZones()
   const [alerts, setAlerts] = useState<PriceAlert[]>([])
-  const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null)
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
@@ -94,10 +90,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
       })
       if (res.ok) {
         const data = await res.json()
-        setAlerts(Array.isArray(data) ? data : (data.alerts ?? []))
-        setEmailConfigured(
-          Array.isArray(data) ? null : Boolean(data.delivery?.emailConfigured),
-        )
+        setAlerts(data)
       } else if (res.status === 401 || res.status === 403) {
         setAlerts([])
       }
@@ -128,7 +121,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
     const accessToken = session?.access_token
     if (!accessToken) {
-      toast.error(t(locale, 'alerts.toastSignIn'))
+      toast.error('Autentifica-te pentru a administra alertele de pret.')
       navigateTo('login')
       return
     }
@@ -136,7 +129,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
     const minP = minPrice ? parseFloat(minPrice) : null
     const maxP = maxPrice ? parseFloat(maxPrice) : null
     if (minP != null && maxP != null && maxP <= minP) {
-      toast.error(t(locale, 'alerts.toastPriceRange'))
+      toast.error('Pretul maxim trebuie sa fie mai mare decat pretul minim.')
       return
     }
 
@@ -160,15 +153,15 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
       const data = await res.json()
 
       if (!res.ok) {
-        toast.error(data.error || t(locale, 'alerts.toastCreateError'))
+        toast.error(data.error || 'Eroare la crearea alertei.')
         return
       }
 
-      toast.success(t(locale, 'alerts.toastCreated'))
+      toast.success('Alerta de pret a fost creata cu succes!')
       resetForm()
       fetchAlerts()
     } catch {
-      toast.error(t(locale, 'alerts.toastGenericError'))
+      toast.error('A aparut o eroare. Te rugam incearca din nou.')
     } finally {
       setSubmitting(false)
     }
@@ -177,7 +170,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
   const handleDeactivate = async (id: string) => {
     const accessToken = session?.access_token
     if (!accessToken) {
-      toast.error(t(locale, 'alerts.toastSignIn'))
+      toast.error('Autentifica-te pentru a administra alertele de pret.')
       navigateTo('login')
       return
     }
@@ -188,19 +181,18 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         headers: { Authorization: 'Bearer ' + accessToken },
       })
       if (res.ok) {
-        toast.success(t(locale, 'alerts.toastDeactivated'))
+        toast.success('Alerta a fost dezactivata.')
         setAlerts((prev) => prev.filter((a) => a.id !== id))
       } else {
-        toast.error(t(locale, 'alerts.toastDeactivateError'))
+        toast.error('Eroare la dezactivarea alertei.')
       }
     } catch {
-      toast.error(t(locale, 'alerts.toastGenericError'))
+      toast.error('A aparut o eroare. Te rugam incearca din nou.')
     }
   }
 
   const activeAlerts = alerts.filter((a) => a.active)
-  const formatPrice = (val: number) =>
-    `${val.toLocaleString(locale === 'en' ? 'en-GB' : 'ro-RO')} €`
+  const formatPrice = (val: number) => `${val.toLocaleString('ro-RO')} €`
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -208,36 +200,16 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
         <SheetHeader className="px-6 pt-6 pb-2">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <Bell className="h-5 w-5 text-primary" />
-            {t(locale, 'alerts.panelTitle')}
+            Alerte de Pret
           </SheetTitle>
           <SheetDescription>
             {activeAlerts.length === 0
-              ? t(locale, 'alerts.noneActive')
-              : fillTemplate(
-                  locale,
-                  activeAlerts.length === 1
-                    ? 'alerts.activeOne'
-                    : 'alerts.activeMany',
-                  { count: activeAlerts.length },
-                )}
+              ? 'Nu ai nicio alerta activa.'
+              : `${activeAlerts.length} ${activeAlerts.length === 1 ? 'alerta' : 'alerte'} active`}
           </SheetDescription>
         </SheetHeader>
 
         <Separator className="mt-2" />
-
-        <p className="mx-6 mt-4 rounded-lg border border-dashed p-3 text-xs leading-5 text-muted-foreground">
-          {t(locale, 'alerts.howItWorks')}
-          {emailConfigured === true
-            ? t(locale, 'alerts.howEmailConfigured')
-            : emailConfigured === false
-              ? t(locale, 'alerts.howEmailNotConfigured')
-              : ''}{' '}
-          {t(locale, 'alerts.howSavedSearchesPrefix')}
-          <a href="/cont/cautari-salvate" className="font-medium text-primary underline">
-            {t(locale, 'alerts.savedSearchesLink')}
-          </a>
-          .
-        </p>
 
         <ScrollArea className="flex-1">
           <div className="px-6 py-4 space-y-6">
@@ -245,28 +217,26 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
             <form onSubmit={handleSubmit} className="space-y-4">
               <h3 className="text-sm font-semibold flex items-center gap-2">
                 <Plus className="h-4 w-4 text-primary" />
-                {t(locale, 'alerts.createTitle')}
+                Creeaza o alerta noua
               </h3>
 
               <div className="rounded-lg border border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
                 {authLoading
-                  ? t(locale, 'alerts.checkingAccount')
+                  ? 'Verificam contul...'
                   : user?.email
-                    ? fillTemplate(locale, 'alerts.associatedAccount', {
-                        email: user.email,
-                      })
-                    : t(locale, 'alerts.signInToManage')}
+                    ? 'Alerta va fi asociata contului ' + user.email + '.'
+                    : 'Autentifica-te pentru a crea si administra alertele tale.'}
               </div>
 
               {/* Zone */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">{t(locale, 'alerts.zoneOptional')}</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Zona (optional)</Label>
                 <Select value={zone} onValueChange={setZone}>
                   <SelectTrigger className="h-9">
-                    <SelectValue placeholder={t(locale, 'alerts.allZones')} />
+                    <SelectValue placeholder="Toate zonele" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
-                    <SelectItem value="all">{t(locale, 'alerts.allZones')}</SelectItem>
+                    <SelectItem value="all">Toate zonele</SelectItem>
                     {zones?.map((z) => (
                       <SelectItem key={z.id} value={z.name}>
                         {z.name}
@@ -278,16 +248,16 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
               {/* Property Type */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">{t(locale, 'alerts.typeOptional')}</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Tip proprietate (optional)</Label>
                 <Select value={propertyType} onValueChange={setPropertyType}>
                   <SelectTrigger className="h-9">
-                    <SelectValue placeholder={t(locale, 'alerts.anyType')} />
+                    <SelectValue placeholder="Orice tip" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">{t(locale, 'alerts.anyType')}</SelectItem>
-                    {propertyTypes.map((type) => (
-                      <SelectItem key={type.value} value={type.value}>
-                        {t(locale, type.labelKey)}
+                    <SelectItem value="all">Orice tip</SelectItem>
+                    {propertyTypes.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>
+                        {t.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -296,7 +266,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
               {/* Price range */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">{t(locale, 'alerts.priceOptional')}</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Pret (EUR, optional)</Label>
                 <div className="flex gap-2">
                   <Input
                     type="number"
@@ -319,18 +289,16 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
               {/* Min Rooms */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-muted-foreground">{t(locale, 'alerts.roomsOptional')}</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Numar camere minim (optional)</Label>
                 <Select value={minRooms} onValueChange={setMinRooms}>
                   <SelectTrigger className="h-9">
-                    <SelectValue placeholder={t(locale, 'alerts.anyRooms')} />
+                    <SelectValue placeholder="Orice" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="any">{t(locale, 'alerts.anyRooms')}</SelectItem>
-                    {roomOptions.map((rooms) => (
-                      <SelectItem key={rooms} value={String(rooms)}>
-                        {fillTemplate(locale, 'alerts.roomsPlus', {
-                          count: rooms,
-                        })}
+                    <SelectItem value="any">Orice</SelectItem>
+                    {roomOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={String(opt.value)}>
+                        {opt.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -343,7 +311,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
                 ) : (
                   <Plus className="h-4 w-4" />
                 )}
-                {submitting ? t(locale, 'alerts.creating') : t(locale, 'alerts.createButton')}
+                {submitting ? 'Se creeaza...' : 'Creeaza alerta'}
               </Button>
             </form>
 
@@ -351,7 +319,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
             {/* Existing Alerts List */}
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold">{t(locale, 'alerts.existingTitle')}</h3>
+              <h3 className="text-sm font-semibold">Alerte existente</h3>
 
               {loading ? (
                 <div className="space-y-3">
@@ -368,7 +336,7 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
                     <Bell className="h-6 w-6 text-primary" />
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    {t(locale, 'alerts.emptyList')}
+                    Nu ai nicio alerta activa. Creeaza una mai sus pentru a fi notificat.
                   </p>
                 </div>
               ) : (
@@ -377,7 +345,6 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
                     <AlertItem
                       key={alert.id}
                       alert={alert}
-                      locale={locale}
                       onDeactivate={() => handleDeactivate(alert.id)}
                       formatPrice={formatPrice}
                     />
@@ -394,55 +361,34 @@ export function PriceAlertsPanel({ open, onOpenChange }: PriceAlertsPanelProps) 
 
 function AlertItem({
   alert,
-  locale,
   onDeactivate,
   formatPrice,
 }: {
   alert: PriceAlert
-  locale: Locale
   onDeactivate: () => void
   formatPrice: (v: number) => string
 }) {
-  const propertyType = propertyTypes.find(
-    (type) => type.value === alert.propertyType,
-  )
-  const propertyTypeLabel = propertyType
-    ? t(locale, propertyType.labelKey)
-    : alert.propertyType
+  const propertyTypeLabel =
+    propertyTypes.find((t) => t.value === alert.propertyType)?.label || alert.propertyType
 
   const badges: { label: string }[] = []
   if (alert.zone) badges.push({ label: alert.zone })
   if (propertyTypeLabel) badges.push({ label: propertyTypeLabel })
-  if (alert.minPrice != null)
-    badges.push({
-      label: fillTemplate(locale, 'alerts.fromPrice', {
-        price: formatPrice(alert.minPrice),
-      }),
-    })
-  if (alert.maxPrice != null)
-    badges.push({
-      label: fillTemplate(locale, 'alerts.upToPrice', {
-        price: formatPrice(alert.maxPrice),
-      }),
-    })
-  if (alert.minRooms != null)
-    badges.push({
-      label: fillTemplate(locale, 'alerts.roomsPlus', {
-        count: alert.minRooms,
-      }),
-    })
+  if (alert.minPrice != null) badges.push({ label: `de la ${formatPrice(alert.minPrice)}` })
+  if (alert.maxPrice != null) badges.push({ label: `pana la ${formatPrice(alert.maxPrice)}` })
+  if (alert.minRooms != null) badges.push({ label: `${alert.minRooms}+ camere` })
 
   if (badges.length === 0) {
-    badges.push({ label: t(locale, 'alerts.allProperties') })
+    badges.push({ label: 'Toate proprietatile' })
   }
 
   return (
     <div className="rounded-xl border bg-card p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{t(locale, 'alerts.accountAlert')}</p>
+          <p className="text-sm font-medium">Alerta contului tau</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {new Date(alert.createdAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'ro-RO', {
+            {new Date(alert.createdAt).toLocaleDateString('ro-RO', {
               day: 'numeric',
               month: 'short',
               year: 'numeric',
@@ -450,9 +396,9 @@ function AlertItem({
           </p>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <div className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+          <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
             <Check className="h-3.5 w-3.5" />
-            <span className="text-xs font-medium">{t(locale, 'alerts.active')}</span>
+            <span className="text-xs font-medium">Activ</span>
           </div>
         </div>
       </div>
@@ -472,7 +418,7 @@ function AlertItem({
         onClick={onDeactivate}
       >
         <Trash2 className="h-3 w-3" />
-        {t(locale, 'alerts.deactivate')}
+        Dezactiveaza
       </Button>
     </div>
   )

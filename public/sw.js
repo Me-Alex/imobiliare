@@ -1,85 +1,85 @@
-/* HQS Imobiliare service worker (Phase 8 slice 2).
- * Conservative: static assets cache-first, navigations network-first
- * with /offline fallback, API/auth/account never cached.
- * Policy source of truth: src/lib/pwa.ts (test asserts agreement). */
-const SW_VERSION = 'v1';
-const STATIC_CACHE = `hqs-static-${SW_VERSION}`;
-const OFFLINE_URL = '/offline';
-const NEVER_CACHE_PREFIXES = ['/api/', '/cont', '/admin', '/login'];
-const PRECACHE_URLS = [OFFLINE_URL, '/icons/icon-192.png', '/icons/icon-512.png', '/logo.svg'];
-const STATIC_EXTENSIONS = ['.js', '.css', '.woff', '.woff2', '.ttf', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico'];
-
-function isNeverCachePath(pathname) {
-  return NEVER_CACHE_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`),
-  );
-}
-
-function isStaticAssetPath(pathname) {
-  if (pathname.startsWith('/_next/static/')) return true;
-  if (pathname.startsWith('/icons/') || pathname.startsWith('/fonts/')) return true;
-  const lower = pathname.toLowerCase();
-  return STATIC_EXTENSIONS.some((ext) => lower.endsWith(ext));
-}
+const CACHE_NAME = 'hqs-imobiliare-v3'
+const PRECACHE_URLS = [
+  '/',
+  '/manifest.json',
+  '/favicon.svg',
+  '/favicon.ico',
+  '/logo.svg',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/fonts/Geist-latin.woff2',
+  '/fonts/Geist-latin-ext.woff2',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE_URLS)),
-  );
-  // No skipWaiting here: updates wait for the user's confirmation
-  // via the update prompt (SKIP_WAITING message below).
-});
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => undefined))
+      .then(() => self.skipWaiting()),
+  )
+})
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key))),
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
       )
       .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
-});
+  )
+})
 
 self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (isNeverCachePath(url.pathname)) return;
+  const { request } = event
+  if (request.method !== 'GET') return
 
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req).catch(() =>
-        caches.match(OFFLINE_URL).then(
-          (cached) =>
-            cached ||
-            new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } }),
-        ),
-      ),
-    );
-    return;
-  }
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/_next/webpack-hmr')) return
 
-  if (isStaticAssetPath(url.pathname)) {
+  // Static immutable assets: cache-first with background refresh
+  if (
+    url.pathname.startsWith('/fonts/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/favicon.svg' ||
+    url.pathname === '/favicon.ico' ||
+    url.pathname === '/logo.svg' ||
+    url.pathname === '/manifest.json'
+  ) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(req, copy));
-          }
-          return response;
-        });
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request)
+        const networkPromise = fetch(request)
+          .then((response) => {
+            if (response && response.status === 200) {
+              cache.put(request, response.clone())
+            }
+            return response
+          })
+          .catch(() => cached)
+        return cached || networkPromise
       }),
-    );
+    )
+    return
   }
-  // Everything else: default network handling, nothing cached.
-});
+
+  // Page navigations: network-first, fall back to cached page or home shell when offline
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
+          }
+          return response
+        })
+        .catch(async () => {
+          const cache = await caches.open(CACHE_NAME)
+          return (await cache.match(request)) || (await cache.match('/')) || Response.error()
+        }),
+    )
+  }
+})

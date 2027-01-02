@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { motion, AnimatePresence } from 'framer-motion'
 
 export function BackToTop() {
   const [visible, setVisible] = useState(false)
@@ -24,29 +25,32 @@ export function BackToTop() {
   }, [handleScroll])
 
   const scrollToTop = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    // This button unmounts once scrolled up; without this, keyboard
-    // focus would be dropped to <body>.
-    document.getElementById('main-content')?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
 
   return (
-    <>
+    <AnimatePresence>
       {visible && (
-        <div
-          className="animate-scale-in fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-6 lg:right-6"
+        <motion.div
+          className="fixed bottom-6 right-6 z-30"
+          initial={{ opacity: 0, scale: 0.8 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.8 }}
+          transition={{ duration: 0.2 }}
+          aria-label="Inapoi sus"
+          role="region"
         >
           <Button
             variant="outline"
             size="icon"
             onClick={scrollToTop}
-            className="h-11 w-11 rounded-md border bg-card text-foreground shadow-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Înapoi sus"
+            className="h-12 w-12 rounded-full shadow-lg transition-shadow hover:shadow-xl focus-visible:ring-2 focus-visible:ring-emerald-500"
+            aria-label="Scroll inapoi sus"
           >
             <ArrowUp className="h-5 w-5" />
           </Button>
-        </div>
+        </motion.div>
       )}
-    </>
+    </AnimatePresence>
   )
 }

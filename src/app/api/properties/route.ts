@@ -4,9 +4,6 @@ import { MOCK_PROPERTIES } from '@/lib/mock-data'
 import { getPublishedSupabaseProperties } from '@/lib/supabase-properties'
 import { withDemoVirtualTours } from '@/lib/demo-virtual-tours'
 import type { Property } from '@/lib/types'
-import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
-import { normalizeCatalogSort, sortCatalogProperties } from '@/lib/search-ranking'
-import { matchListingSearch, sortBySearchRelevance } from '@/lib/search-relevance'
 
 const PROPERTY_TYPE_ALIASES: Record<string, string> = {
   APARTAMENT: 'APARTMENT',
@@ -74,10 +71,7 @@ export async function GET(request: NextRequest) {
   const page = positiveInteger(searchParams.get('page'), 1)
   const pageSize = positiveInteger(searchParams.get('pageSize'), 12, 50)
 
-  const demoAllowed = canServeDemoData(process.env)
-  let baseProperties: Property[] = demoAllowed ? MOCK_PROPERTIES as Property[] : []
-  let demo = demoAllowed
-  let degraded = false
+  let baseProperties: Property[] = MOCK_PROPERTIES as Property[]
   const db = await getSafeDb()
   if (db) {
     try {
@@ -85,20 +79,12 @@ export async function GET(request: NextRequest) {
         where: { status: 'PUBLISHED' },
         orderBy: { createdAt: 'desc' },
       }) as unknown as Property[]
-      demo = false
     } catch (error) {
-      console.error('DB property query failed:', error)
-      if (!demoAllowed) degraded = true
+      console.error('DB property query failed, keeping demo catalogue:', error)
     }
   }
 
   const supabaseProperties = await getPublishedSupabaseProperties()
-  // Configured deployment, database down, and no real Supabase listings
-  // either: say so honestly instead of serving the demo catalogue.
-  if (degraded && supabaseProperties.length === 0) {
-    return NextResponse.json(dataUnavailableBody(), { status: 503 })
-  }
-  if (supabaseProperties.length > 0 && !db) demo = false
   const merged = new Map<string, Property>()
   baseProperties.forEach((property) => merged.set(property.slug, normalizeProperty(property)))
   supabaseProperties.forEach((property) => merged.set(property.slug, normalizeProperty(property)))
@@ -106,7 +92,7 @@ export async function GET(request: NextRequest) {
     .filter((property) => property.status === 'PUBLISHED')
 
   if (type) filtered = filtered.filter((property) => sameValue(property.type, PROPERTY_TYPE_ALIASES[comparableValue(type)] ?? type))
-  if (zone) filtered = filtered.filter((property) => sameValue(property.zone, zone))
+  if (zone) filtered = filtered.filter((property) => sameValue(property.zone, zone) || sameValue(property.sector || '', zone))
   if (transaction) filtered = filtered.filter((property) => sameValue(property.transaction, TRANSACTION_ALIASES[comparableValue(transaction)] ?? transaction))
   if (featured === 'true') filtered = filtered.filter((property) => property.featured)
   if (minPrice) filtered = filtered.filter((property) => property.price >= Number(minPrice))
@@ -117,19 +103,28 @@ export async function GET(request: NextRequest) {
   if (virtualTour === 'with') filtered = filtered.filter((property) => Boolean(property.virtualTour))
   if (virtualTour === 'without') filtered = filtered.filter((property) => !property.virtualTour)
   if (query) {
-    // Phase 119: tokenized AND matching, diacritic-insensitive, with
-    // the disclosed Romanian synonym map (garsonieră↔apartament,
-    // chirie↔închiriere…) over title/description/address/zone plus
-    // type/transaction labels. See src/lib/search-relevance.ts.
-    filtered = filtered.filter((property) => matchListingSearch(property, query).matched)
+    const normalizedQuery = comparableValue(query)
+    filtered = filtered.filter((property) => [
+      property.title,
+      property.description,
+      property.address,
+      property.zone,
+    ].some((value) => comparableValue(value).includes(normalizedQuery)))
   }
 
-  // Plain field sort with a disclosed deterministic tie-break (newer
-  // first, then id). Relevance orders ONLY on explicit sort=relevance
-  // with a query; no featured/paid boost — see search-ranking.ts.
-  filtered = normalizeCatalogSort(sort) === 'relevance' && query
-    ? sortBySearchRelevance(filtered, query)
-    : sortCatalogProperties(filtered, sort)
+  switch (sort) {
+    case 'priceAsc':
+      filtered.sort((a, b) => a.price - b.price)
+      break
+    case 'priceDesc':
+      filtered.sort((a, b) => b.price - a.price)
+      break
+    case 'areaDesc':
+      filtered.sort((a, b) => b.areaSqm - a.areaSqm)
+      break
+    default:
+      filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  }
 
   const total = filtered.length
   const start = (page - 1) * pageSize
@@ -140,7 +135,5 @@ export async function GET(request: NextRequest) {
     page,
     pageSize,
     hasMore: start + pageSize < total,
-    ...(demo ? { demo: true } : {}),
-    ...(degraded ? { degraded: true } : {}),
   })
 }

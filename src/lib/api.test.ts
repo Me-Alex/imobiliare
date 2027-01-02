@@ -43,7 +43,7 @@ describe('catalog maximum budget serialization', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ properties: [], hasMore: false }) })
     vi.stubGlobal('fetch', fetchMock)
     await getAllProperties({ maxPrice })
-    const params = new URL(String(fetchMock.mock.calls[0]?.[0]), 'https://example.test').searchParams
+    const params = new URL(String(fetchMock.mock.calls[0][0]), 'https://example.test').searchParams
     expect(params.get('maxPrice')).toBe(maxPrice === undefined ? null : String(maxPrice))
   })
 })

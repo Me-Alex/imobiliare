@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { motion } from 'framer-motion'
 import { Loader2, Building2, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,20 +42,18 @@ const APARTMENT_TYPES = new Set(['Apartament', 'Garsoniera', 'Studio'])
 interface ValuationFormProps {
   onSubmit: (data: ValuationFormData) => void
   isLoading: boolean
-  /** Prefill from a share link (Phase 116); inputs only, no figure. */
-  initialValues?: ValuationFormData | null
 }
 
-export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationFormProps) {
-  const [type, setType] = useState(initialValues?.type ?? '')
-  const [transaction, setTransaction] = useState(initialValues?.transaction ?? '')
-  const [zone, setZone] = useState(initialValues?.zone ?? '')
-  const [sector, setSector] = useState(initialValues?.sector ?? '')
-  const [areaSqm, setAreaSqm] = useState(initialValues ? String(initialValues.areaSqm) : '')
-  const [rooms, setRooms] = useState(initialValues ? String(initialValues.rooms) : '')
-  const [floor, setFloor] = useState(initialValues?.floor != null ? String(initialValues.floor) : '')
-  const [yearBuilt, setYearBuilt] = useState(initialValues?.yearBuilt != null ? String(initialValues.yearBuilt) : '')
-  const [condition, setCondition] = useState(initialValues?.condition ?? '')
+export function ValuationForm({ onSubmit, isLoading }: ValuationFormProps) {
+  const [type, setType] = useState('')
+  const [transaction, setTransaction] = useState('')
+  const [zone, setZone] = useState('')
+  const [sector, setSector] = useState('')
+  const [areaSqm, setAreaSqm] = useState('')
+  const [rooms, setRooms] = useState('')
+  const [floor, setFloor] = useState('')
+  const [yearBuilt, setYearBuilt] = useState('')
+  const [condition, setCondition] = useState('')
 
   const showFloor = type ? APARTMENT_TYPES.has(type) : false
 
@@ -93,9 +92,12 @@ export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationF
   }
 
   return (
-    <form
+    <motion.form
       onSubmit={handleSubmit}
-      className="animate-rise-in glass-card rounded-2xl p-6 space-y-6"
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5 }}
+      className="glass-card rounded-2xl p-6 space-y-6"
     >
       <div className="flex items-center gap-3 mb-2">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -199,7 +201,12 @@ export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationF
 
         {/* Floor (conditional) */}
         {showFloor && (
-          <div className="animate-fade-in space-y-2">
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="space-y-2"
+          >
             <Label htmlFor="floor">Etaj</Label>
             <Input
               id="floor"
@@ -211,7 +218,7 @@ export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationF
               onChange={(e) => setFloor(e.target.value)}
               className="h-11"
             />
-          </div>
+          </motion.div>
         )}
 
         {/* Year Built */}
@@ -264,6 +271,6 @@ export function ValuationForm({ onSubmit, isLoading, initialValues }: ValuationF
           </>
         )}
       </Button>
-    </form>
+    </motion.form>
   )
 }

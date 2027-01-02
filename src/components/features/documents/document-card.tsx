@@ -1,14 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, Eye, File, FileSignature, LockKeyhole, ShieldCheck, Trash2, ChevronDown } from 'lucide-react'
+import { Clock, Download, Eye, File, FileSignature, LockKeyhole, RotateCcw, ShieldCheck, Trash2, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DOC_TYPE_LABELS } from '@/lib/constants'
 import type { DocumentSigner, ViewingDocument } from '@/lib/types'
+import { createCoolingOffPeriod, getCoolingOffStatus } from '@/lib/documents/cooling-off'
+import { getDefaultExpiryDate } from '@/lib/documents/expiration'
 import { cn } from '@/lib/utils'
 import { DOC_TYPE_CONFIG } from './document-type-selector'
-import { documentExpiry } from '@/lib/document-vault'
 import { DocumentEventTimeline } from './document-event-timeline'
 
 const STATUS_LABELS: Record<ViewingDocument['status'], string> = {
@@ -63,9 +64,60 @@ function DocumentMeta({ doc }: { doc: ViewingDocument }) {
         <p className="text-sm font-medium truncate">{doc.title}</p>
         <p className="text-[10px] text-muted-foreground truncate">{doc.fileName}</p>
         {doc.legalVersion && <p className="text-[10px] text-muted-foreground">Versiune {doc.legalVersion}</p>}
-        {doc.version > 1 && <p className="text-[10px] text-muted-foreground">Versiunea {doc.version} a documentului</p>}
       </div>
     </div>
+  )
+}
+
+function LifecycleBadges({ doc }: { doc: ViewingDocument }) {
+  const [mountedAt] = useState(() => Date.now())
+  const isCoolingOffEligible =
+    doc.docType === 'brokerage_contract' &&
+    ['SIGNED', 'APPROVED'].includes(doc.status)
+  const signedDate =
+    doc.signers.find((s) => s.signedAt)?.signedAt || doc.uploadedAt
+  const coolingOff = isCoolingOffEligible
+    ? getCoolingOffStatus(createCoolingOffPeriod(signedDate))
+    : null
+
+  const expiryKindMap: Partial<Record<ViewingDocument['docType'], string>> = {
+    reservation_offer: 'reservation_offer',
+    brokerage_contract: 'brokerage_agreement',
+    owner_mandate: 'owner_mandate',
+  }
+  const mappedKind = expiryKindMap[doc.docType]
+  const expiryIso =
+    mappedKind && ['READY_TO_SIGN', 'PARTIALLY_SIGNED'].includes(doc.status)
+      ? getDefaultExpiryDate(mappedKind, doc.uploadedAt)
+      : null
+  const expiryHoursLeft = expiryIso
+    ? Math.max(0, Math.ceil((new Date(expiryIso).getTime() - mountedAt) / (60 * 60 * 1_000)))
+    : null
+
+  return (
+    <>
+      {coolingOff && coolingOff.label !== 'Perioadă expirată' && (
+        <Badge
+          variant="outline"
+          title={coolingOff.detail}
+          className="text-[10px] border-teal-200 bg-teal-50/60 text-teal-800 dark:border-teal-800 dark:bg-teal-950/30 dark:text-teal-300 w-fit"
+        >
+          <RotateCcw className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+          {coolingOff.label}
+        </Badge>
+      )}
+      {expiryHoursLeft !== null && expiryHoursLeft > 0 && (
+        <Badge
+          variant="outline"
+          className="text-[10px] border-amber-200 bg-amber-50/60 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 w-fit"
+        >
+          <Clock className="mr-1 h-2.5 w-2.5" aria-hidden="true" />
+          {expiryHoursLeft <= 72
+            ? `Valabil ${expiryHoursLeft}h`
+            : `Valabil ${Math.ceil(expiryHoursLeft / 24)} zile`}
+        </Badge>
+      )}
+    </>
   )
 }
 
@@ -73,31 +125,16 @@ function StatusBadge({ doc }: { doc: ViewingDocument }) {
   return (
     <div className="flex flex-col gap-1">
       <Badge variant="outline" className={cn('text-[11px] w-fit', statusClass(doc.status))}>
-        {doc.lockedAt && <LockKeyhole className="h-3 w-3 mr-1" />}
+        {doc.lockedAt && <LockKeyhole className="h-3 w-3 mr-1" aria-hidden="true" />}
         {STATUS_LABELS[doc.status]}
       </Badge>
       {doc.signatureRequirement !== 'SIMPLE' && (
         <Badge variant="outline" className="text-[10px] border-blue-200 text-blue-700 dark:border-blue-800 dark:text-blue-300 w-fit">
-          <ShieldCheck className="mr-1 h-3 w-3" /> Semnatura avansata/calificata
+          <ShieldCheck className="mr-1 h-3 w-3" aria-hidden="true" /> Semnatura avansata/calificata
         </Badge>
       )}
-      <ExpiryBadge doc={doc} />
+      <LifecycleBadges doc={doc} />
     </div>
-  )
-}
-
-/** Phase 55: owner-declared validity; unknown is labelled, never assumed. */
-function ExpiryBadge({ doc }: { doc: ViewingDocument }) {
-  const expiry = documentExpiry(doc.expiresAt)
-  const className = expiry.state === 'expired'
-    ? 'border-red-300 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300'
-    : expiry.state === 'expiring'
-      ? 'border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
-      : 'border-border bg-muted/50 text-muted-foreground'
-  return (
-    <Badge variant="outline" className={cn('text-[10px] w-fit whitespace-normal text-left', className)}>
-      {expiry.label}
-    </Badge>
   )
 }
 
@@ -135,23 +172,24 @@ function DocumentActions({
     <div className="flex items-center justify-end gap-1">
       {canSignHere && (
         <Button
+          type="button"
           size="sm"
           onClick={() => onSign(document, pendingSigner)}
           className="h-8 gap-1.5 px-2.5"
         >
-          <FileSignature className="h-3.5 w-3.5" />
+          <FileSignature className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="hidden xl:inline">Semneaza</span>
         </Button>
       )}
-      <Button variant="ghost" size="sm" onClick={() => onView(document)} className="h-8 w-8 p-0" aria-label="Vezi documentul">
-        <Eye className="h-4 w-4" />
+      <Button type="button" variant="ghost" size="sm" onClick={() => onView(document)} className="h-8 w-8 p-0" aria-label={`Vezi documentul ${document.title}`}>
+        <Eye className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => onDownload(document)} className="h-8 w-8 p-0" aria-label="Descarca documentul">
-        <Download className="h-4 w-4" />
+      <Button type="button" variant="ghost" size="sm" onClick={() => onDownload(document)} className="h-8 w-8 p-0" aria-label={`Descarcă documentul ${document.title}`}>
+        <Download className="h-4 w-4" aria-hidden="true" />
       </Button>
       {canDelete && (
-        <Button variant="ghost" size="sm" onClick={() => onDelete(document)} className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" aria-label="Sterge documentul">
-          <Trash2 className="h-4 w-4" />
+        <Button type="button" variant="ghost" size="sm" onClick={() => onDelete(document)} className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" aria-label={`Șterge documentul ${document.title}`}>
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
         </Button>
       )}
     </div>
@@ -208,8 +246,6 @@ export function DocumentMobileCard(props: DocumentMobileCardProps) {
             <Badge variant="outline" className="text-[10px]">{DOC_TYPE_LABELS[doc.docType]}</Badge>
             <Badge variant="outline" className={cn('text-[10px]', statusClass(doc.status))}>{STATUS_LABELS[doc.status]}</Badge>
             {doc.signatureRequirement !== 'SIMPLE' && <Badge variant="outline" className="text-[10px]">Semnatura avansata/calificata</Badge>}
-            <ExpiryBadge doc={doc} />
-            {doc.version > 1 && <Badge variant="outline" className="text-[10px]">Versiunea {doc.version}</Badge>}
             <span className="text-[10px] text-muted-foreground">{formatFileSize(doc.byteSize)}</span>
           </div>
         </div>

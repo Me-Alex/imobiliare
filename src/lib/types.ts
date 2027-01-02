@@ -1,8 +1,28 @@
-import type { PriceHistoryEntry } from './price-history'
 import type { PropertyPriceRange } from './property-price-range'
-import type { PropertyTrustFields } from './trust-fields'
 import type { VirtualTour } from '@/lib/virtual-tours'
-import type { StructuredViewingFeedback } from '@/lib/viewing-feedback'
+
+// Staff Member
+export interface StaffMember {
+  id: string
+  name: string
+  email: string
+  phone: string
+  role: string
+  avatarInitials: string
+  isActive: boolean
+}
+
+// Availability Slot
+export interface AvailabilitySlot {
+  id: string
+  staffId: string
+  date: string // YYYY-MM-DD
+  startTime: string // HH:mm
+  endTime: string // HH:mm
+  isBooked: boolean
+  bookedBy: string | null // user id
+  bookedByName: string | null
+}
 
 // Vizionare (viewing appointment)
 export interface Vizionare {
@@ -34,8 +54,6 @@ export interface Vizionare {
   rating?: number
   feedback?: string
   wouldProceed?: boolean
-  /** Phase 53 structured dimensions/tags; absent pre-migration or when not recorded. */
-  structuredFeedback?: StructuredViewingFeedback
   completedAt?: string
   checkedInAt?: string
   cancellationReason?: string
@@ -43,12 +61,6 @@ export interface Vizionare {
   checkInOpensAt?: string
   noShowEligibleAt?: string
   bookingTermsAcceptedAt?: string
-  /** Recorded property location (Phase 24 planner); absent/null = not recorded, never guessed. */
-  propertyAddress?: string | null
-  propertyZone?: string | null
-  propertyCity?: string | null
-  propertyLat?: number | null
-  propertyLng?: number | null
 }
 
 // Uploaded Document
@@ -154,12 +166,6 @@ export interface ViewingDocument {
   consumerContract: boolean
   fiscalRegistrationDueAt: string | null
   retentionUntil: string | null
-  /** Phase 55 owner-declared validity end; null = unknown, never invented. */
-  expiresAt: string | null
-  /** Phase 55: the document this record replaces, if it is a new version. */
-  supersedesDocumentId: string | null
-  /** Transient: upload landed pre-migration, vault fields not recorded. */
-  vaultFieldsPending?: boolean
   signers: DocumentSigner[]
   events: DocumentEvent[]
 }
@@ -234,15 +240,12 @@ export interface UserProperty {
   coverUrl?: string
   cover_url?: string
   galleryUrls?: string[]
-  galleryBlurUrls?: (string | null)[]
-  amenities?: string[]
   virtual_tour?: VirtualTour | null
   [key: string]: unknown
 }
 
-// Property. Trust fields (Phase 5) are optional: absent pre-migration or
-// when the publisher declared nothing — absence is shown, never filled in.
-export interface Property extends PropertyTrustFields {
+// Property
+export interface Property {
   id: string
   title: string
   slug: string
@@ -266,30 +269,9 @@ export interface Property extends PropertyTrustFields {
   featured: boolean
   coverUrl: string | null
   galleryUrls: string
-  /** Parallel to galleryUrls; absent pre-migration / for demo rows. */
-  galleryBlurUrls?: (string | null)[]
   pricePerSqm: number | null
   virtualTour?: VirtualTour | null
-  /**
-   * Recorded price history (Phase 5 slice 2), newest first, bounded.
-   * Detail payloads only; absent pre-migration, for demo entries, and for
-   * D1-legacy rows — absence is shown as "Indisponibil", never filled in.
-   */
-  priceHistory?: PriceHistoryEntry[]
-  /** Last recorded price change (catalog/compare/favorites summary). */
-  priceLastChangeAt?: string | null
-  previousPrice?: number | null
-  previousCurrency?: string | null
-  priceChangePercent?: number | null
-  /** True for mock/demo catalogue entries that must be labelled as such. */
-  isDemo?: boolean
-  /** Assigned staff profile id (Supabase rows); absent for demo/D1 rows. */
-  agentId?: string | null
   createdAt: string
-  /** `properties.published_at` when recorded; absent/null = unknown, never inferred from createdAt (Phase 61). */
-  publishedAt?: string | null
-  /** `properties.last_confirmed_at` (Phase 81); absent/null = never confirmed, never backfilled. */
-  lastConfirmedAt?: string | null
   updatedAt: string
 }
 
@@ -314,8 +296,6 @@ export interface Zone {
   demand: string
   popularFor: string
   sortOrder: number
-  /** True for mock/demo zone data that must be labelled as such. */
-  isDemo?: boolean
   _count?: { properties: number }
 }
 
@@ -324,7 +304,6 @@ export interface ZoneSuggestion {
   name: string
   sector: string | null
   avgPriceSqm: number | null
-  isDemo?: boolean
 }
 
 export interface PropertySuggestion {
@@ -336,7 +315,6 @@ export interface PropertySuggestion {
   transaction: string
   price: number
   areaSqm: number
-  isDemo?: boolean
 }
 
 export type SearchSuggestion = ZoneSuggestion | PropertySuggestion
@@ -365,15 +343,6 @@ export interface PaginatedPropertiesResponse {
 }
 
 // Saved Search
-/**
- * How a saved search may alert (Phase 23). Only two modes exist because
- * only two mechanisms exist: the alert runner (invoked by an external
- * scheduler or an admin — no built-in cadence is promised) and the
- * visit-time check on the saved-searches page. There is deliberately no
- * daily/weekly/instant value: nothing in the system could honour it.
- */
-export type SavedSearchAlertPreference = 'runner' | 'visit-only'
-
 export interface SavedSearch {
   id: string
   name: string
@@ -390,22 +359,7 @@ export interface SavedSearch {
     maxArea?: string
     searchQuery?: string
     virtualTourFilter?: 'all' | 'with' | 'without'
-    /** Drawn polygon area (Phase 6); absent in older saved searches. */
-    mapPolygon?: Array<{ lat: number; lng: number }>
   }
-  /**
-   * Alert mode (Phase 23); absent in older saved searches, which keep
-   * the previous behaviour ('runner' — included whenever the alert
-   * runner is invoked).
-   */
-  alertPreference?: SavedSearchAlertPreference
-  /**
-   * Organization (Phase 52): one optional folder name and up to 8 tags.
-   * Private like the criteria — never in share links, email or logs.
-   * Absent in older saved searches (= no folder, no tags).
-   */
-  folder?: string
-  tags?: string[]
   createdAt: string
 }
 

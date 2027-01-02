@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { MOCK_ZONES_WITH_COUNTS } from '@/lib/mock-data'
-import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 export async function GET() {
   const db = await getSafeDb()
@@ -28,15 +27,10 @@ export async function GET() {
 
       return NextResponse.json({ zones: zonesWithCounts })
     } catch (error) {
-      console.error('DB query error:', error)
-      if (!canServeDemoData(process.env)) {
-        return NextResponse.json(dataUnavailableBody(), { status: 503 })
-      }
+      console.error('DB query error, falling back to mock:', error)
     }
   }
 
-  if (!canServeDemoData(process.env)) {
-    return NextResponse.json(dataUnavailableBody(), { status: 503 })
-  }
-  return NextResponse.json({ zones: MOCK_ZONES_WITH_COUNTS, demo: true })
+  // Fallback mock data
+  return NextResponse.json({ zones: MOCK_ZONES_WITH_COUNTS })
 }

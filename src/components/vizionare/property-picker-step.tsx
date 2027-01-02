@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
+import { motion } from 'framer-motion'
 import { AlertCircle, MapPin, User, Check, Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -9,7 +10,6 @@ import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import type { UserProperty } from '@/lib/types'
 import { useProperties } from '@/hooks/use-properties'
-import { FallbackImage } from '@/components/property/fallback-image'
 
 interface PropertyPickerStepProps {
   selectedId: string | null
@@ -98,12 +98,14 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
         {allProperties.map((prop) => {
           const isSelected = selectedId === prop.id
           return (
-            <button
+            <motion.button
               key={prop.id}
               type="button"
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.99 }}
               onClick={() => onSelect(prop)}
               className={`
-                min-w-0 w-full text-left rounded-xl border-2 p-3 sm:p-4 transition-all duration-200 hover:scale-[1.01] active:scale-[0.99]
+                min-w-0 w-full text-left rounded-xl border-2 p-3 sm:p-4 transition-all duration-200
                 ${isSelected
                   ? 'border-primary bg-primary/5 shadow-md shadow-primary/10'
                   : 'border-border hover:border-primary/40 hover:bg-muted/50'
@@ -113,10 +115,15 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
               <div className="flex gap-3 sm:gap-4">
                 {prop.coverUrl ? (
                   <div className="w-20 h-20 rounded-lg bg-muted flex-shrink-0 overflow-hidden">
-                    <FallbackImage variant="thumb" sizes="80px" loading="lazy" decoding="async"
+                    <img
                       src={prop.coverUrl}
                       alt={prop.title}
                       className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none'
+                        ;(e.target as HTMLImageElement).parentElement!.innerHTML =
+                          '<div class="w-full h-full flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-muted-foreground"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></div>'
+                      }}
                     />
                   </div>
                 ) : (
@@ -154,7 +161,7 @@ export function PropertyPickerStep({ selectedId, onSelect }: PropertyPickerStepP
                   )}
                 </div>
               </div>
-            </button>
+            </motion.button>
           )
         })}
       </div>

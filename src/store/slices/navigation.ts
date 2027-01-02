@@ -7,7 +7,6 @@ export type PageKey =
   | 'programare-vizionare' | 'disponibilitate-staff' | 'vizionarile-mele' | 'documente'
   | 'servicii' | 'evaluare' | 'profil' | 'monede' | 'proprietate'
   | 'deal-room' | 'crm' | 'owner-dashboard' | 'proprietatile-mele'
-  | 'contact' | 'favorite' | 'cautari-salvate' | 'zona' | 'compara'
 
 export interface NavigationSlice {
   currentPage: PageKey
@@ -25,7 +24,6 @@ export const PAGE_KEYS: readonly PageKey[] = [
   'login', 'admin', 'adauga-proprietate', 'dashboard', 'programare-vizionare',
   'disponibilitate-staff', 'vizionarile-mele', 'documente', 'servicii', 'evaluare', 'profil',
   'monede', 'proprietate', 'deal-room', 'crm', 'owner-dashboard', 'proprietatile-mele',
-  'contact', 'favorite', 'cautari-salvate', 'zona', 'compara',
 ]
 
 export function isPageKey(value: string | null): value is PageKey {

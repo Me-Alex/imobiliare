@@ -1,16 +1,5 @@
 import type { WorkspaceProperty } from './transaction-workspace'
-import { median, quantile, MIN_MEDIAN_SAMPLE, MIN_QUARTILE_SAMPLE } from './zone-evidence'
 
-export type ComparablePosition = 'below-quartiles' | 'within-quartiles' | 'above-quartiles' | 'unknown'
-
-/**
- * Comparable pricing for one listing against published platform listings
- * of the same type, zone, city, transaction and currency (slice 6).
- * Median and quartiles replace the old mean so one outlier listing does
- * not move the reference. The suggested range is the interquartile range
- * scaled to this listing's area — orientative, never an ANEVAR valuation.
- * Below MIN_MEDIAN_SAMPLE comparables no reference is shown at all.
- */
 export function analyzeOwnerProperty(property: WorkspaceProperty, allComparables: WorkspaceProperty[]) {
   const area = Number(property.area_sqm)
   const price = Number(property.price)
@@ -22,42 +11,12 @@ export function analyzeOwnerProperty(property: WorkspaceProperty, allComparables
     && item.transaction_type === property.transaction_type && item.currency === property.currency
     && Number(item.area_sqm) > 0 && Number(item.price) > 0)
   const values = candidates.map(item => Number(item.price) / Number(item.area_sqm)).filter(Number.isFinite)
-  const hasComparison = validSubject && values.length >= MIN_MEDIAN_SAMPLE
-  const marketMedian = hasComparison ? median(values) : null
-  const marketQ1 = hasComparison && values.length >= MIN_QUARTILE_SAMPLE ? quantile(values, 0.25) : null
-  const marketQ3 = hasComparison && values.length >= MIN_QUARTILE_SAMPLE ? quantile(values, 0.75) : null
-  const differencePercent = marketMedian && propertyPricePerSqm
-    ? (propertyPricePerSqm - marketMedian) / marketMedian * 100
-    : null
-  const position: ComparablePosition = !hasComparison || propertyPricePerSqm === null
-    ? 'unknown'
-    : marketQ1 !== null && marketQ3 !== null
-      ? propertyPricePerSqm < marketQ1 ? 'below-quartiles' : propertyPricePerSqm > marketQ3 ? 'above-quartiles' : 'within-quartiles'
-      : 'unknown'
-  const suggestedRange = marketQ1 !== null && marketQ3 !== null && validSubject
-    ? { min: Math.round(marketQ1 * area), max: Math.round(marketQ3 * area) }
-    : null
-  // Kept for the dashboard priority heuristic only; the UI shows the
-  // median position and range, not an instructed percentage cut.
-  const adjustmentPercent = differencePercent !== null && differencePercent > 8
-    ? Math.min(15, Math.max(3, Math.round(differencePercent - 3)))
-    : 0
+  const hasComparison = validSubject && values.length >= 3
+  const marketAverage = hasComparison ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+  const difference = marketAverage && propertyPricePerSqm ? (propertyPricePerSqm - marketAverage) / marketAverage * 100 : 0
+  const adjustmentPercent = difference > 8 ? Math.min(15, Math.max(3, Math.round(difference - 3))) : 0
   const recommendedPrice = adjustmentPercent ? Math.round(price * (1 - adjustmentPercent / 100)) : price
-  return {
-    /** @deprecated mean replaced by median; kept name-free for callers. */
-    marketAverage: marketMedian,
-    marketMedian,
-    marketQ1,
-    marketQ3,
-    differencePercent,
-    position,
-    suggestedRange,
-    propertyPricePerSqm,
-    comparableCount: values.length,
-    hasComparison,
-    adjustmentPercent,
-    recommendedPrice,
-  }
+  return { marketAverage, propertyPricePerSqm, comparableCount: values.length, hasComparison, adjustmentPercent, recommendedPrice }
 }
 
 export function ownerFeedbackText(item: Record<string, unknown>) {
@@ -76,11 +35,8 @@ const eventLabels: Record<string, string> = {
 export function ownerEventSummary(value: unknown): string {
   const summary = typeof value === 'string' ? value : ''
   const stage = /^Etapa a fost schimbată din ([A-Z_]+) în ([A-Z_]+)$/.exec(summary)
-  const fromLabel = stage?.[1] ? eventLabels[stage[1]] : undefined
-  const toLabel = stage?.[2] ? eventLabels[stage[2]] : undefined
-  if (fromLabel && toLabel) return `Etapă: ${fromLabel} → ${toLabel}`
+  if (stage && eventLabels[stage[1]] && eventLabels[stage[2]]) return `Etapă: ${eventLabels[stage[1]]} → ${eventLabels[stage[2]]}`
   const status = /^Starea (ofertei|tranzacției) a fost (?:actualizată|schimbată) în ([A-Z_]+)$/.exec(summary)
-  const statusLabel = status?.[2] ? eventLabels[status[2]] : undefined
-  if (status && statusLabel) return `${status[1] === 'ofertei' ? 'Ofertă' : 'Tranzacție'}: ${statusLabel}`
+  if (status && eventLabels[status[2]]) return `${status[1] === 'ofertei' ? 'Ofertă' : 'Tranzacție'}: ${eventLabels[status[2]]}`
   return summary
 }

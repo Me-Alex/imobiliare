@@ -23,7 +23,7 @@ async function expectUsableDialog(page: Page, dialog: Locator) {
 async function openViewings(page: Page, role = 'CLIENT', options: { failVisits?: boolean; failDeals?: boolean; holdDeals?: Promise<void> } = {}) {
   test.skip(!accounts[role] || !process.env.AUTH_SMOKE_PASSWORD, 'Dedicated demo credentials required.')
   await page.goto('/?page=login')
-  await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
+  await page.getByLabel('Email', { exact: true }).fill(accounts[role])
   await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
   const profileResponse = page.waitForResponse(response => response.url().includes('/rest/v1/profiles?') && response.request().method() === 'GET' && response.ok()).catch(() => null)
   await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
@@ -191,7 +191,7 @@ test('agency actions prevent duplicate requests and cancellation identifies the 
   const dialog = page.getByRole('dialog')
   await expect(page.getByText('Programarea a fost confirmată.', { exact: true })).not.toBeVisible()
   await expect(dialog.getByText('Client: Client QA 0', { exact: true })).toBeVisible()
-  await expect(dialog.getByText(mock.rows[0]?.property_title as string, { exact: true })).toBeVisible()
+  await expect(dialog.getByText(mock.rows[0].property_title as string, { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 320, height: 568 })
   await page.getByLabel(/Motiv/).fill('Indisponibilitate proprietate')
   mock.failWrite = true
@@ -315,13 +315,13 @@ test('rescheduling explains cancellation, fits a small screen and only navigates
   await dialog.getByRole('button', { name: 'Anulează și alege o altă dată', exact: true }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(page).toHaveURL(/page=vizionarile-mele/)
-  expect(mock.rows[0]?.status).toBe('PENDING')
+  expect(mock.rows[0].status).toBe('PENDING')
   await expectUsableDialog(page, dialog)
   await dialog.getByRole('alert').scrollIntoViewIfNeeded()
   await page.screenshot({ path: 'tool-results/viewings-reschedule-320.png', animations: 'disabled' })
   mock.failWrite = false
   await dialog.getByRole('button', { name: 'Anulează și alege o altă dată', exact: true }).click()
   await expect(page).toHaveURL(/page=programare-vizionare/)
-  expect(mock.rows[0]?.status).toBe('CANCELLED_BY_CLIENT')
+  expect(mock.rows[0].status).toBe('CANCELLED_BY_CLIENT')
   expect(mock.writes).toHaveLength(2)
 })

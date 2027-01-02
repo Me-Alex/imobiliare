@@ -12,7 +12,7 @@ test('staff reviews and creates the edited draft with safe context refresh', asy
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/?page=login')
-  await page.getByLabel('Email', { exact: true }).fill(accounts.ADMIN ?? '')
+  await page.getByLabel('Email', { exact: true }).fill(accounts.ADMIN)
   await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
   await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
   await expect(page).toHaveURL(/page=dashboard/)
@@ -85,7 +85,7 @@ test('staff reviews and creates the edited draft with safe context refresh', asy
   for (const field of definition.fields.filter(field => !field.readOnly)) {
     const control = dialog.locator(`#legal-field-${field.key}`)
     const value = field.key === 'client_name' ? 'Ștefan Țîrlea' : field.type === 'email' ? 'person@example.test' : field.type === 'date' ? field.key.includes('end') ? '2027-09-09' : '2026-09-09' : field.type === 'number' ? '5' : field.key === 'rent_amount' ? '1.250,50' : field.key === 'deposit_amount' ? '0' : 'Date verificate'
-    if (field.type === 'select') await control.selectOption(field.options?.[0]?.value ?? '')
+    if (field.type === 'select') await control.selectOption(field.options![0].value)
     else await control.fill(value)
   }
   await dialog.locator('#legal-field-rent_amount').fill('-100')

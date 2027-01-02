@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { generateListingContent, regenerateListingVariant } from '@/lib/ai-listing'
 import { requireAccountRole } from '@/lib/server-admin-auth'
-import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
-import { rateLimitResponse } from '@/lib/rate-limit'
+import { createIpRateLimiter, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+const listingDescriptionLimiter = createIpRateLimiter({ windowMs: 60_000, max: 10 })
 
 const requestSchema = z.object({
   propertyType: z.string().trim().min(2).max(60),
@@ -33,12 +34,7 @@ export async function POST(request: NextRequest) {
   const account = await requireAccountRole(request, ['OWNER', 'AGENT', 'ADMIN'])
   if ('response' in account) return account.response
 
-  // Cost-bearing (AI generation), authenticated: global D1 count,
-  // fail closed if the store is down.
-  const limit = await checkGlobalRateLimit(request, {
-    route: 'ai-listing-description', windowMs: 60_000, max: 8, onStoreFailure: 'closed',
-  })
-  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
+  const limit = listingDescriptionLimiter.check(getClientIp(request))
   if (limit.limited) {
     return rateLimitResponse(
       limit,

@@ -2,11 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 const { getSafeDb } = vi.hoisted(() => ({ getSafeDb: vi.fn() }))
 vi.mock('@/lib/edge-db', () => ({ getSafeDb }))
-vi.mock('@/lib/rate-limit', () => ({ rateLimitResponse: vi.fn() }))
-vi.mock('@/lib/global-rate-limit', () => ({
-  checkGlobalRateLimit: async () => ({ limited: false, remaining: 2, resetMs: 60_000, store: 'memory' }),
-  rateLimitUnavailableResponse: vi.fn(),
-}))
+vi.mock('@/lib/rate-limit', () => ({ createIpRateLimiter: () => ({ check: () => ({ limited: false }) }), getClientIp: () => 'test', rateLimitResponse: vi.fn() }))
 import { POST } from './route'
 const request = (email: unknown) => new NextRequest('http://localhost/api/newsletter', { method: 'POST', body: JSON.stringify({ email }) })
 beforeEach(() => vi.clearAllMocks())

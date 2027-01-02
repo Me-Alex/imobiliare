@@ -42,8 +42,7 @@ const TABLE_META: Record<string, TableMeta> = {
   Lead: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
   LeadActivity: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
   Offer: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
-  AlertNotification: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
-  NotificationLog: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  NotificationLog: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
 }
 
 type RelationSpec =
@@ -110,21 +109,6 @@ const STRING_ONLY_COLUMNS = new Set([
   'date',
   'startTime',
   'endTime',
-  'to',
-  'dedupeKey',
-  'alertId',
-  'propertyId',
-  'propertySlug',
-  'userId',
-  'leadId',
-  'agentId',
-  'assignedToId',
-  'clientUserId',
-  'buyerUserId',
-  'authorId',
-  'parentOfferId',
-  'cadastralNumber',
-  'energyCertificateNumber',
 ])
 
 function toBindParam(value: unknown): unknown {
@@ -600,7 +584,7 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       }
 
       const placeholders = keys.map((_, i) => `?${i + 1}`)
-      const sql = `INSERT INTO ${tableName} (${keys.map((k) => `"${k}"`).join(', ')}) VALUES (${placeholders.join(', ')})`
+      const sql = `INSERT INTO ${tableName} (${keys.join(', ')}) VALUES (${placeholders.join(', ')})`
 
       try {
         await d1.prepare(sql).bind(...values).run()
@@ -654,7 +638,7 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       if (setKeys.length > 0) {
         const params: unknown[] = [...setValues]
         let sql = `UPDATE ${tableName} SET `
-        sql += setKeys.map((k, i) => `"${k}" = ?${i + 1}`).join(', ')
+        sql += setKeys.map((k, i) => `${k} = ?${i + 1}`).join(', ')
 
         const conditions: string[] = []
         for (const [key, value] of Object.entries(options.where)) {
@@ -700,32 +684,6 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       }
 
       await d1.prepare(sql).bind(...params).run()
-    },
-
-    async updateMany(options: {
-      where?: WhereClause
-      data: Record<string, unknown>
-    }): Promise<{ count: number }> {
-      const setKeys = Object.keys(options.data)
-      const setValues = Object.values(options.data).map(toBindParam)
-      if (TABLE_META[tableName]?.hasUpdatedAt && !setKeys.includes('updatedAt')) {
-        setKeys.push('updatedAt')
-        setValues.push(new Date().toISOString())
-      }
-
-      const params: unknown[] = [...setValues]
-      let sql = `UPDATE ${tableName} SET `
-      sql += setKeys.map((k, i) => `"${k}" = ?${i + 1}`).join(', ')
-
-      if (options.where) {
-        const { sql: whereSql } = buildWhereClause(options.where, params)
-        if (whereSql) sql += ` WHERE ${whereSql}`
-      }
-
-      const result = (await d1.prepare(sql).bind(...params).run()) as {
-        meta?: { changes?: number }
-      } | null
-      return { count: result?.meta?.changes ?? 0 }
     },
 
     async deleteMany(options: { where?: WhereClause } = {}): Promise<{ count: number }> {
@@ -916,7 +874,6 @@ export function createD1Client(d1: D1Database) {
     lead: createModelAdapter('Lead', d1),
     leadActivity: createModelAdapter('LeadActivity', d1),
     offer: createModelAdapter('Offer', d1),
-    alertNotification: createModelAdapter('AlertNotification', d1),
     notificationLog: createModelAdapter('NotificationLog', d1),
     $queryRaw: async <T extends Record<string, unknown> = Record<string, unknown>>(
       sql: string,

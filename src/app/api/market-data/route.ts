@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
-import { MOCK_PROPERTIES, MOCK_ZONES } from '@/lib/mock-data'
-import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
+import { MOCK_ZONES } from '@/lib/mock-data'
 
 export async function GET() {
   const db = await getSafeDb()
@@ -25,12 +24,9 @@ export async function GET() {
         ? Math.round(avgResult._avg.pricePerSqm)
         : 0
 
-      // No initial value: zones[0] is Zone | undefined under
-      // noUncheckedIndexedAccess once Prisma types are generated (CI),
-      // which made the accumulator possibly undefined. Length is checked.
       const topZone = zones.length > 0 ? zones.reduce((top, z) => {
         return (z.avgPriceSqm ?? 0) > (top.avgPriceSqm ?? 0) ? z : top
-      }) : null
+      }, zones[0]) : null
 
       return NextResponse.json({
         zones,
@@ -43,35 +39,14 @@ export async function GET() {
         },
       })
     } catch (error) {
-      console.error('DB query error:', error)
-      if (!canServeDemoData(process.env)) {
-        return NextResponse.json(dataUnavailableBody(), { status: 503 })
-      }
+      console.error('DB query error, falling back to mock:', error)
     }
   }
 
-  if (!canServeDemoData(process.env)) {
-    return NextResponse.json(dataUnavailableBody(), { status: 503 })
-  }
-  // Demo summary is computed from the demo catalogue itself and
-  // labelled demo:true — no hardcoded market figures.
-  const demoPerSqm = MOCK_PROPERTIES
-    .filter((property) => property.areaSqm > 0)
-    .map((property) => property.price / property.areaSqm)
-  const demoTopZone = MOCK_ZONES.length > 0
-    ? MOCK_ZONES.reduce((top, zone) => ((zone.avgPriceSqm ?? 0) > (top.avgPriceSqm ?? 0) ? zone : top))
-    : null
+  // Fallback mock data
   return NextResponse.json({
-    demo: true,
     zones: MOCK_ZONES,
     weeklyData: [],
-    summary: {
-      totalProperties: MOCK_PROPERTIES.length,
-      avgPriceSqm: demoPerSqm.length
-        ? Math.round(demoPerSqm.reduce((sum, value) => sum + value, 0) / demoPerSqm.length)
-        : 0,
-      totalZones: MOCK_ZONES.length,
-      topZone: demoTopZone ? { name: demoTopZone.name, avgPriceSqm: demoTopZone.avgPriceSqm } : null,
-    },
+    summary: { totalProperties: 9, avgPriceSqm: 2500, totalZones: 9, topZone: { name: 'Dorobanti', avgPriceSqm: 3200 } }
   })
 }

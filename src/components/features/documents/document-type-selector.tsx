@@ -18,6 +18,7 @@ import {
   ScrollText,
   Zap,
 } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { DOC_TYPE_LABELS } from '@/lib/constants'
@@ -47,7 +48,7 @@ export const DOC_TYPE_CONFIG: Array<{
   {
     type: 'proof_of_income',
     icon: FileCheck,
-    color: 'text-emerald-700 dark:text-emerald-400',
+    color: 'text-emerald-600 dark:text-emerald-400',
     bgColor: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800',
     description: 'Adeverinta salariu / venit',
   },
@@ -82,7 +83,7 @@ export const DOC_TYPE_CONFIG: Array<{
   {
     type: 'vizionare_sign',
     icon: FileSignature,
-    color: 'text-amber-700 dark:text-amber-400',
+    color: 'text-amber-600 dark:text-amber-400',
     bgColor: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800',
     description: 'Semnatura proces-verbal vizionare',
   },
@@ -105,7 +106,7 @@ export const DOC_TYPE_CONFIG: Array<{
     icon: ScrollText,
     color: 'text-indigo-700 dark:text-indigo-300',
     bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800',
-    description: 'Reprezentare și promovare proprietate',
+    description: 'Reprezentare si promovare proprietate',
   },
   {
     type: 'reservation_offer',
@@ -183,15 +184,22 @@ export function DocumentTypeSelector({
             )}
           >
             {/* Upload progress overlay */}
-            {isUploading && (
-                <div className="animate-fade-in absolute inset-0 bg-background/60 backdrop-blur-sm flex items-center justify-center z-10">
+            <AnimatePresence>
+              {isUploading && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 bg-background/60 backdrop-blur-sm flex items-center justify-center z-10"
+                >
                   <div className="flex flex-col items-center gap-2 w-3/4">
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                     <Progress value={uploadProgress} className="h-1.5" />
-                    <span className="text-xs text-muted-foreground">Se încarcă...</span>
+                    <span className="text-xs text-muted-foreground">Se incarca...</span>
                   </div>
-                </div>
+                </motion.div>
               )}
+            </AnimatePresence>
 
             <div className="flex items-center gap-3">
               <div
@@ -201,7 +209,7 @@ export function DocumentTypeSelector({
                 )}
               >
                 {isUploaded ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400" />
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <Icon className={cn('h-5 w-5', config.color)} />
                 )}
@@ -212,7 +220,7 @@ export function DocumentTypeSelector({
                 {isUploaded && (
                   <Badge
                     variant="outline"
-                    className="mt-1 text-[10px] border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:bg-emerald-950/30"
+                    className="mt-1 text-[10px] border-emerald-200 text-emerald-600 bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:bg-emerald-950/30"
                   >
                     Incarcat
                   </Badge>

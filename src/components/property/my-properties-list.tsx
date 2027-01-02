@@ -12,11 +12,8 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
-import { ConfirmAvailabilityButton } from '@/components/property/confirm-availability-button'
-import { ListingAppealPanel } from '@/components/property/listing-appeal-panel'
 import type { UserProperty } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { FallbackImage } from '@/components/property/fallback-image'
 
 interface MyPropertiesListProps {
   properties: UserProperty[]
@@ -53,7 +50,6 @@ export function MyPropertiesList({
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-muted/15 p-4 sm:p-5">
-          <div className="mb-3"><ListingAppealPanel /></div>
           {properties.length === 0 ? (
             <div
               role="status"
@@ -90,7 +86,7 @@ export function MyPropertiesList({
               <div className="flex gap-3 p-3 sm:gap-4 sm:p-4">
                 <div className="h-24 w-28 shrink-0 overflow-hidden rounded-xl bg-primary/5 sm:h-28 sm:w-36">
                   {cover ? (
-                    <FallbackImage variant="thumb" sizes="144px" loading="lazy" decoding="async"
+                    <img
                       src={cover}
                       alt={`Coperta proprietății ${property.title as string}`}
                       className="h-full w-full object-cover"
@@ -133,7 +129,7 @@ export function MyPropertiesList({
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
                     Calitate {quality.score}% · {quality.label}
                   </span>
-                  <span className={cn('text-[11px] font-semibold', quality.score >= 80 ? 'text-emerald-700' : 'text-amber-700')}>
+                  <span className={cn('text-[11px] font-semibold', quality.score >= 80 ? 'text-emerald-600' : 'text-amber-600')}>
                     {quality.nextAction ? 'De optimizat' : 'Complet'}
                   </span>
                 </div>
@@ -152,36 +148,33 @@ export function MyPropertiesList({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-3 py-2.5 sm:px-4">
                 <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <CalendarDays className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                   Publicat la {new Date(property.created_at as string).toLocaleDateString('ro-RO')}
                 </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <ConfirmAvailabilityButton
-                    propertyId={property.id as string}
-                    lastConfirmedAt={(property.last_confirmed_at as string | null) ?? (property.lastConfirmedAt as string | null) ?? null}
-                    publishedAt={(property.published_at as string | null) ?? null}
-                    updatedAt={(property.updated_at as string | null) ?? null}
-                    createdAt={(property.created_at as string | null) ?? null}
-                  />
+                <div className="flex items-center gap-2">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     className="h-9 gap-1.5"
+                    aria-label={`Editează proprietatea ${property.title as string}`}
                     onClick={() => {
                       onVisibleChange(false)
                       onEdit(property)
                     }}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                     Editează
                   </Button>
                   <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     className="h-9 gap-1.5 text-muted-foreground hover:text-amber-700"
+                    aria-label={`Arhivează proprietatea ${property.title as string}`}
                     onClick={() => onDelete(property.id as string)}
                   >
-                    <Archive className="h-3.5 w-3.5" />
+                    <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                     Arhivează
                   </Button>
                 </div>

@@ -111,7 +111,7 @@ const ROLE_HIGHLIGHTS: Record<AccountRole, readonly CoinGuidanceHighlight[]> = {
     {
       id: 'agent-earn',
       label: 'Câștigi din',
-      value: 'activitate cu clienții',
+      value: 'activitate CRM',
       description: 'Publicări în portofoliu, revenire zilnică și acțiuni care mută tranzacția înainte.',
       tone: 'emerald',
     },
@@ -187,8 +187,8 @@ const ROLE_EARNING_PATHS: Record<AccountRole, readonly CoinGuidanceStep[]> = {
     {
       id: 'publish',
       title: 'Publică proprietatea complet',
-      description: 'Adaugă date, fotografii, hartă și tur virtual ca anunțul să fie ușor de aprobat. Publicarea nu acordă monede.',
-      coinsLabel: 'fără monede',
+      description: 'Adaugă date, fotografii, hartă și tur virtual ca anunțul să fie ușor de aprobat.',
+      coinsLabel: coinLabel(COIN_EARN_RULES.add_property.coins),
       page: 'adauga-proprietate',
       actionLabel: 'Publică',
     },
@@ -213,18 +213,18 @@ const ROLE_EARNING_PATHS: Record<AccountRole, readonly CoinGuidanceStep[]> = {
     {
       id: 'portfolio',
       title: 'Adaugă proprietăți în portofoliu',
-      description: 'Publicarea corectă face lead-urile și vizionările mai ușor de urmărit. Publicarea nu acordă monede.',
-      coinsLabel: 'fără monede',
+      description: 'Publicarea corectă face lead-urile și vizionările mai ușor de urmărit.',
+      coinsLabel: coinLabel(COIN_EARN_RULES.add_property.coins),
       page: 'adauga-proprietate',
       actionLabel: 'Adaugă proprietate',
     },
     {
       id: 'crm',
       title: 'Mută lead-urile prin pipeline',
-      description: 'Clienți și solicitări rămâne locul principal pentru următorul pas comercial.',
-      coinsLabel: 'Clienți',
+      description: 'CRM-ul rămâne locul principal pentru următorul pas comercial.',
+      coinsLabel: 'CRM',
       page: 'crm',
-      actionLabel: 'Deschide clienții și solicitările',
+      actionLabel: 'Deschide CRM',
     },
   ],
   ADMIN: [
@@ -396,9 +396,9 @@ function buildDynamicActions(role: AccountRole, input: CoinGuidanceInput): CoinG
     actions.push({
       id: 'agent-crm',
       title: 'Leagă monedele de follow-up-uri',
-      description: 'Deschide clienții și solicitările și prioritizează clienții cu interes real, vizionări sau documente în lucru.',
+      description: 'Deschide CRM-ul și prioritizează clienții cu interes real, vizionări sau documente în lucru.',
       page: 'crm',
-      actionLabel: 'Deschide clienții și solicitările',
+      actionLabel: 'Deschide CRM',
       tone: 'sky',
     })
   }

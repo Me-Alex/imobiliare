@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, createElement } from 'react'
+import { motion } from 'framer-motion'
 import {
   CircleDollarSign,
   Check,
@@ -66,8 +67,15 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
   }
 
   return (
-    <div
-      className={`animate-scale-in relative flex flex-col rounded-xl border bg-card overflow-hidden transition-shadow hover:shadow-md ${
+    <motion.div
+      layout
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{
+        opacity: 1,
+        scale: 1,
+        ...(justRedeemed ? { scale: [1, 1.05, 1], transition: { duration: 0.5 } } : {}),
+      }}
+      className={`relative flex flex-col rounded-xl border bg-card overflow-hidden transition-shadow hover:shadow-md ${
         justRedeemed ? 'ring-2 ring-amber-400' : ''
       }`}
     >
@@ -76,7 +84,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/30">
             {createElement(REWARD_ICON_MAP[reward.icon] ?? CircleDollarSign, {
-              className: 'h-5 w-5 text-amber-700 dark:text-amber-400',
+              className: 'h-5 w-5 text-amber-600 dark:text-amber-400',
             })}
           </div>
           <div className="min-w-0 flex-1">
@@ -99,13 +107,13 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
             </span>
           )}
           {reward.value && (
-            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-md px-2 py-0.5">
+            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 rounded-md px-2 py-0.5">
               {reward.value}
             </span>
           )}
         </div>
         {canAfford ? (
-          <div className="transition-transform active:scale-[0.97]">
+          <motion.div whileTap={{ scale: 0.97 }}>
             <Button
               size="sm"
               className="w-full h-9 gap-1.5 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white border-0 text-xs font-semibold"
@@ -113,9 +121,9 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
               disabled={disabled || redeeming || justRedeemed}
             >
               {redeeming ? (
-                <div className="animate-spin">
+                <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
                   <Coins className="h-3.5 w-3.5" />
-                </div>
+                </motion.div>
               ) : justRedeemed ? (
                 <Check className="h-3.5 w-3.5" />
               ) : (
@@ -123,7 +131,7 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
               )}
               {redeeming ? 'Se procesează...' : justRedeemed ? 'Solicitată!' : `Solicită — ${reward.cost} monede`}
             </Button>
-          </div>
+          </motion.div>
         ) : (
           <Button
             size="sm"
@@ -136,6 +144,6 @@ export function RewardCard({ reward, canAfford, balance, onRedeem, disabled = fa
           </Button>
         )}
       </div>
-    </div>
+    </motion.div>
   )
 }

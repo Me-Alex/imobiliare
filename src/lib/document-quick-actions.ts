@@ -72,7 +72,7 @@ export function getDocumentQuickActions({
       description: hasDealRoomContext
         ? 'Revii la ofertă, responsabil, participanți și jurnalul tranzacției.'
         : 'Vezi spațiul tranzacției; dacă nu există încă, platforma îți explică următorul pas.',
-      buttonLabel: hasDealRoomContext ? 'Deschide dosarul de tranzacție' : 'Vezi tranzacția',
+      buttonLabel: hasDealRoomContext ? 'Deschide Deal Room' : 'Vezi tranzacția',
       target: 'deal-room',
       tone: 'neutral',
     },

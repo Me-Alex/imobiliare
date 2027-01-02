@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { motion, AnimatePresence } from 'framer-motion'
 import { Send, Loader2, CheckCircle2 } from 'lucide-react'
 import {
   Dialog,
@@ -24,16 +25,6 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { toast } from 'sonner'
-import { buildFormErrorSummary, type FormErrorEntry } from '@/lib/accessibility'
-import { FormErrorSummary } from '@/components/ui/form-error-summary'
-
-const CONTACT_FIELD_LABELS: Record<keyof ContactFormValues, string> = {
-  name: 'Nume',
-  email: 'Email',
-  phone: 'Telefon',
-  message: 'Mesaj',
-  privacyAccepted: 'Confirmarea informării privind datele',
-}
 
 const contactSchema = z.object({
   name: z.string().min(2, 'Numele trebuie să aibă cel puțin 2 caractere.'),
@@ -52,9 +43,6 @@ interface ContactFormDialogProps {
   onOpenChange: (open: boolean) => void
   propertyTitle?: string
   propertyId?: string
-  /** Public agent the visitor asked for (Phase 10 slice 1). */
-  agentName?: string
-  agentId?: string
   initialName?: string
   initialEmail?: string
   initialPhone?: string
@@ -66,8 +54,6 @@ function ContactFormDialog({
   onOpenChange,
   propertyTitle,
   propertyId,
-  agentName,
-  agentId,
   initialName = '',
   initialEmail = '',
   initialPhone = '',
@@ -75,22 +61,16 @@ function ContactFormDialog({
 }: ContactFormDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
-  const [errorSummary, setErrorSummary] = useState<FormErrorEntry[]>([])
 
   const form = useForm<ContactFormValues>({
     resolver: zodResolver(contactSchema),
-    // Phase 28: focus goes to the error summary, not silently to the
-    // first invalid field; summary entries focus fields on demand.
-    shouldFocusError: false,
     defaultValues: {
       name: initialName,
       email: initialEmail,
       phone: initialPhone,
       message: initialMessage || (propertyTitle
         ? `Bună ziua, sunt interesat de proprietatea "${propertyTitle}". Aș dori mai multe detalii.`
-        : agentName
-          ? `Bună ziua, ${agentName}, aș dori să discutăm despre o proprietate.`
-          : ''),
+        : ''),
       privacyAccepted: false,
     },
   })
@@ -103,12 +83,10 @@ function ContactFormDialog({
       phone: initialPhone,
       message: initialMessage || (propertyTitle
         ? `Bună ziua, sunt interesat(ă) de proprietatea "${propertyTitle}" și doresc mai multe detalii.`
-        : agentName
-          ? `Bună ziua, ${agentName}, aș dori să discutăm despre o proprietate.`
-          : ''),
+        : ''),
       privacyAccepted: false,
     })
-  }, [agentName, form, initialEmail, initialMessage, initialName, initialPhone, open, propertyTitle])
+  }, [form, initialEmail, initialMessage, initialName, initialPhone, open, propertyTitle])
 
   const handleOpenChange = (v: boolean) => {
     if (!v) setIsSuccess(false)
@@ -116,13 +94,12 @@ function ContactFormDialog({
   }
 
   async function onSubmit(data: ContactFormValues) {
-    setErrorSummary([])
     setIsSubmitting(true)
     try {
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, propertyTitle, propertyId, agentName, agentId }),
+        body: JSON.stringify({ ...data, propertyTitle, propertyId }),
       })
 
       if (!res.ok) {
@@ -146,11 +123,17 @@ function ContactFormDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <>
+        <AnimatePresence mode="wait">
           {isSuccess ? (
-            <div key="success" className="animate-scale-in py-12 text-center">
+            <motion.div
+              key="success"
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.9 }}
+              className="py-12 text-center"
+            >
               <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                <CheckCircle2 className="h-8 w-8 text-primary" aria-hidden="true" />
+                <CheckCircle2 className="h-8 w-8 text-primary" />
               </div>
               <h3 className="text-lg font-semibold mb-2">Mesaj trimis!</h3>
               <p className="text-sm text-muted-foreground mb-6">
@@ -159,9 +142,14 @@ function ContactFormDialog({
               <Button onClick={() => handleOpenChange(false)} variant="outline">
                 Închide
               </Button>
-            </div>
+            </motion.div>
           ) : (
-            <div key="form" className="animate-fade-in">
+            <motion.div
+              key="form"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
               <DialogHeader>
                 <DialogTitle>Trimite un mesaj</DialogTitle>
                 <DialogDescription>
@@ -171,26 +159,11 @@ function ContactFormDialog({
                       Referitor la: {propertyTitle}
                     </span>
                   )}
-                  {!propertyTitle && agentName && (
-                    <span className="block mt-1 font-medium text-foreground">
-                      Către: {agentName}
-                    </span>
-                  )}
                 </DialogDescription>
               </DialogHeader>
 
               <Form {...form}>
-                <form
-                  onSubmit={form.handleSubmit(onSubmit, (errors) =>
-                    setErrorSummary(buildFormErrorSummary(errors, CONTACT_FIELD_LABELS)),
-                  )}
-                  noValidate
-                  className="space-y-4 mt-4"
-                >
-                  <FormErrorSummary
-                    entries={errorSummary}
-                    onSelectField={(field) => form.setFocus(field as keyof ContactFormValues)}
-                  />
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 mt-4">
                   <FormField
                     control={form.control}
                     name="name"
@@ -266,7 +239,6 @@ function ContactFormDialog({
                               checked={field.value}
                               onChange={(event) => field.onChange(event.target.checked)}
                               className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                              aria-label="Confirm informarea privind prelucrarea datelor"
                               aria-describedby="contact-privacy-description"
                             />
                           </FormControl>
@@ -289,12 +261,12 @@ function ContactFormDialog({
                     <Button type="submit" disabled={isSubmitting} className="gap-2 min-w-[140px]">
                       {isSubmitting ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          <Loader2 className="h-4 w-4 animate-spin" />
                           Se trimite...
                         </>
                       ) : (
                         <>
-                          <Send className="h-4 w-4" aria-hidden="true" />
+                          <Send className="h-4 w-4" />
                           Trimite mesajul
                         </>
                       )}
@@ -302,9 +274,9 @@ function ContactFormDialog({
                   </div>
                 </form>
               </Form>
-            </div>
+            </motion.div>
           )}
-        </>
+        </AnimatePresence>
       </DialogContent>
     </Dialog>
   )

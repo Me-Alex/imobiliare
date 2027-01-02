@@ -1,49 +1,72 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { X, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
-import { FallbackImage } from '@/components/property/fallback-image'
-import { useReducedData } from '@/hooks/use-reduced-data'
-import {
-  resolveSwipe,
-  shouldPreloadGalleryNeighbours,
-  shouldRenderGalleryThumbnailImages,
-  stepGalleryIndex,
-  type SwipePoint,
-} from '@/lib/mobile-ux'
+import { AnimatePresence, motion } from 'framer-motion'
+import { X, ChevronLeft, ChevronRight, Images, Loader2, Rotate3D } from 'lucide-react'
+import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
+import type { VirtualTour } from '@/lib/virtual-tours'
+import type { LightboxMediaMode } from '@/store/slices/ui'
 
 interface GalleryLightboxProps {
   images: string[]
   initialIndex?: number
   open: boolean
   onClose: () => void
+  virtualTour?: VirtualTour | null
+  initialMode?: LightboxMediaMode
+  initialSceneId?: string | null
+  title?: string | null
 }
 
-export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: GalleryLightboxProps) {
+export function GalleryLightbox({
+  images,
+  initialIndex = 0,
+  open,
+  onClose,
+  virtualTour = null,
+  initialMode = 'photos',
+  initialSceneId = null,
+  title = null,
+}: GalleryLightboxProps) {
+  const hasTour = Boolean(virtualTour)
   const [currentIndex, setCurrentIndex] = useState(initialIndex)
+  const [mode, setMode] = useState<LightboxMediaMode>(hasTour && initialMode === 'tour' ? 'tour' : 'photos')
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(initialSceneId)
   const [imageLoaded, setImageLoaded] = useState(false)
   const [zoomed, setZoomed] = useState(false)
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 })
-  const [swipeStart, setSwipeStart] = useState<SwipePoint | null>(null)
-  const reducedData = useReducedData()
-  const reducedEnabled = reducedData.ready && reducedData.enabled
+  const [swipeStart, setSwipeStart] = useState<{ x: number; y: number } | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const thumbnailStripRef = useRef<HTMLDivElement>(null)
-  const closeButtonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    setCurrentIndex(initialIndex)
+  }, [initialIndex])
+
+  useEffect(() => {
+    setMode(hasTour && initialMode === 'tour' ? 'tour' : 'photos')
+  }, [hasTour, initialMode])
+
+  useEffect(() => {
+    setActiveSceneId(initialSceneId)
+  }, [initialSceneId])
 
   const goToNext = useCallback(() => {
+    if (images.length === 0) return
     setZoomed(false)
     setImageLoaded(false)
-    setCurrentIndex((prev) => stepGalleryIndex(prev, images.length, 'next'))
+    setCurrentIndex((prev) => (prev + 1) % images.length)
   }, [images.length])
 
   const goToPrev = useCallback(() => {
+    if (images.length === 0) return
     setZoomed(false)
     setImageLoaded(false)
-    setCurrentIndex((prev) => stepGalleryIndex(prev, images.length, 'prev'))
+    setCurrentIndex((prev) => (prev - 1 + images.length) % images.length)
   }, [images.length])
 
   const goToIndex = useCallback((index: number) => {
+    setMode('photos')
     setZoomed(false)
     setImageLoaded(false)
     setCurrentIndex(index)
@@ -56,15 +79,15 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
-        if (zoomed) {
+        if (mode === 'photos' && zoomed) {
           setZoomed(false)
         } else {
           onClose()
         }
-      } else if (e.key === 'ArrowLeft') {
+      } else if (mode === 'photos' && e.key === 'ArrowLeft') {
         e.preventDefault()
         goToPrev()
-      } else if (e.key === 'ArrowRight') {
+      } else if (mode === 'photos' && e.key === 'ArrowRight') {
         e.preventDefault()
         goToNext()
       }
@@ -72,36 +95,7 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, currentIndex, images.length, zoomed, onClose, goToNext, goToPrev])
-
-  // Modal semantics: move focus in on open, trap Tab inside, restore
-  // focus to the opener on close (Escape/arrows handled above).
-  useEffect(() => {
-    if (!open) return
-    const previouslyFocused = document.activeElement as HTMLElement | null
-    closeButtonRef.current?.focus()
-    const handleTab = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !containerRef.current) return
-      const focusables = containerRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      )
-      if (focusables.length === 0) return
-      const first = focusables[0]!
-      const last = focusables[focusables.length - 1]!
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', handleTab)
-    return () => {
-      window.removeEventListener('keydown', handleTab)
-      previouslyFocused?.focus?.()
-    }
-  }, [open])
+  }, [open, mode, zoomed, onClose, goToNext, goToPrev])
 
   // Lock body scroll when open
   useEffect(() => {
@@ -115,13 +109,13 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
 
   // Scroll active thumbnail into view
   useEffect(() => {
-    if (thumbnailStripRef.current) {
-      const activeThumb = thumbnailStripRef.current.children[currentIndex] as HTMLElement | undefined
-      if (activeThumb) {
-        activeThumb.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest', inline: 'center' })
-      }
+    if (mode !== 'photos' || !thumbnailStripRef.current) return
+    const offsetIndex = hasTour ? currentIndex + 1 : currentIndex
+    const activeThumb = thumbnailStripRef.current.children[offsetIndex] as HTMLElement | undefined
+    if (activeThumb) {
+      activeThumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
     }
-  }, [currentIndex])
+  }, [currentIndex, mode, hasTour])
 
   const handleDoubleClick = useCallback((e: React.MouseEvent<HTMLImageElement>) => {
     e.stopPropagation()
@@ -137,66 +131,67 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
   }, [zoomed])
 
   const handleBackdropClick = useCallback((e: React.MouseEvent) => {
+    if (mode === 'tour') return
     if (e.target === e.currentTarget && !zoomed) {
       onClose()
     }
-  }, [onClose, zoomed])
+  }, [mode, onClose, zoomed])
 
-  // Touch / mouse swipe support
+  // Touch / mouse swipe support (photos mode only so 360° drag is unobstructed)
   const handlePointerDown = useCallback((e: React.MouseEvent | React.TouchEvent) => {
-    const clientX = 'touches' in e ? e.touches[0]?.clientX ?? 0 : e.clientX
-    const clientY = 'touches' in e ? e.touches[0]?.clientY ?? 0 : e.clientY
+    if (mode === 'tour') return
+    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX
+    const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY
     setSwipeStart({ x: clientX, y: clientY })
-  }, [])
+  }, [mode])
 
   const handlePointerMove = useCallback((_event: React.MouseEvent | React.TouchEvent) => {
     // Just tracking — no-op during move
   }, [])
 
   const handlePointerUp = useCallback((e: React.MouseEvent | React.TouchEvent) => {
-    if (!swipeStart) return
-    const touch = 'changedTouches' in e ? e.changedTouches[0] : undefined
-    const end = { x: touch?.clientX ?? ('clientX' in e ? e.clientX : swipeStart.x), y: touch?.clientY ?? ('clientY' in e ? e.clientY : swipeStart.y) }
-    setSwipeStart(null)
-    // While zoomed a drag pans/inspects; it must not flip the photo.
-    if (zoomed) return
-    const direction = resolveSwipe({ start: swipeStart, end })
-    if (direction === 'next') goToNext()
-    else if (direction === 'prev') goToPrev()
-  }, [swipeStart, zoomed, goToNext, goToPrev])
+    if (mode === 'tour' || !swipeStart) return
+    const clientX = 'changedTouches' in e ? e.changedTouches[0].clientX : e.clientX
+    const diff = clientX - swipeStart.x
+    const absDiff = Math.abs(diff)
 
-  // Preload adjacent images — speculative requests, skipped in
-  // reduced-data mode (Phase 49). Opening the lightbox was explicit,
-  // so the current photo always loads.
+    if (absDiff > 60) {
+      if (diff > 0) {
+        goToPrev()
+      } else {
+        goToNext()
+      }
+    }
+    setSwipeStart(null)
+  }, [mode, swipeStart, goToNext, goToPrev])
+
+  // Preload adjacent images
   useEffect(() => {
-    if (!shouldPreloadGalleryNeighbours({ reducedDataEnabled: reducedEnabled })) return
+    if (images.length <= 1) return
     const preload = (url: string) => {
       const img = new Image()
       img.src = url
     }
-    if (images.length > 1) {
-      const nextIdx = (currentIndex + 1) % images.length
-      const prevIdx = (currentIndex - 1 + images.length) % images.length
-      const nextImage = images[nextIdx]
-      const prevImage = images[prevIdx]
-      if (nextImage) preload(nextImage)
-      if (prevImage) preload(prevImage)
-    }
-  }, [currentIndex, images, reducedEnabled])
+    const nextIdx = (currentIndex + 1) % images.length
+    const prevIdx = (currentIndex - 1 + images.length) % images.length
+    preload(images[nextIdx])
+    preload(images[prevIdx])
+  }, [currentIndex, images])
 
-  if (images.length === 0) return null
+  if (images.length === 0 && !virtualTour) return null
 
   const currentImage = images[currentIndex]
 
   return (
-    <>
+    <AnimatePresence>
       {open && (
-        <div
+        <motion.div
           ref={containerRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Galerie foto, imaginea ${currentIndex + 1} din ${images.length}`}
-          className="animate-fade-in fixed inset-0 z-[100] flex touch-pan-y flex-col items-center justify-center bg-black/90 backdrop-blur-md"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25, ease: 'easeInOut' }}
           onClick={handleBackdropClick}
           onMouseDown={handlePointerDown}
           onMouseMove={handlePointerMove}
@@ -207,119 +202,201 @@ export function GalleryLightbox({ images, initialIndex = 0, open, onClose }: Gal
         >
           {/* Close button */}
           <button
-            ref={closeButtonRef}
+            type="button"
             onClick={(e) => {
               e.stopPropagation()
-              if (zoomed) {
+              if (mode === 'photos' && zoomed) {
                 setZoomed(false)
               } else {
                 onClose()
               }
             }}
-            className="absolute top-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+            className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white/85 text-black shadow-lg transition-colors hover:bg-white"
             aria-label="Închide galeria"
           >
             <X className="h-5 w-5" />
           </button>
 
-          {/* Image counter */}
-          <div aria-live="polite" className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-white/15 text-white text-sm font-medium px-3 py-1 rounded-full backdrop-blur-sm">
-            {currentIndex + 1} / {images.length}
-          </div>
-
-          {/* Main image area */}
-          <div className="relative flex-1 w-full flex items-center justify-center overflow-hidden px-14 py-4">
-            {/* Previous button */}
-            {images.length > 1 && (
-              <button
-                onClick={(e) => { e.stopPropagation(); goToPrev() }}
-                className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg"
-                aria-label="Imaginea anterioară"
-              >
-                <ChevronLeft className="h-6 w-6" />
-              </button>
-            )}
-
-            {/* Image container */}
+          {/* Top Media Switcher / Image Counter */}
+          {hasTour ? (
             <div
-              className="animate-scale-in relative max-w-full max-h-full flex items-center justify-center"
-              style={{ cursor: zoomed ? 'zoom-out' : 'zoom-in' }}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute left-1/2 top-4 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/15 bg-black/70 p-1 text-xs font-semibold text-white shadow-lg backdrop-blur-md"
             >
-              {/* Loading spinner */}
-              {!imageLoaded && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-white/60 motion-reduce:animate-none" />
-                </div>
-              )}
-              <FallbackImage loading="eager" decoding="async"
-                key={currentImage}
-                variant="lightbox"
-                src={currentImage}
-                alt={`Imaginea ${currentIndex + 1}`}
-                className={`max-h-[calc(100dvh-160px)] max-w-full object-contain rounded-sm select-none transition-transform duration-200 motion-reduce:transition-none ${
-                  zoomed ? 'scale-150' : ''
-                }`}
-                style={zoomed ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` } : undefined}
-                onLoad={() => setImageLoaded(true)}
-                onDoubleClick={handleDoubleClick}
-                onClick={(e) => {
-                  e.stopPropagation()
+              {images.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomed(false)
+                    setMode('photos')
+                  }}
+                  aria-pressed={mode === 'photos'}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-colors ${
+                    mode === 'photos'
+                      ? 'bg-white text-slate-950'
+                      : 'text-white/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Images className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Fotografii ({currentIndex + 1}/{images.length})
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setZoomed(false)
+                  setMode('tour')
                 }}
-                draggable={false}
+                aria-pressed={mode === 'tour'}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition-colors ${
+                  mode === 'tour'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-white/85 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Rotate3D className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{virtualTour?.isDemo ? 'Tur 360° demo' : 'Tur 360°'}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-full bg-white/15 px-3 py-1 text-sm font-medium text-white backdrop-blur-sm">
+              {currentIndex + 1} / {images.length}
+            </div>
+          )}
+
+          {/* Main stage: either Photo viewer or Interactive 360° Tour */}
+          {mode === 'tour' && virtualTour ? (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex w-full flex-1 items-center justify-center px-3 pb-3 pt-16 sm:px-6"
+            >
+              <VirtualTourViewer
+                tour={virtualTour}
+                activeSceneId={activeSceneId ?? undefined}
+                onSceneChange={(sceneId) => setActiveSceneId(sceneId)}
+                showSceneSelector
+                title={title ? `Tur virtual pentru ${title}` : virtualTour.title || 'Tur virtual 360°'}
+                className="h-full min-h-0 w-full max-w-7xl rounded-2xl border border-white/15 shadow-2xl"
               />
             </div>
+          ) : (
+            <div className="relative flex w-full flex-1 items-center justify-center overflow-hidden px-14 pb-4 pt-16">
+              {images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    goToPrev()
+                  }}
+                  className="absolute left-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black shadow-lg transition-colors hover:bg-white"
+                  aria-label="Imaginea anterioară"
+                >
+                  <ChevronLeft className="h-6 w-6" />
+                </button>
+              )}
 
-            {/* Next button */}
-            {images.length > 1 && (
-              <button
-                onClick={(e) => { e.stopPropagation(); goToNext() }}
-                className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black hover:bg-white transition-colors shadow-lg"
-                aria-label="Imaginea următoare"
+              <motion.div
+                className="relative flex max-h-full max-w-full items-center justify-center"
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.92 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+                style={{ cursor: zoomed ? 'zoom-out' : 'zoom-in' }}
               >
-                <ChevronRight className="h-6 w-6" />
-              </button>
-            )}
-          </div>
-
-          {/* Thumbnail strip */}
-          {images.length > 1 && (
-            <div className="w-full px-4 pb-4 pt-2">
-              <div
-                ref={thumbnailStripRef}
-                className="flex items-center justify-center gap-2 overflow-x-auto mx-auto max-w-3xl py-1 px-1 scroll-horizontal"
-              >
-                {images.map((img, i) => (
-                  <button
-                    key={i}
+                {!imageLoaded && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-white/60" />
+                  </div>
+                )}
+                {currentImage ? (
+                  <img
+                    key={currentImage}
+                    src={currentImage}
+                    alt={`Imaginea ${currentIndex + 1}`}
+                    className={`max-h-[calc(100vh-170px)] max-w-full select-none rounded-sm object-contain transition-transform duration-200 ${
+                      zoomed ? 'scale-150' : ''
+                    }`}
+                    style={zoomed ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` } : undefined}
+                    onLoad={() => setImageLoaded(true)}
+                    onDoubleClick={handleDoubleClick}
                     onClick={(e) => {
                       e.stopPropagation()
-                      goToIndex(i)
                     }}
-                    className={`flex shrink-0 w-16 h-12 items-center justify-center rounded-md overflow-hidden text-sm font-medium tabular-nums text-white transition-all duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-                      i === currentIndex
-                        ? 'ring-2 ring-white ring-offset-2 ring-offset-black/90 opacity-100'
+                    draggable={false}
+                  />
+                ) : null}
+              </motion.div>
+
+              {images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    goToNext()
+                  }}
+                  className="absolute right-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 text-black shadow-lg transition-colors hover:bg-white"
+                  aria-label="Imaginea următoare"
+                >
+                  <ChevronRight className="h-6 w-6" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Unified Thumbnail Strip (360° tile + Photo thumbnails) */}
+          {(images.length > 1 || (hasTour && images.length > 0)) && (
+            <div className="w-full px-4 pb-4 pt-2" onClick={(e) => e.stopPropagation()}>
+              <div
+                ref={thumbnailStripRef}
+                className="scroll-horizontal mx-auto flex max-w-3xl items-center justify-center gap-2 overflow-x-auto px-1 py-1"
+              >
+                {hasTour ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setZoomed(false)
+                      setMode('tour')
+                    }}
+                    aria-label="Tur virtual 360°"
+                    aria-current={mode === 'tour'}
+                    className={`flex h-12 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border text-[11px] font-semibold transition-all duration-200 ${
+                      mode === 'tour'
+                        ? 'border-emerald-400 bg-emerald-600 text-white ring-2 ring-emerald-400 ring-offset-2 ring-offset-black/90'
+                        : 'border-white/20 bg-emerald-950/80 text-emerald-200 opacity-85 hover:opacity-100'
+                    }`}
+                  >
+                    <Rotate3D className="h-4 w-4" aria-hidden="true" />
+                    <span>360°</span>
+                  </button>
+                ) : null}
+
+                {images.map((img, i) => (
+                  <button
+                    key={`${img}-${i}`}
+                    type="button"
+                    onClick={() => goToIndex(i)}
+                    className={`h-12 w-16 shrink-0 overflow-hidden rounded-md transition-all duration-200 ${
+                      mode === 'photos' && i === currentIndex
+                        ? 'opacity-100 ring-2 ring-white ring-offset-2 ring-offset-black/90'
                         : 'opacity-50 hover:opacity-80'
                     }`}
                     aria-label={`Imaginea ${i + 1}`}
-                    aria-current={i === currentIndex ? 'true' : undefined}
                   >
-                    {shouldRenderGalleryThumbnailImages({ reducedDataEnabled: reducedEnabled, userLoaded: false }) ? (
-                      <FallbackImage loading="lazy" decoding="async" variant="thumb"
-                        src={img}
-                        alt=""
-                        className="w-full h-full object-cover"
-                        draggable={false}
-                      />
-                    ) : (
-                      <span aria-hidden="true">{i + 1}</span>
-                    )}
+                    <img
+                      src={img}
+                      alt=""
+                      className="h-full w-full object-cover"
+                      draggable={false}
+                    />
                   </button>
                 ))}
               </div>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
-    </>
+    </AnimatePresence>
   )
 }

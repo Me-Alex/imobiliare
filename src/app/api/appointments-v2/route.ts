@@ -5,8 +5,10 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuthenticatedAccount, hasResponse } from '@/lib/server-admin-auth'
-import { rateLimitResponse } from '@/lib/rate-limit'
-import { checkGlobalRateLimit } from '@/lib/global-rate-limit'
+import { createIpRateLimiter, getClientIp, rateLimitResponse } from '@/lib/rate-limit'
+
+// Rate limiter for creating appointments
+const appointmentCreateRateLimiter = createIpRateLimiter({ windowMs: 60_000, max: 20 })
 
 export const dynamic = 'force-dynamic'
 
@@ -87,9 +89,7 @@ export async function POST(request: NextRequest) {
   if (hasResponse(account)) return account.response
 
   const { client, userId } = account
-  const limit = await checkGlobalRateLimit(request, {
-    route: 'appointments-create', windowMs: 60_000, max: 20, onStoreFailure: 'memory',
-  })
+  const limit = appointmentCreateRateLimiter.check(getClientIp(request))
 
   if (limit.limited) {
     return rateLimitResponse(

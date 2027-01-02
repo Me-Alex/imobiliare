@@ -1,96 +1,187 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
-import { rateLimitResponse } from '@/lib/rate-limit'
-import { getPublishedPropertiesServer } from '@/lib/property-server'
-import { estimateValuation } from '@/lib/valuation'
+import ZAI from 'z-ai-web-dev-sdk'
 
-/**
- * Comparable-based valuation (Phase 7 slice 3).
- *
- * Previously this route asked a language model to invent an estimate,
- * a market trend and three comparable properties, falling back to a
- * hardcoded 2.200 €/m² when the model failed. It now computes the
- * estimate from real published listings (see src/lib/valuation.ts) and
- * returns an explicit insufficient-data state when the comparable
- * sample is too small. No AI provider is involved.
- */
+// ── ZAI singleton ─────────────────────────────────────────────
+let zaiPromise: ReturnType<typeof ZAI.create> | null = null
 
-/** Bounded catalogue load; the sample size is reported in the result. */
-const CATALOGUE_LIMIT = 500
+function getZAI() {
+  zaiPromise ??= ZAI.create()
+  return zaiPromise
+}
 
+// ── Simple in-memory rate limiter ─────────────────────────────
+const RATE_LIMIT_WINDOW = 60_000
+const RATE_LIMIT_MAX = 8
+
+const ipTimestamps = new Map<string, number[]>()
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now()
+  let timestamps = ipTimestamps.get(ip)
+
+  if (!timestamps) {
+    timestamps = []
+    ipTimestamps.set(ip, timestamps)
+  }
+
+  const windowStart = now - RATE_LIMIT_WINDOW
+  while (timestamps.length > 0 && timestamps[0]! < windowStart) {
+    timestamps.shift()
+  }
+
+  if (timestamps.length >= RATE_LIMIT_MAX) {
+    return true
+  }
+
+  timestamps.push(now)
+  return false
+}
+
+// ── AI setup ──────────────────────────────────────────────────
+const systemPrompt = `Ești un expert în evaluarea proprietăților imobiliare din București, România. Analizezi datele furnizate și oferi o estimare realistă a valorii de piață.
+
+REGULI STRICTE:
+- Răspunde ÎNTOTDEAUNA cu un obiect JSON valid (fără markdown, fără backticks, fără explicații suplimentare).
+- Structura JSON trebuie să fie exact următoarea:
+{
+  "estimatedValue": <număr>,
+  "pricePerSqm": <număr>,
+  "confidenceRange": [<valoare_min>, <valoare_max>],
+  "marketTrend": "In crestere" | "Stabil" | "In scadere",
+  "zoneAnalysis": "<text analiză zonă, 2-3 propoziții>",
+  "recommendations": ["<recomandare 1>", "<recomandare 2>", "<recomandare 3>"],
+  "comparableProperties": [
+    {"title": "<titlu proprietate>", "zone": "<zonă>", "price": <număr>, "areaSqm": <număr>, "pricePerSqm": <număr>}
+  ]
+}
+
+CONSIDERAȚII PENTRU EVALUARE:
+- Prețurile variază semnificativ în funcție de zonă (Dorobanți și Primăverii sunt cele mai scumpe)
+- Apartamentele noi sunt cu 15-30% mai scumpe decât cele vechi
+- Etajul influențează prețul (etajele intermediare sunt mai scumpe, parter și ultimul etaj mai ieftine)
+- Starea proprietății contează: Nou > Renovat recent > Bun > Necesită renovare
+- Pentru București, prețul mediu pe m² în 2024 este: 1.500-3.500 EUR (apartamente), 800-2.000 EUR (case)
+- Zona centrală și semi-centrală au cele mai mari prețuri
+- Pentru închiriere, prețurile sunt lunare
+
+GENEREAZĂ exact 3 proprietăți comparabile realiste pentru zona și tipul cerut.
+
+RĂSPUNDE DOAR CU JSON, FĂRĂ ALTE TEXTE.`
+
+// ── Fallback response ─────────────────────────────────────────
+function buildFallback(data: Record<string, unknown>) {
+  const type = (data.type as string) || 'Apartament'
+  const transaction = (data.transaction as string) || 'Vanzare'
+  const areaSqm = Number(data.areaSqm) || 50
+  const zone = (data.zone as string) || 'Centru'
+
+  const isRent = transaction.toLowerCase().includes('inchiriere')
+  const basePricePerSqm = isRent ? 12 : 2200
+  const estimatedValue = Math.round(basePricePerSqm * areaSqm)
+
+  return {
+    estimatedValue,
+    pricePerSqm: basePricePerSqm,
+    confidenceRange: [
+      Math.round(estimatedValue * 0.85),
+      Math.round(estimatedValue * 1.15),
+    ],
+    marketTrend: 'Stabil',
+    zoneAnalysis: `Zona ${zone} reprezintă o zonă cu potențial stabil pentru proprietăți de tip ${type}. Prețurile sunt în linie cu media pieței din București.`,
+    recommendations: [
+      'Consultați un evaluator profesional pentru o estimare exactă',
+      'Comparați cu proprietăți similare din zonă',
+      'Luați în considerare starea proprietății și finisajele',
+    ],
+    comparableProperties: [
+      { title: `${type} similar 1`, zone, price: Math.round(estimatedValue * 0.95), areaSqm, pricePerSqm: Math.round(basePricePerSqm * 0.95) },
+      { title: `${type} similar 2`, zone, price: estimatedValue, areaSqm, pricePerSqm: basePricePerSqm },
+      { title: `${type} similar 3`, zone, price: Math.round(estimatedValue * 1.05), areaSqm, pricePerSqm: Math.round(basePricePerSqm * 1.05) },
+    ],
+  }
+}
+
+// ── Handler ───────────────────────────────────────────────────
 export async function POST(request: NextRequest) {
-  const limit = await checkGlobalRateLimit(request, {
-    route: 'valuation', windowMs: 60_000, max: 8, onStoreFailure: 'closed',
-  })
-  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
-  if (limit.limited) {
-    return rateLimitResponse(limit, 'Prea multe solicitări. Te rog să încerci din nou peste un minut.')
+  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
+  if (isRateLimited(ip)) {
+    return NextResponse.json(
+      { error: 'Prea multe solicitări. Te rog să încerci din nou peste un minut.' },
+      { status: 429 }
+    )
   }
 
-  let body: Record<string, unknown>
   try {
-    body = (await request.json()) as Record<string, unknown>
-  } catch {
-    return NextResponse.json({ error: 'Corp de cerere invalid.' }, { status: 400 })
-  }
+    const body = await request.json()
+    const { type, transaction, zone, sector, areaSqm, rooms, floor, yearBuilt, condition } = body as {
+      type?: string
+      transaction?: string
+      zone?: string
+      sector?: string
+      areaSqm?: number
+      rooms?: number
+      floor?: number
+      yearBuilt?: number
+      condition?: string
+    }
 
-  const type = typeof body.type === 'string' ? body.type.trim() : ''
-  const transaction = typeof body.transaction === 'string' ? body.transaction.trim() : ''
-  const zone = typeof body.zone === 'string' ? body.zone.trim() : ''
-  const sector = typeof body.sector === 'string' && body.sector.trim() ? body.sector.trim() : null
-  const areaSqm = Number(body.areaSqm)
-  const rooms = Number(body.rooms)
-  const floor = body.floor === null || body.floor === undefined || body.floor === ''
-    ? null
-    : Number(body.floor)
-  const yearBuilt = body.yearBuilt === null || body.yearBuilt === undefined || body.yearBuilt === ''
-    ? null
-    : Number(body.yearBuilt)
-  const condition = typeof body.condition === 'string' && body.condition.trim()
-    ? body.condition.trim()
-    : null
+    if (!type || !transaction || !zone || !areaSqm || !rooms) {
+      return NextResponse.json(
+        { error: 'Câmpuri obligatorii lipsă: tip, tranzacție, zonă, suprafață, camere.' },
+        { status: 400 }
+      )
+    }
 
-  if (!type || !transaction || !zone) {
-    return NextResponse.json(
-      { error: 'Câmpuri obligatorii lipsă: tip, tranzacție, zonă, suprafață, camere.' },
-      { status: 400 },
-    )
-  }
-  if (!Number.isFinite(areaSqm) || areaSqm < 1 || areaSqm > 10_000) {
-    return NextResponse.json(
-      { error: 'Suprafața trebuie să fie între 1 și 10.000 m².' },
-      { status: 422 },
-    )
-  }
-  if (!Number.isFinite(rooms) || rooms < 0 || rooms > 50) {
-    return NextResponse.json(
-      { error: 'Numărul de camere trebuie să fie între 0 și 50.' },
-      { status: 422 },
-    )
-  }
-  if (floor !== null && (!Number.isFinite(floor) || floor < -2 || floor > 50)) {
-    return NextResponse.json({ error: 'Etaj invalid.' }, { status: 422 })
-  }
-  if (yearBuilt !== null && (!Number.isFinite(yearBuilt) || yearBuilt < 1800 || yearBuilt > 2100)) {
-    return NextResponse.json({ error: 'An de construcție invalid.' }, { status: 422 })
-  }
+    const userMessage = `Evaluează următoarea proprietate:
+- Tip: ${type}
+- Tranzacție: ${transaction}
+- Zonă: ${zone}
+- Sector: ${sector || 'Nespecificat'}
+- Suprafață: ${areaSqm} m²
+- Camere: ${rooms}
+${floor ? `- Etaj: ${floor}` : ''}
+${yearBuilt ? `- An construcție: ${yearBuilt}` : ''}
+${condition ? `- Stare: ${condition}` : ''}
 
-  const catalogue = await getPublishedPropertiesServer(CATALOGUE_LIMIT)
-  const result = estimateValuation(catalogue.properties, {
-    type,
-    transaction,
-    zone,
-    sector,
-    areaSqm,
-    rooms,
-    floor,
-    yearBuilt,
-    condition,
-  })
+Răspunde DOAR cu JSON-ul solicitat.`
 
-  return NextResponse.json({
-    ...result,
-    catalogueSize: catalogue.properties.length,
-    catalogueIsDemo: catalogue.isDemo,
-  })
+    const zai = await getZAI()
+    const completion = await zai.chat.completions.create({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage },
+      ],
+      thinking: { type: 'disabled' },
+    })
+    const raw = completion.choices[0]?.message?.content || ''
+
+    // Try to extract JSON from the response
+    let parsed: unknown
+    try {
+      // Try direct parse first
+      parsed = JSON.parse(raw)
+    } catch {
+      // Try to extract JSON from markdown code blocks or surrounding text
+      const jsonMatch = raw.match(/\{[\s\S]*\}/)
+      if (jsonMatch) {
+        try {
+          parsed = JSON.parse(jsonMatch[0])
+        } catch {
+          // Fallback
+          parsed = null
+        }
+      }
+    }
+
+    if (!parsed || typeof parsed !== 'object') {
+      const fallback = buildFallback(body)
+      return NextResponse.json({ ...fallback, _fallback: true })
+    }
+
+    return NextResponse.json(parsed)
+  } catch (error) {
+    console.error('Valuation API error:', error)
+    const fallback = buildFallback({})
+    return NextResponse.json({ ...fallback, _fallback: true })
+  }
 }

@@ -1,109 +1,103 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowLeft,
+  ArrowRight,
+  BadgeDollarSign,
+  BarChart3,
   Bath,
   BedDouble,
+  Bell,
   Building,
+  Calculator,
+  Calendar,
   CalendarCheck,
   Car,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Clock3,
+  Compass,
   FileText,
-  Heart,
-  History,
-  ImageOff,
+  FolderCheck,
   Info,
   Mail,
   MapPin,
   Maximize2,
   MessageSquare,
-  Scale,
   SearchX,
   ShieldCheck,
-  Play,
-  Rotate3D,
-  Star,
+  Sparkles,
   Wrench,
 } from 'lucide-react'
+import { PageContainer, PageShell } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useAppStore } from '@/store/use-app-store'
 import { useAuth } from '@/contexts/auth-context'
 import { useCoinActions } from '@/hooks/use-coin-actions'
-import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useProperties, useProperty } from '@/hooks/use-properties'
-import { PropertyShareButtons } from '@/components/property/property-share-buttons'
-import {
-  AffordabilityBlock,
-  DocumentsReadiness,
-  PriceContextBlock,
-  TrustChecklist,
-} from '@/components/property/listing-trust'
-import { ListingHistoryTimeline } from '@/components/property/listing-history-timeline'
-import { OfferCostsCalculator } from '@/components/property/offer-costs-calculator'
-import { RentVsBuyCalculator } from '@/components/property/rent-vs-buy-calculator'
-import { transactionKind } from '@/lib/zone-evidence'
+import { PropertyBentoGallery } from '@/components/property/property-bento-gallery'
+import { PropertyMarketPosition } from '@/components/property/property-market-position'
+import { PropertyCostSimulator } from '@/components/property/property-cost-simulator'
+import { PropertyLocationMap } from '@/components/property/property-location-map'
+import { PropertyTransactionJourney } from '@/components/property/property-transaction-journey'
 import { PropertyCard } from '@/components/property/property-card'
-import { FallbackImage } from '@/components/property/fallback-image'
-import { blurForImageUrl } from '@/lib/gallery-blur'
-import { OsmNearby } from '@/components/osm-nearby'
-import { CommuteDetail } from '@/components/property/commute-panel'
-import dynamic from 'next/dynamic'
-import { AgentProfileLink } from '@/components/agent-profile-link'
-import { assessFreshness } from '@/lib/listing-freshness'
-import { ReportListingButton } from '@/components/property/report-listing-button'
-import { ContactRevealButton } from '@/components/contact-reveal-button'
+import { RecentlyViewed } from '@/components/panels/recently-viewed'
+import { ContactFormDialog } from '@/components/dialogs/contact-form-dialog'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
-
-import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
+import { formatBucharestLocation, formatPrice } from '@/lib/utils'
 import {
   formatPropertyUpdatedAt,
-  getMapEmbedUrl,
   getPropertyFeatures,
-  getPropertyImages,
-  parseGalleryUrls,
-  PROPERTY_TYPE_LABELS,
-  TRANSACTION_LABELS,
+  getRelatedProperties,
 } from '@/lib/property-details'
-import type { Property } from '@/lib/types'
-import { getRelatedListings } from '@/lib/search-ranking'
-import { virtualTourProviderLabel } from '@/lib/virtual-tours'
-import { recordPropertyView } from '@/lib/transaction-workspace'
-import { emitFunnelEvent } from '@/lib/funnel-client'
-import { contactCtaAvailable, listingCtaState } from '@/lib/conversion-friction'
-import { FEATURED_DISCLOSURE, FEATURED_LABEL } from '@/lib/featured-disclosure'
-import { useReducedData } from '@/hooks/use-reduced-data'
 import {
-  galleryMediaMode,
-  resolveSwipe,
-  shouldRenderGalleryThumbnailImages,
-  stepGalleryIndex,
-  type SwipePoint,
-} from '@/lib/mobile-ux'
-
-// Phase 68: contact dialog (zod + react-hook-form) and the virtual-tour
-// viewer load on demand; neither is needed to read the listing.
-const ContactFormDialog = dynamic(() => import('@/components/dialogs/contact-form-dialog').then((m) => m.ContactFormDialog))
-const VirtualTourViewer = dynamic(() => import('@/components/property/virtual-tour-viewer').then((m) => m.VirtualTourViewer))
+  formatListingPricePerSqm,
+  getAdaptivePropertyMetrics,
+  getPropertyAiPrompts,
+  isRentalProperty,
+} from '@/lib/property-insights'
+import { getRecentlyViewedSlugs } from '@/lib/recently-viewed'
+import type { Property } from '@/lib/types'
+import type { LightboxMediaMode } from '@/store/slices/ui'
+import { recordPropertyView } from '@/lib/transaction-workspace'
+import { toast } from 'sonner'
 
 interface PropertyPageProps {
   initialSlug?: string
   initialProperty?: Property
   standalone?: boolean
+  onOpenPriceAlerts?: () => void
 }
 
 type ContactIntent = 'general' | 'documents'
+type PropertyDetailTab = 'overview' | 'location' | 'dossier'
+type PropertyFinanceTab = 'market' | 'simulator'
+type PropertyDiscoveryTab = 'similar' | 'recent'
 
-export function PropertyPage({ initialSlug, initialProperty, standalone = false }: PropertyPageProps = {}) {
+const METRIC_ICONS: Record<string, React.ElementType> = {
+  rooms: BedDouble,
+  area: Maximize2,
+  bathrooms: Bath,
+  floor: Building,
+  sqmPrice: BadgeDollarSign,
+  regime: Compass,
+  location: MapPin,
+  yearBuilt: Calendar,
+}
+
+export function PropertyPage({
+  initialSlug,
+  initialProperty,
+  standalone = false,
+  onOpenPriceAlerts,
+}: PropertyPageProps = {}) {
   const {
     selectedPropertySlug,
     favorites,
@@ -111,38 +105,41 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
     toggleFavorite,
     toggleCompare,
     setVizionareProperty,
+    setSelectedZone,
     navigateTo,
     setSelectedPropertySlug,
     setLightbox,
-    commuteDestination,
-    commuteDestination2,
+    openChatWithPrompt,
+    setPriceAlertsOpen,
   } = useAppStore()
   const { user, profile } = useAuth()
   const { onFavorite, onUnfavorite } = useCoinActions()
+
   const [authDialogOpen, setAuthDialogOpen] = useState(false)
   const [contactOpen, setContactOpen] = useState(false)
-  const [contactMounted, setContactMounted] = useState(false)
   const [contactIntent, setContactIntent] = useState<ContactIntent>('general')
-  const [virtualTourOpen, setVirtualTourOpen] = useState(false)
+  const [galleryMediaMode, setGalleryMediaMode] = useState<LightboxMediaMode>('photos')
+  const [detailTab, setDetailTab] = useState<PropertyDetailTab>('overview')
+  const [financeTab, setFinanceTab] = useState<PropertyFinanceTab>('market')
+  const [discoveryTab, setDiscoveryTab] = useState<PropertyDiscoveryTab>('similar')
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false)
+  const [hasRecentHistory, setHasRecentHistory] = useState(false)
 
   const slug = initialSlug || selectedPropertySlug
   const { data: property, isLoading, isError } = useProperty(slug, initialProperty)
-  const { data: candidateProperties = [] } = useProperties()
+  const { data: candidateProperties = [] } = useProperties({}, { allPages: true })
   const propertyId = property?.id
 
   useEffect(() => {
     if (propertyId) void recordPropertyView(propertyId)
   }, [propertyId])
 
-  // Phase 87 funnel: real listings only — demo views never enter the
-  // aggregate. Dedupe key stays local; nothing identifying is sent.
-  const funnelListingId = property && !property.isDemo ? property.id : null
   useEffect(() => {
-    if (funnelListingId) emitFunnelEvent('listing_viewed', funnelListingId)
-  }, [funnelListingId])
+    setHasRecentHistory(getRecentlyViewedSlugs().length > 0)
+  }, [slug])
 
-  const relatedListings = useMemo(
-    () => property ? getRelatedListings(property, candidateProperties) : [],
+  const relatedProperties = useMemo(
+    () => (property ? getRelatedProperties(property, candidateProperties, 3) : []),
     [candidateProperties, property],
   )
 
@@ -151,421 +148,653 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
 
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
-  // Phase 88: explicit CTA state — demo/staff explain themselves
-  // instead of offering a dead-end or silently hiding the button.
-  const ctaState = listingCtaState({ isDemo: Boolean(property.isDemo), role: profile?.role ?? null })
-  const canRequestViewing = ctaState.kind === 'schedule'
-  const canContact = contactCtaAvailable({ isDemo: Boolean(property.isDemo), role: profile?.role ?? null })
-  const typeLabel = PROPERTY_TYPE_LABELS[property.type] || property.type
-  const transactionLabel = TRANSACTION_LABELS[property.transaction] || property.transaction
+  const rental = isRentalProperty(property)
+  const canRequestViewing = !user || profile?.role === 'CLIENT' || profile?.role === 'OWNER'
   const features = getPropertyFeatures(property)
+  const heroMetrics = getAdaptivePropertyMetrics(property)
+  const formattedSqm = formatListingPricePerSqm(property)
+  const aiPrompts = getPropertyAiPrompts(property)
+  const longDescription = property.description.length > 420
+  const effectiveDiscoveryTab: PropertyDiscoveryTab =
+    relatedProperties.length === 0 && hasRecentHistory ? 'recent' : discoveryTab
 
-  const handleBack = () => {
+  const navigateRouteOrStore = (targetPage: 'acasa' | 'proprietati' | 'analiza' | 'evaluare', path: string) => {
     setSelectedPropertySlug(null)
     if (standalone) {
-      window.location.assign('/proprietati')
+      window.location.assign(path)
       return
     }
-    navigateTo('proprietati')
+    navigateTo(targetPage)
+  }
+
+  const handleBack = () => {
+    navigateRouteOrStore('proprietati', '/proprietati')
+  }
+
+  const handleNavigateZone = () => {
+    setSelectedZone(property.zone)
+    navigateRouteOrStore('proprietati', '/proprietati')
   }
 
   const handleToggleFavorite = () => {
     const wasFavorite = favorites.includes(property.id)
     toggleFavorite(property.id)
-    if (!wasFavorite) { recordFavoriteSnapshot(property); void onFavorite(property.id) }
+    if (!wasFavorite) void onFavorite(property.id)
     else void onUnfavorite(property.id)
   }
 
   const handleSchedule = () => {
-    if (!canRequestViewing) return
     if (!user) {
       setAuthDialogOpen(true)
       return
     }
+    if (profile && !['CLIENT', 'OWNER'].includes(profile.role)) {
+      toast.info('Programările noi sunt dedicate conturilor de client și proprietar.', {
+        description: 'Poți gestiona vizionările active din spațiul contului tău.',
+      })
+      navigateTo('vizionarile-mele')
+      return
+    }
 
     setVizionareProperty(property.id, property.title)
-    sessionStorage.setItem('pm-route-viewing-context', JSON.stringify({
-      propertyId: property.id,
-      propertyTitle: property.title,
-      propertySlug: property.slug,
-    }))
+    try {
+      sessionStorage.setItem(
+        'pm-route-viewing-context',
+        JSON.stringify({
+          propertyId: property.id,
+          propertyTitle: property.title,
+          propertySlug: property.slug,
+        }),
+      )
+    } catch {
+      // Ignore storage quota errors
+    }
     navigateTo('programare-vizionare')
   }
 
   const openContact = (intent: ContactIntent = 'general') => {
-    if (!property.isDemo) emitFunnelEvent('contact_started')
     setContactIntent(intent)
-    setContactMounted(true)
     setContactOpen(true)
   }
 
-  const contactMessage = contactIntent === 'documents'
-    ? `Bună ziua, doresc planul proprietății și informații despre documentele disponibile pentru „${property.title}”.`
-    : `Bună ziua, sunt interesat(ă) de proprietatea „${property.title}” și doresc mai multe detalii.`
+  const focusLocationTab = () => {
+    setDetailTab('location')
+    document.getElementById('hub-detalii-proprietate')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+
+  const handleOpenPriceAlert = () => {
+    if (onOpenPriceAlerts) {
+      onOpenPriceAlerts()
+      return
+    }
+    setPriceAlertsOpen(true)
+  }
+
+  const contactMessage =
+    contactIntent === 'documents'
+      ? `Bună ziua, doresc releveul / planul proprietății și informații despre documentele disponibile pentru „${property.title}” (${property.zone}).`
+      : `Bună ziua, sunt interesat(ă) de proprietatea „${property.title}” din ${property.zone} și doresc mai multe detalii.`
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-      <PropertyGallery
+    <PageShell className="pb-24 lg:pb-12">
+      {/* Unified Media Hub: Editorial Bento Gallery + Inline 360° Tour + Quick Actions */}
+      <PropertyBentoGallery
         key={property.id}
         property={property}
-        onLightbox={(images, index) => setLightbox(images, index)}
+        isFavorite={isFav}
+        isCompared={isCompare}
+        activeMedia={galleryMediaMode}
+        onMediaChange={setGalleryMediaMode}
         onBack={handleBack}
+        onNavigateHome={() => navigateRouteOrStore('acasa', '/')}
+        onNavigateZone={handleNavigateZone}
+        onToggleFavorite={handleToggleFavorite}
+        onToggleCompare={() => toggleCompare(property.id)}
+        onOpenLightbox={(images, index, options) => setLightbox(images, index, options)}
       />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0 space-y-8">
-            <header>
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{typeLabel}</Badge>
-                <Badge variant="secondary">{transactionLabel}</Badge>
-                {property.featured && (
-                  <Badge className="gap-1 border-0 bg-primary text-primary-foreground" title={FEATURED_DISCLOSURE}>
-                    <Star className="h-3 w-3" /> {FEATURED_LABEL}
-                  </Badge>
-                )}
-                {property.isDemo ? (
-                  <Badge className="gap-1 border-0 bg-amber-700 text-white">Demo · anunț demonstrativ</Badge>
-                ) : (
-                  <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
-                    <CheckCircle2 className="h-3 w-3" /> Anunț activ
-                  </Badge>
-                )}
-                {property.virtualTour ? (
-                  <Badge variant="secondary" className="gap-1 text-primary">
-                    <Rotate3D className="h-3 w-3" /> {property.virtualTour.isDemo ? 'Tur virtual demo' : 'Tur virtual'}
-                  </Badge>
+      <PageContainer className="py-6 sm:py-8">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+          {/* Primary Consolidated Workspace Column */}
+          <div className="min-w-0 space-y-6">
+            {/* Compact Listing Header & Adaptive Key Metrics (zero duplicated badges or desktop price) */}
+            <header className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {property.featured ? (
+                  <Badge className="border-0 bg-emerald-800 text-white">Popular</Badge>
                 ) : null}
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-emerald-500/35 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300"
+                >
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  Anunț activ verificat
+                </Badge>
               </div>
-              <h1 className="font-display text-3xl font-medium tracking-tight lg:text-4xl">{property.title}</h1>
-              <div className="mt-2 flex items-start gap-1.5 text-sm text-muted-foreground sm:text-base">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{property.address}, {formatBucharestLocation(property.zone, property.sector)}</span>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div className="min-w-0 space-y-1.5">
+                  <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                    {property.title}
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={focusLocationTab}
+                    className="inline-flex items-center gap-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-primary"
+                  >
+                    <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span>
+                      {property.address}, {formatBucharestLocation(property.zone, property.sector)}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Shown on mobile/tablet only; on desktop (lg+) price is shown once in the adjacent sticky card */}
+                <div className="shrink-0 rounded-2xl border bg-card px-4 py-2.5 shadow-xs sm:text-right lg:hidden">
+                  <div className="flex items-baseline gap-1.5 sm:justify-end">
+                    <span className="text-2xl font-bold tracking-tight tabular-nums text-primary sm:text-3xl">
+                      {formatPrice(property.price, property.currency)}
+                    </span>
+                    {rental ? (
+                      <span className="text-xs font-medium text-muted-foreground">/ lună</span>
+                    ) : null}
+                  </div>
+                  {formattedSqm ? (
+                    <p className="mt-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                      {formattedSqm}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Adaptive Key Metrics Bar */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                {heroMetrics.map((metric) => {
+                  const Icon = METRIC_ICONS[metric.key] || Building
+                  return (
+                    <div
+                      key={metric.key}
+                      className="flex min-w-0 items-center gap-2.5 rounded-xl border bg-card p-3 shadow-2xs"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                        <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-foreground">{metric.value}</div>
+                        <div className="truncate text-xs text-muted-foreground">{metric.label}</div>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             </header>
 
-            <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
-              <div>
-                <div className="font-display text-3xl font-medium tabular-nums text-foreground sm:text-4xl">
-                  {formatPrice(property.price, property.currency)}
+            {/* HUB 1: Property Overview, Interactive Map & Digital Transaction Dossier */}
+            <section
+              id="hub-detalii-proprietate"
+              aria-label="Detalii proprietate, localizare și documente"
+              className="scroll-mt-24 overflow-hidden rounded-2xl border bg-card shadow-xs"
+            >
+              {/* Inline Segmented Tab Bar (same pattern as Gallery Foto / Tur 360°) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-4 py-3 sm:px-5">
+                <div
+                  role="tablist"
+                  aria-label="Informații proprietate"
+                  className="flex max-w-full gap-1 overflow-x-auto rounded-full border bg-background p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === 'overview'}
+                    onClick={() => setDetailTab('overview')}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      detailTab === 'overview'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Descriere & dotări</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === 'location'}
+                    onClick={() => setDetailTab('location')}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      detailTab === 'location'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hartă & proximitate</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === 'dossier'}
+                    onClick={() => setDetailTab('dossier')}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      detailTab === 'dossier'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <FolderCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Dosar & tranzacție</span>
+                  </button>
                 </div>
-                {property.transaction === 'RENT' || property.transaction === 'INCHIRIERE' || property.transaction === 'Inchiriere' ? (
-                  <p className="mt-1 text-xs text-muted-foreground">pe lună, dacă anunțul nu precizează altfel</p>
-                ) : null}
+
+                <span className="hidden text-xs font-medium text-muted-foreground xl:inline">
+                  Cod HQS-{property.id.slice(0, 6).toUpperCase()}
+                </span>
               </div>
-              {property.pricePerSqm ? (
-                <div className="pb-1 text-sm tabular-nums text-muted-foreground">{formatPricePerSqm(property.pricePerSqm)}</div>
-              ) : null}
-            </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <MetricCard icon={BedDouble} label="Camere" value={property.rooms ? String(property.rooms) : '—'} />
-              <MetricCard icon={Maximize2} label="Suprafață utilă" value={`${property.areaSqm} m²`} />
-              <MetricCard icon={Bath} label="Băi" value={property.bathrooms ? String(property.bathrooms) : '—'} />
-              <MetricCard icon={Building} label="Etaj" value={property.floor === null ? '—' : String(property.floor)} />
-            </div>
-
-            <Section title="Descriere">
-              <p className="whitespace-pre-line text-sm leading-7 text-muted-foreground sm:text-base">
-                {property.description}
-              </p>
-            </Section>
-
-            {property.virtualTour ? (
-              <Section title="Explorează proprietatea de oriunde" icon={Rotate3D}>
-                <div className="rounded-lg border border-border bg-card p-6 shadow-none sm:p-8">
-                  <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="max-w-xl">
-                      <Badge variant="outline" className="text-primary">
-                        {property.virtualTour.isDemo ? 'Demonstrație 360°' : virtualTourProviderLabel(property.virtualTour.provider)}
-                      </Badge>
-                      <h3 className="mt-3 font-display text-xl font-medium sm:text-2xl">
-                        {property.virtualTour.isDemo ? 'Tur virtual demonstrativ' : 'Tur virtual interactiv'}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                        {property.virtualTour.isDemo
-                          ? 'Deplasează-te între camere într-un tur 360° complet. Imaginile sunt sintetice și nu reprezintă interiorul real al proprietății.'
-                          : 'Parcurge camerele în format 360°, verifică spațiul și pregătește întrebările înainte de vizionarea fizică.'}
+              <div className="p-4 sm:p-6">
+                {detailTab === 'overview' ? (
+                  <div className="space-y-5">
+                    <div>
+                      <p
+                        className={`whitespace-pre-line text-sm leading-relaxed text-foreground/90 sm:text-[15px] ${
+                          longDescription && !descriptionExpanded ? 'line-clamp-4' : ''
+                        }`}
+                      >
+                        {property.description}
                       </p>
-                      {property.virtualTour.provider === 'NATIVE' ? (
-                        <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-                          {property.virtualTour.isDemo
-                            ? `${property.virtualTour.scenes.length} camere demonstrative conectate`
-                            : `${property.virtualTour.scenes.length} camere conectate`}
-                        </p>
+                      {longDescription ? (
+                        <button
+                          type="button"
+                          onClick={() => setDescriptionExpanded((prev) => !prev)}
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                        >
+                          {descriptionExpanded ? (
+                            <>
+                              <span>Restrânge descrierea</span>
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            </>
+                          ) : (
+                            <>
+                              <span>Citește toată descrierea</span>
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            </>
+                          )}
+                        </button>
                       ) : null}
                     </div>
-                    <Button type="button" size="lg" className="shrink-0 gap-2" onClick={() => setVirtualTourOpen(true)}>
-                      <Play className="h-4 w-4 fill-current" /> Pornește turul
-                    </Button>
-                  </div>
-                </div>
-              </Section>
-            ) : null}
 
-            <Section title="Dotări și facilități" icon={Wrench}>
-              {features.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {features.map((feature) => (
-                    <div key={feature.label} className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent">
-                        {feature.category === 'Acces' ? <Car className="h-4 w-4 text-primary" /> : <CheckCircle2 className="h-4 w-4 text-primary" />}
+                    {/* Non-redundant complementary metadata strip (facts not already shown in hero metrics) */}
+                    <div className="grid gap-2.5 border-t pt-4 sm:grid-cols-3">
+                      <div className="rounded-xl border bg-muted/15 px-3.5 py-2.5">
+                        <p className="text-[11px] text-muted-foreground">An construcție</p>
+                        <p className="mt-0.5 text-xs font-semibold text-foreground sm:text-sm">
+                          {property.yearBuilt ? String(property.yearBuilt) : 'Se confirmă din acte'}
+                        </p>
                       </div>
-                      <div>
-                        <p className="text-sm font-medium">{feature.label}</p>
-                        <p className="text-[11px] text-muted-foreground">{feature.category}</p>
+                      <div className="rounded-xl border bg-muted/15 px-3.5 py-2.5">
+                        <p className="text-[11px] text-muted-foreground">Actualizat</p>
+                        <p className="mt-0.5 text-xs font-semibold text-foreground sm:text-sm">
+                          {formatPropertyUpdatedAt(property.updatedAt)}
+                        </p>
+                      </div>
+                      <div className="rounded-xl border bg-muted/15 px-3.5 py-2.5">
+                        <p className="text-[11px] text-muted-foreground">Regim vizionare</p>
+                        <p className="mt-0.5 text-xs font-semibold text-foreground sm:text-sm">
+                          Programare online & fișă digitală
+                        </p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <InfoBox text="Dotările exacte nu sunt încă structurate în anunț. Solicită agentului lista completă înainte de programare." />
-              )}
-              <p className="mt-3 text-xs text-muted-foreground">
-                Facilitățile de mai sus sunt extrase din descrierea publicată și se reconfirmă la vizionare.
-              </p>
-            </Section>
 
-            <Section title="Caracteristici" icon={Building}>
-              <DetailGroup title="Detalii declarate în anunț">
-                <DetailRow label="An construcție" value={property.yearBuilt ? String(property.yearBuilt) : 'Nespecificat'} />
-                <DetailRow label="Tip proprietate" value={typeLabel} />
-                <DetailRow label="Tranzacție" value={transactionLabel} />
-                <DetailRow label="Ultima actualizare" value={formatPropertyUpdatedAt(property.updatedAt)} />
-              </DetailGroup>
-            </Section>
-
-            <Section title="Context de preț" icon={Scale}>
-              <PriceContextBlock property={property} candidates={candidateProperties} />
-            </Section>
-
-            <Section title="Istoricul anunțului" icon={History}>
-              <ListingHistoryTimeline property={property} />
-            </Section>
-
-            <Section title="Verificări și transparență" icon={ShieldCheck}>
-              <TrustChecklist property={property} />
-            </Section>
-
-            <Section title="Cât te costă, de fapt" icon={Clock3}>
-              <AffordabilityBlock property={property} />
-            </Section>
-
-            {transactionKind(property.transaction) === 'sale' ? (
-              <Section title="Ofertă și cost total de achiziție" icon={Scale}>
-                <OfferCostsCalculator property={property} candidates={candidateProperties} />
-              </Section>
-            ) : null}
-
-            {transactionKind(property.transaction) === 'rent' ? (
-              <Section title="Chirie sau cumpărare?" icon={Scale}>
-                <RentVsBuyCalculator property={property} candidates={candidateProperties} />
-              </Section>
-            ) : null}
-
-            <Section title={`Localizare în ${property.zone}`} icon={MapPin}>
-              {property.lat !== null && property.lng !== null ? (
-                <div className="overflow-hidden rounded-lg border border-border bg-muted">
-                  <iframe
-                    title={`Hartă orientativă pentru ${property.title}`}
-                    src={getMapEmbedUrl(property.lat, property.lng)}
-                    className="h-72 w-full border-0 sm:h-96"
-                    loading="lazy"
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
-                </div>
-              ) : (
-                <div className="flex h-56 items-center justify-center rounded-lg border border-border bg-muted text-center">
-                  <div>
-                    <MapPin className="mx-auto h-7 w-7 text-muted-foreground" />
-                    <p className="mt-2 text-sm font-medium">Poziția exactă nu este publicată</p>
-                    <p className="mt-1 text-xs text-muted-foreground">Agentul o confirmă înainte de vizionare.</p>
+                    {/* Compact Inline Amenities Pills */}
+                    <div className="border-t pt-4">
+                      <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <Wrench className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                        <span>Dotări și facilități identificate</span>
+                      </div>
+                      {features.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                          {features.map((feature) => (
+                            <span
+                              key={feature.label}
+                              className="inline-flex items-center gap-1.5 rounded-full border bg-muted/20 px-3 py-1.5 text-xs font-medium text-foreground"
+                            >
+                              {feature.category === 'Acces' ? (
+                                <Car className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                              )}
+                              <span>{feature.label}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Lista completă a dotărilor tehnice se confirmă împreună cu consultantul HQS la programarea vizionării.
+                        </p>
+                      )}
+                    </div>
                   </div>
+                ) : detailTab === 'location' ? (
+                  <PropertyLocationMap property={property} embedded />
+                ) : (
+                  <div className="space-y-4">
+                    <PropertyTransactionJourney
+                      property={property}
+                      canRequestViewing={canRequestViewing}
+                      onScheduleViewing={handleSchedule}
+                      onRequestDocuments={() => openContact('documents')}
+                      embedded
+                    />
+                    <div className="flex items-start gap-2.5 rounded-xl border bg-muted/20 p-3.5 text-xs leading-relaxed text-muted-foreground">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <p>
+                        Informațiile din anunț, suprafețele, disponibilitatea și estimările financiare au caracter informativ și se validează documentar prin extras de Carte Funciară, releveu cadastral și acte de proprietate înainte de angajarea juridică a părților.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* HUB 2: Market Intelligence & Financing / Move-In Cost Simulator */}
+            <section
+              id="hub-analiza-financiara"
+              aria-label="Analiză piață și simulator costuri"
+              className="scroll-mt-24 overflow-hidden rounded-2xl border bg-card shadow-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-4 py-3 sm:px-5">
+                <div
+                  role="tablist"
+                  aria-label="Analiză financiară și piață"
+                  className="flex max-w-full gap-1 overflow-x-auto rounded-full border bg-background p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={financeTab === 'market'}
+                    onClick={() => setFinanceTab('market')}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      financeTab === 'market'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Piața din {property.zone}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={financeTab === 'simulator'}
+                    onClick={() => setFinanceTab('simulator')}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      financeTab === 'simulator'
+                        ? 'bg-primary text-primary-foreground shadow-2xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{rental ? 'Simulator buget închiriere' : 'Simulator credit & taxe'}</span>
+                  </button>
                 </div>
-              )}
-              <div className="mt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  Împrejurimi · OpenStreetMap
-                </h3>
-                <div className="mt-3">
-                  <OsmNearby
-                    endpoint={`/api/properties/${encodeURIComponent(property.slug)}/osm`}
-                    basisLabel="față de poziția publicată a anunțului"
+
+                <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+                  {rental ? 'Estimare chirie & garanție' : 'Benchmark zonă & costuri notariale'}
+                </span>
+              </div>
+
+              <div className="p-4 sm:p-6">
+                {financeTab === 'market' ? (
+                  <PropertyMarketPosition
+                    property={property}
+                    peerProperties={candidateProperties}
+                    onOpenMarketAnalysis={() => navigateRouteOrStore('analiza', '/analiza-piata')}
+                    onOpenValuation={() => navigateRouteOrStore('evaluare', '/evaluare')}
+                    onAskAi={(prompt) => openChatWithPrompt(prompt)}
+                    embedded
                   />
-                </div>
+                ) : (
+                  <PropertyCostSimulator
+                    property={property}
+                    onAskAi={(prompt) => openChatWithPrompt(prompt)}
+                    embedded
+                  />
+                )}
               </div>
-              <div className="mt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  Timp de drum cu mașina
-                </h3>
-                <div className="mt-3">
-                  <CommuteDetail property={property} destination={commuteDestination} destination2={commuteDestination2} />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                Poziția publicată este orientativă. Adresa exactă și timpii de deplasare se verifică înainte de vizionare.
-              </p>
-            </Section>
-
-            <Section title="Documente necesare tranzacției" icon={FileText}>
-              <DocumentsReadiness
-                property={property}
-                isAuthenticated={Boolean(user)}
-                onRequestDocuments={() => openContact('documents')}
-              />
-            </Section>
-
-            <Separator />
-            <PropertyShareButtons property={property} />
+            </section>
           </div>
 
-          <aside className="hidden lg:block">
-            <Card className="sticky top-24 overflow-hidden rounded-lg border-border shadow-none">
-              <CardContent className="space-y-5 p-5">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-12 w-12 border">
-                    <AvatarFallback className="bg-accent font-semibold text-primary">HQS</AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {!property.isDemo && property.responsibleName
-                        ? property.responsibleName
-                        : 'Echipa HQS Imobiliare'}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {property.isDemo
-                        ? 'Anunț demonstrativ — fără agent responsabil'
-                        : property.responsibleName
-                          ? `${property.responsibleRole === 'OWNER' ? 'Proprietar' : property.responsibleRole === 'AGENT' ? 'Agent responsabil' : 'Persoană responsabilă'} · ${property.trustVerificationStatus === 'VERIFIED' && property.verifiedAt ? 'date verificate administrativ' : 'date declarate în anunț'}`
-                          : 'Agentul responsabil nu este publicat în anunț'}
+          {/* Unified Sticky Desktop Conversion + AI Advisor Card (Single Card) */}
+          <aside className="hidden lg:block" aria-label="Programare vizionare și consultanță">
+            <div className="sticky top-24">
+              <Card className="overflow-hidden rounded-2xl shadow-sm">
+                <CardContent className="space-y-4 p-5">
+                  {/* Price Summary */}
+                  <div className="border-b pb-3.5">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-2xl font-bold tracking-tight tabular-nums text-foreground">
+                        {formatPrice(property.price, property.currency)}
+                        {rental ? (
+                          <span className="ml-1 text-xs font-normal text-muted-foreground">/ lună</span>
+                        ) : null}
+                      </span>
+                      {formattedSqm ? (
+                        <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                          {formattedSqm}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 truncate text-xs text-muted-foreground">
+                      {formatBucharestLocation(property.zone, property.sector)} · Cod HQS-{property.id.slice(0, 6).toUpperCase()}
                     </p>
                   </div>
-                </div>
-                {!property.isDemo && property.agentId ? (
-                  <AgentProfileLink agentId={property.agentId} />
-                ) : null}
-                {!property.isDemo ? (() => {
-                  const freshness = assessFreshness(property)
-                  return (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      <span className="font-medium text-foreground">{freshness.label}.</span>{' '}
-                      {freshness.detail}
-                    </p>
-                  )
-                })() : null}
-                <div className="flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-                  <Clock3 className="h-4 w-4 shrink-0 text-primary" />
-                  Răspuns în timpul programului agenției
-                </div>
-                <div className="space-y-2">
-                  {canRequestViewing ? <Button className="h-11 w-full gap-2" onClick={handleSchedule}>
-                    <CalendarCheck className="h-4 w-4" /> Programează vizionare
-                  </Button> : (
-                    <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground" role="status">
-                      {ctaState.kind === 'demo' || ctaState.kind === 'staff' ? ctaState.explanation : ''}
-                    </p>
-                  )}
-                  {canContact && <Button variant="outline" className="h-11 w-full gap-2" onClick={() => openContact()}>
-                    <MessageSquare className="h-4 w-4" /> Contactează agentul
-                  </Button>}
-                  {!property.isDemo && property.agentId ? (
-                    <ContactRevealButton agentId={property.agentId} propertyId={property.id} />
-                  ) : null}
-                  {!property.isDemo ? <ReportListingButton propertyId={property.id} /> : null}
-                  <a
-                    href="mailto:contact@hqsimobiliare.ro"
-                    className="flex h-10 items-center justify-center gap-2 rounded-md text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <Mail className="h-4 w-4" /> contact@hqsimobiliare.ro
-                  </a>
-                </div>
-                <Separator />
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant={isFav ? 'default' : 'outline'} onClick={handleToggleFavorite} className="gap-2">
-                    <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-                    {isFav ? 'Salvat' : 'Salvează'}
-                  </Button>
-                  <Button variant={isCompare ? 'default' : 'outline'} onClick={() => toggleCompare(property.id)} className="gap-2">
-                    <Scale className="h-4 w-4" /> {isCompare ? 'Adăugat' : 'Compară'}
-                  </Button>
-                </div>
-                <Separator />
-                <div className="space-y-2 text-sm">
-                  <DetailRow label="ID anunț" value={property.id.slice(0, 8).toUpperCase()} />
-                  <DetailRow label="Zonă" value={property.zone} />
-                  {property.sector ? <DetailRow label="Sector" value={property.sector} /> : null}
-                </div>
-                <div className="rounded-lg border border-border bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
-                  <div className="mb-1 flex items-center gap-1.5 font-medium text-primary">
-                    <ShieldCheck className="h-4 w-4" /> Proces transparent
+
+                  {/* Agency Team Header */}
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-10 w-10 border">
+                      <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">
+                        HQS
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">Consultanță HQS Imobiliare</p>
+                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Clock3 className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                        Alocare automată agent la programare
+                      </p>
+                    </div>
                   </div>
-                  Programarea, documentele și semnăturile sunt urmărite în contul tău HQS.
-                </div>
-              </CardContent>
-            </Card>
+
+                  {/* Primary Conversion CTAs */}
+                  <div className="space-y-2">
+                    {canRequestViewing ? (
+                      <Button className="h-10 w-full gap-2 text-sm font-semibold" onClick={handleSchedule}>
+                        <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                        Programează vizionare
+                      </Button>
+                    ) : null}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9.5 w-full gap-2 text-sm"
+                      onClick={() => openContact('general')}
+                    >
+                      <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                      Trimite mesaj agentului
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-8.5 w-full gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={handleOpenPriceAlert}
+                    >
+                      <Bell className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      Alertă de preț în {property.zone}
+                    </Button>
+                  </div>
+
+                  {/* Compact Deal Room Trust Strip */}
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs leading-snug text-muted-foreground">
+                    <div className="mb-0.5 flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Trasabilitate în Deal Room
+                    </div>
+                    Fișa de vizionare, oferta și documentele semnate rămân în contul tău.
+                  </div>
+
+                  <Separator />
+
+                  {/* Integrated Contextual AI Property Advisor */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                        <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                        Consultant AI HQS
+                      </span>
+                      <a
+                        href="mailto:contact@hqsimobiliare.ro"
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        <Mail className="h-3 w-3" aria-hidden="true" />
+                        Email direct
+                      </a>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {aiPrompts.slice(0, 2).map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          onClick={() => openChatWithPrompt(prompt)}
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-background hover:text-foreground"
+                        >
+                          <span className="line-clamp-2 leading-snug">{prompt}</span>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </aside>
         </div>
 
-        {relatedListings.length > 0 ? (
-          <section className="mt-14 border-t pt-10" aria-labelledby="similar-properties-title">
-            <div className="mb-6 flex items-end justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Alternative relevante</p>
-                <h2 id="similar-properties-title" className="mt-2 font-display text-2xl font-medium tracking-tight">Proprietăți similare</h2>
+        {/* HUB 3: Consolidated Discovery Section (Similar Properties + Recently Viewed in One Section) */}
+        {(relatedProperties.length > 0 || hasRecentHistory) ? (
+          <section className="mt-10 border-t pt-8" aria-label="Recomandări și istoric proprietăți">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {relatedProperties.length > 0 && hasRecentHistory ? (
+                  <div
+                    role="tablist"
+                    aria-label="Selecție proprietăți"
+                    className="inline-flex items-center gap-1 rounded-full border bg-card p-1 shadow-2xs"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveDiscoveryTab === 'similar'}
+                      onClick={() => setDiscoveryTab('similar')}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        effectiveDiscoveryTab === 'similar'
+                          ? 'bg-primary text-primary-foreground shadow-2xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Building className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Proprietăți similare ({relatedProperties.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveDiscoveryTab === 'recent'}
+                      onClick={() => setDiscoveryTab('recent')}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        effectiveDiscoveryTab === 'recent'
+                          ? 'bg-primary text-primary-foreground shadow-2xs'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Recent vizualizate</span>
+                    </button>
+                  </div>
+                ) : (
+                  <h2 className="text-lg font-semibold tracking-tight">
+                    {relatedProperties.length > 0
+                      ? `Proprietăți similare în ${property.zone} și zone apropiate`
+                      : 'Proprietăți vizualizate recent'}
+                  </h2>
+                )}
               </div>
-              <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => standalone ? window.location.assign('/proprietati') : navigateTo('proprietati')}>
-                Vezi toate
+
+              <Button variant="outline" size="sm" onClick={handleBack} className="gap-1.5 text-xs">
+                Vezi toate proprietățile
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </div>
-            <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
-              Ordonate după un scor de asemănare din 12 puncte: aceeași zonă (5), același tip de
-              tranzacție (3), același tip de proprietate (2), preț apropiat (până la 2). La scor
-              egal, anunțul mai nou apare primul. Evidențierea sau plata nu influențează ordinea.
-            </p>
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {relatedListings.map(({ property: item, breakdown }) => (
-                <div key={item.id}>
-                  <PropertyCard property={item} />
-                  <p className="mt-1 px-1 text-xs text-muted-foreground">
-                    Scor de asemănare {breakdown.score}/{breakdown.maxScore}:{' '}
-                    {breakdown.factors.filter((factor) => factor.points > 0).map((factor) => `${factor.label} (+${factor.points})`).join(' · ') || 'niciun criteriu comun'}
-                    {item.isDemo ? ' · Anunț Demo' : ''}
-                  </p>
-                </div>
-              ))}
-            </div>
+
+            {effectiveDiscoveryTab === 'similar' && relatedProperties.length > 0 ? (
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                {relatedProperties.map((item) => (
+                  <PropertyCard key={item.id} property={item} />
+                ))}
+              </div>
+            ) : (
+              <RecentlyViewed embedded />
+            )}
           </section>
         ) : null}
-      </div>
+      </PageContainer>
 
-      {/* Sticky mobile actions (Phase 49): own the bottom edge below lg,
-          so the bottom nav hides on this page. Safe-area padded. */}
-      <div role="region" aria-label="Acțiuni proprietate" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden">
-        <div className="mx-auto flex max-w-lg items-center gap-2">
-          <div className="mr-auto hidden min-w-0 sm:block">
-            <p className="truncate text-base font-semibold tabular-nums">
-              {formatPrice(property.price)}
-              {property.transaction === 'RENT' && <span className="text-xs font-normal text-muted-foreground"> / lună</span>}
+      {/* Mobile Sticky Conversion Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-3 py-2.5 shadow-[0_-8px_30px_rgba(0,0,0,0.1)] backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold tabular-nums text-foreground">
+              {formatPrice(property.price, property.currency)}
+              {rental ? <span className="ml-1 text-xs font-normal text-muted-foreground">/ lună</span> : null}
             </p>
-            <p className="truncate text-xs text-muted-foreground">{formatBucharestLocation(property.zone, property.sector)}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {property.zone} · {property.areaSqm} m²
+            </p>
           </div>
-          <Button variant={isFav ? 'default' : 'outline'} size="icon" className="h-11 w-11 shrink-0" onClick={handleToggleFavorite} aria-pressed={isFav} aria-label={isFav ? 'Șterge de la favorite' : 'Adaugă la favorite'}>
-            <Heart className={`h-5 w-5 ${isFav ? 'fill-current' : ''}`} />
-          </Button>
-          {canRequestViewing ? <Button className="h-11 min-w-0 flex-1 gap-2 sm:flex-none sm:px-6" onClick={handleSchedule}>
-            <CalendarCheck className="h-4 w-4 shrink-0" /> <span className="truncate">Programează vizionare</span>
-          </Button> : (
-            <p className="min-w-0 flex-1 text-xs leading-snug text-muted-foreground" role="status">
-              {ctaState.kind === 'demo' ? 'Anunț demonstrativ — fără vizionare sau contact.' : 'Cont de agent/admin — fără programare ca client.'}
-            </p>
-          )}
-          {canContact && <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => openContact()} aria-label="Trimite mesaj agentului">
-            <MessageSquare className="h-5 w-5" />
-          </Button>}
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-10 w-10"
+              onClick={() => openChatWithPrompt(aiPrompts[0]!)}
+              aria-label="Întreabă consultantul AI despre această proprietate"
+            >
+              <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-10 w-10"
+              onClick={() => openContact('general')}
+              aria-label="Trimite mesaj agentului"
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            {canRequestViewing ? (
+              <Button className="h-10 gap-1.5 px-4 text-xs font-semibold sm:text-sm" onClick={handleSchedule}>
+                <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                Vizionare
+              </Button>
+            ) : null}
+          </div>
         </div>
       </div>
 
-      {contactMounted ? (
+      {/* Dialogs */}
       <ContactFormDialog
         open={contactOpen}
         onOpenChange={setContactOpen}
@@ -576,30 +805,13 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
         initialPhone={profile?.phone || ''}
         initialMessage={contactMessage}
       />
-      ) : null}
-      <Dialog open={virtualTourOpen} onOpenChange={setVirtualTourOpen}>
-        <DialogContent className="h-[min(92vh,900px)] max-w-[min(96vw,1440px)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0">
-          <DialogHeader className="border-b px-5 py-4 pr-14">
-            <DialogTitle className="flex items-center gap-2">
-              <Rotate3D className="h-5 w-5 text-primary" /> {property.virtualTour?.title || 'Tur virtual'}
-            </DialogTitle>
-            <DialogDescription>
-              {property.virtualTour?.isDemo
-                ? 'Demonstrație cu 4 camere sintetice conectate; deplasează-te prin uși sau folosește selectorul de camere.'
-                : 'Navighează prin proprietate și folosește modul ecran complet pentru o experiență imersivă.'}
-            </DialogDescription>
-          </DialogHeader>
-          {virtualTourOpen && property.virtualTour ? (
-            <VirtualTourViewer tour={property.virtualTour} className="h-full min-h-0" title={`Tur virtual pentru ${property.title}`} />
-          ) : null}
-        </DialogContent>
-      </Dialog>
+
       <AuthRequiredDialog
         open={authDialogOpen}
         onOpenChange={setAuthDialogOpen}
         actionLabel="Programează o vizionare"
         actionIcon={CalendarCheck}
-        description="Pentru a programa o vizionare și a primi documentele aferente, trebuie să fii autentificat(ă)."
+        description="Pentru a programa o vizionare și a primi documentele aferente în Deal Room, trebuie să fii autentificat(ă)."
         returnPage="programare-vizionare"
         returnContext={{
           vizionarePropertyId: property.id,
@@ -607,219 +819,27 @@ export function PropertyPage({ initialSlug, initialProperty, standalone = false 
           fromProperty: property.slug,
         }}
       />
-    </div>
+    </PageShell>
   )
 }
-
-function PropertyGallery({
-  property,
-  onLightbox,
-  onBack,
-}: {
-  property: Property
-  onLightbox: (images: string[], index: number) => void
-  onBack: () => void
-}) {
-  const [currentImage, setCurrentImage] = useState(0)
-  const [userLoaded, setUserLoaded] = useState(false)
-  const swipeStartRef = useRef<SwipePoint | null>(null)
-  const reducedData = useReducedData()
-  const images = getPropertyImages(property)
-  const gallery = parseGalleryUrls(property.galleryUrls)
-  const blurFor = (image: string | undefined) =>
-    blurForImageUrl(gallery, property.galleryBlurUrls, image)
-  // Reduced-data (Phase 49, extends Phase 28): until the preference is
-  // read we render the placeholder frame, so a Save-Data browser never
-  // requests the hero photo first and learns the preference second.
-  // In reduced-data mode photos load only after an explicit tap;
-  // navigating afterwards is itself an explicit request per photo.
-  const reducedEnabled = reducedData.ready && reducedData.enabled
-  const mediaMode = !reducedData.ready && !userLoaded
-    ? 'placeholder'
-    : galleryMediaMode({ reducedDataEnabled: reducedEnabled, userLoaded })
-  const thumbnailImages = shouldRenderGalleryThumbnailImages({
-    reducedDataEnabled: reducedEnabled || !reducedData.ready,
-    userLoaded,
-  })
-  const nextImage = () => { setUserLoaded(true); setCurrentImage((index) => stepGalleryIndex(index, images.length, 'next')) }
-  const previousImage = () => { setUserLoaded(true); setCurrentImage((index) => stepGalleryIndex(index, images.length, 'prev')) }
-  const selectImage = (index: number) => {
-    setUserLoaded(true)
-    setCurrentImage(index)
-  }
-
-  // Discrete horizontal swipe (release past a threshold; no
-  // drag-follow). touch-pan-y keeps vertical page scroll native, and
-  // resolveSwipe ignores mostly-vertical movement.
-  const handlePointerDown = (event: React.PointerEvent) => {
-    if (images.length < 2 || mediaMode !== 'image') return
-    if ((event.target as HTMLElement).closest('button')) return
-    swipeStartRef.current = { x: event.clientX, y: event.clientY }
-  }
-  const handlePointerUp = (event: React.PointerEvent) => {
-    const start = swipeStartRef.current
-    swipeStartRef.current = null
-    if (!start) return
-    const direction = resolveSwipe({ start, end: { x: event.clientX, y: event.clientY } })
-    if (direction === 'next') nextImage()
-    else if (direction === 'prev') previousImage()
-  }
-
-  return (
-    <section
-      className="relative bg-muted"
-      aria-label="Galerie foto proprietate"
-      onKeyDown={(event) => {
-        if (images.length < 2) return
-        if (event.key === 'ArrowRight') { event.preventDefault(); nextImage() }
-        else if (event.key === 'ArrowLeft') { event.preventDefault(); previousImage() }
-      }}
-    >
-      <div
-        className="relative aspect-[4/3] touch-pan-y overflow-hidden sm:aspect-[16/8] lg:aspect-[21/7]"
-        onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={() => { swipeStartRef.current = null }}
-      >
-        {mediaMode === 'image' ? (
-          <FallbackImage
-            loading="eager"
-            fetchPriority="high"
-            decoding="async"
-            draggable={false}
-            key={currentImage}
-            blurSrc={blurFor(images[currentImage])}
-            variant="hero"
-            src={images[currentImage]}
-            alt={`${property.title} — fotografia ${currentImage + 1} din ${images.length}`}
-            className="animate-fade-in h-full w-full select-none object-cover"
-          />
-        ) : reducedData.ready ? (
-          <button
-            type="button"
-            onClick={() => setUserLoaded(true)}
-            className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted px-6 text-center text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            aria-label={`Încarcă fotografiile proprietății (${images.length}) — mod date reduse activ`}
-          >
-            <ImageOff className="h-6 w-6" aria-hidden="true" />
-            <span>Fotografii neîncărcate — mod date reduse</span>
-            <span className="font-medium text-foreground underline underline-offset-4">Încarcă fotografiile</span>
-          </button>
-        ) : (
-          <div role="status" className="flex h-full w-full items-center justify-center bg-muted text-sm text-muted-foreground">
-            Se încarcă galeria…
-          </div>
-        )}
-
-        <button type="button" onClick={onBack} className="absolute left-4 top-4 z-10 flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent">
-          <ArrowLeft className="h-4 w-4" /> Înapoi
-        </button>
-
-        <div aria-hidden="true" className="absolute right-4 top-4 z-10 rounded-md bg-foreground px-3 py-1.5 text-xs font-medium tabular-nums text-background">
-          {currentImage + 1} / {images.length}
-        </div>
-        <p aria-live="polite" className="sr-only">
-          Fotografia {currentImage + 1} din {images.length}
-          {images.length > 1 ? '. Folosește butoanele de navigare, tastele săgeată sau glisează orizontal.' : ''}
-        </p>
-
-        {images.length > 1 ? (
-          <>
-            <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 h-11 w-11 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={previousImage} aria-label="Fotografia precedentă">
-              <ChevronLeft className="h-5 w-5" />
-            </Button>
-            <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 h-11 w-11 -translate-y-1/2 rounded-md border border-border bg-card text-foreground shadow-sm hover:bg-accent" onClick={nextImage} aria-label="Fotografia următoare">
-              <ChevronRight className="h-5 w-5" />
-            </Button>
-          </>
-        ) : null}
-
-        <button type="button" onClick={() => onLightbox(images, currentImage)} className="absolute bottom-4 right-4 z-10 flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent" aria-label={`Deschide galeria cu ${images.length} fotografii`}>
-          <Maximize2 className="h-4 w-4" />
-          <span className="hidden sm:inline">Vezi toate fotografiile</span>
-        </button>
-      </div>
-
-      {images.length > 1 ? (
-        <div className="flex gap-2 overflow-x-auto border-b bg-background px-4 py-3">
-          {images.map((image, index) => (
-            <button key={`${image}-${index}`} type="button" onClick={() => selectImage(index)} aria-label={`Afișează fotografia ${index + 1}`} aria-current={index === currentImage ? 'true' : undefined} className={`flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 text-sm font-medium tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${index === currentImage ? 'border-primary text-primary ring-2 ring-primary/20' : 'border-transparent text-muted-foreground opacity-65 hover:opacity-100'}`}>
-              {thumbnailImages ? (
-                <FallbackImage loading="lazy" decoding="async" variant="thumb" blurSrc={blurFor(image)} src={image} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span aria-hidden="true">{index + 1}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </section>
-  )
-}
-
-function Section({ title, icon: Icon, children }: { title: string; icon?: React.ElementType; children: React.ReactNode }) {
-  return (
-    <section className="border-t pt-8">
-      <h2 className="mb-4 flex items-center gap-2 font-display text-xl font-medium tracking-tight">
-        {Icon ? <Icon className="h-5 w-5 text-primary" /> : null}
-        {title}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
-function MetricCard({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card p-3 shadow-none sm:p-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent">
-        <Icon className="h-5 w-5 text-primary" />
-      </div>
-      <div className="min-w-0">
-        <div className="truncate text-sm font-semibold tabular-nums">{value}</div>
-        <div className="truncate text-xs text-muted-foreground">{label}</div>
-      </div>
-    </div>
-  )
-}
-
-function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-none">
-      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
-      <div className="space-y-3">{children}</div>
-    </div>
-  )
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start justify-between gap-4 text-sm">
-      <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="text-right font-medium tabular-nums">{value}</span>
-    </div>
-  )
-}
-
-function InfoBox({ text }: { text: string }) {
-  return (
-    <div className="mt-4 flex items-start gap-3 rounded-lg border border-border bg-muted p-4 text-sm leading-relaxed text-muted-foreground">
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-      <p>{text}</p>
-    </div>
-  )
-}
-
-
 
 function PropertyUnavailable({ standalone }: { standalone: boolean }) {
   return (
     <div className="flex min-h-[70vh] items-center justify-center px-4">
       <div className="max-w-md text-center">
-        <SearchX className="mx-auto h-10 w-10 text-muted-foreground" />
-        <h1 className="mt-4 font-display text-2xl font-medium">Proprietatea nu este disponibilă</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Anunțul nu există, a fost retras sau nu mai este publicat.</p>
-        <Button className="mt-6" onClick={() => standalone ? window.location.assign('/proprietati') : useAppStore.getState().navigateTo('proprietati')}>
+        <SearchX className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Proprietatea nu este disponibilă</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Anunțul nu există, a fost retras sau nu mai este publicat în catalogul activ.
+        </p>
+        <Button
+          className="mt-6"
+          onClick={() =>
+            standalone
+              ? window.location.assign('/proprietati')
+              : useAppStore.getState().navigateTo('proprietati')
+          }
+        >
           Vezi proprietățile active
         </Button>
       </div>
@@ -829,22 +849,34 @@ function PropertyUnavailable({ standalone }: { standalone: boolean }) {
 
 function PropertyPageSkeleton() {
   return (
-    <div className="min-h-[calc(100vh-4rem)]">
-      <Skeleton className="aspect-[4/3] w-full sm:aspect-[16/8] lg:aspect-[21/7]" />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="space-y-8">
-            <Skeleton className="h-9 w-3/4" />
-            <Skeleton className="h-12 w-56" />
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-20 w-full" />)}
+    <PageShell>
+      <div className="border-b bg-muted/20 py-5">
+        <PageContainer>
+          <Skeleton className="mb-4 h-8 w-56 rounded-full" />
+          <div className="grid h-[340px] gap-3 lg:h-[440px] lg:grid-cols-12">
+            <Skeleton className="h-full rounded-2xl lg:col-span-7" />
+            <div className="hidden gap-3 lg:col-span-5 lg:grid lg:grid-rows-2">
+              <Skeleton className="h-full rounded-2xl" />
+              <Skeleton className="h-full rounded-2xl" />
             </div>
-            <Skeleton className="h-36 w-full" />
-            <Skeleton className="h-72 w-full" />
           </div>
-          <Skeleton className="hidden h-[520px] w-full lg:block" />
-        </div>
+        </PageContainer>
       </div>
-    </div>
+      <PageContainer className="py-8">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-6">
+            <Skeleton className="h-10 w-3/4" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-16 w-full rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-72 w-full rounded-2xl" />
+            <Skeleton className="h-64 w-full rounded-2xl" />
+          </div>
+          <Skeleton className="hidden h-[460px] w-full rounded-2xl lg:block" />
+        </div>
+      </PageContainer>
+    </PageShell>
   )
 }

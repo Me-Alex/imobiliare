@@ -1,7 +1,6 @@
 export { BackToTop } from './back-to-top'
 export { CookieConsent } from './cookie-consent'
 export { SiteHeader } from './site-header'
-export { MobileBottomNav } from './mobile-bottom-nav'
 export { SiteFooter } from './site-footer'
 export { PageHero, PageBreadcrumb, type PageBreadcrumbItem, type PageHeroProps } from './page-hero'
 export { AccountWorkspaceNav } from './account-workspace-nav'

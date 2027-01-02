@@ -12,7 +12,7 @@ const visit = (patch: Partial<Vizionare> = {}): Vizionare => ({
 })
 it('assigns confirmation to staff and decision to the client, not the owner', () => {
   expect(getAccountTasks([visit()], [], 'CLIENT', 'client')).toHaveLength(0)
-  expect(getAccountTasks([visit()], [], 'AGENT', 'agent')[0]?.appointmentId).toBe('v')
+  expect(getAccountTasks([visit()], [], 'AGENT', 'agent')[0].appointmentId).toBe('v')
   expect(getAccountTasks([visit({ status: 'completed' })], [], 'CLIENT', 'client')).toHaveLength(1)
   expect(getAccountTasks([visit({ status: 'completed', wouldProceed: false })], [], 'CLIENT', 'client')).toHaveLength(0)
   expect(getAccountTasks([visit({ status: 'completed', wouldProceed: false, rating: 5 })], [], 'CLIENT', 'client')).toHaveLength(0)
@@ -25,7 +25,7 @@ it('does not duplicate a visit as a transaction task before negotiation', () => 
 for (const role of ['CLIENT', 'OWNER', 'AGENT', 'ADMIN'] as AccountRole[]) {
   it(`keeps ${role} navigation to five primary destinations without losing tools`, () => {
     const groups = getAccountNavigationGroups(role)
-    expect(groups[0]?.items.length).toBeLessThanOrEqual(5)
+    expect(groups[0].items.length).toBeLessThanOrEqual(5)
     expect(groups.flatMap(group => group.items.map(item => item.page)).sort()).toEqual(getAccountMenuItems(role).map(item => item.page).sort())
   })
 }

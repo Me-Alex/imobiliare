@@ -1,0 +1,62 @@
+{
+  "name": "HQS Imobiliare — Proprietăți & Analiză București",
+  "short_name": "HQS Imobiliare",
+  "description": "Platformă imobiliară pentru București: proprietăți verificate, analiză de piață, programare vizionări și dosar digital.",
+  "lang": "ro",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#047857",
+  "categories": ["business", "finance", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Proprietăți București",
+      "short_name": "Proprietăți",
+      "description": "Explorează ofertele de vânzare și închiriere",
+      "url": "/proprietati",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Evaluare Proprietate",
+      "short_name": "Evaluare",
+      "description": "Estimează valoarea de piață a unei proprietăți",
+      "url": "/evaluare",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Analiză Piață",
+      "short_name": "Piață",
+      "description": "Tendințe de preț și cerere pe zone în București",
+      "url": "/analiza-piata",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -193,8 +193,8 @@ function participantAction(ctx: FlowContext): FlowAction {
 
   // 2e. No active workflow — suggest the next doc to start
   const startable = getStartableTemplatesForRole(actor.role, ctx.transaction.currentStage)
-  const t = startable[0]
-  if (t) {
+  if (startable.length > 0) {
+    const t = startable[0]
     return {
       kind: 'START_DOCUMENT',
       kindRef: t.kind,

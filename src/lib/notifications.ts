@@ -12,24 +12,7 @@
  *   await notify({ channel: 'email', to: 'user@example.com', subject: '...', body: '...' })
  */
 
-import { emailDeliveryState } from '@/lib/alert-delivery'
 import { getSafeDb } from '@/lib/edge-db'
-
-export { emailDeliveryState }
-
-/**
- * Phase 96: every email sent through notify() carries a
- * manage/unsubscribe footer pointing at the account notification
- * preferences (/cont/profil), where the Phase 37 matrix + quiet
- * hours are honoured by the senders. Without a configured site URL
- * the footer stays textual — no invented link.
- */
-export function emailFooterText(siteUrl: string | undefined): string {
-  const base = (siteUrl || '').replace(/\/$/, '')
-  return base
-    ? `Gestionează sau oprește aceste notificări din contul tău: ${base}/cont/profil`
-    : 'Gestionează sau oprește aceste notificări din contul tău HQS Imobiliare, secțiunea Profil.'
-}
 
 export type NotificationChannel = 'email' | 'sms' | 'push' | 'in_app' | 'console'
 
@@ -64,30 +47,19 @@ async function sendConsole(payload: NotifyPayload): Promise<NotifyResult> {
 }
 
 async function sendEmail(payload: NotifyPayload): Promise<NotifyResult> {
-  const state = emailDeliveryState(process.env)
-  if (!state.configured) {
-    // Not configured = not sent. No console fallback: logging the recipient
-    // and body would leak personal data into Worker logs while delivering
-    // nothing. Callers record SKIPPED with this reason.
-    return {
-      ok: false,
-      channel: 'email',
-      status: 'SKIPPED',
-      error:
-        state.reason === 'missing_api_key'
-          ? 'RESEND_API_KEY not configured'
-          : 'NOTIFICATION_FROM_EMAIL not configured',
-    }
+  const apiKey = process.env.RESEND_API_KEY
+  const from = process.env.NOTIFICATION_FROM_EMAIL || 'HQS Imobiliare <noreply@hqsimobiliare.ro>'
+
+  if (!apiKey) {
+    // Fallback to console in dev / when not configured
+    const fallback = await sendConsole({ ...payload, channel: 'console' })
+    return { ...fallback, channel: 'email', status: 'SKIPPED', error: 'RESEND_API_KEY not configured' }
   }
-  const apiKey = process.env.RESEND_API_KEY as string
-  const from = process.env.NOTIFICATION_FROM_EMAIL as string
 
   if (payload.dryRun) {
     return { ok: true, channel: 'email', status: 'SKIPPED', error: 'dryRun' }
   }
 
-  const footer = emailFooterText(process.env.NEXT_PUBLIC_SITE_URL)
-  const bodyWithFooter = `${payload.body}\n\n—\n${footer}`
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -99,10 +71,8 @@ async function sendEmail(payload: NotifyPayload): Promise<NotifyResult> {
         from,
         to: [payload.to],
         subject: payload.subject || 'Notificare HQS Imobiliare',
-        html: payload.body.includes('<')
-          ? `${payload.body}<hr/><p>${footer}</p>`
-          : `<p>${bodyWithFooter.replace(/\n/g, '<br/>')}</p>`,
-        text: bodyWithFooter.replace(/<[^>]+>/g, ''),
+        html: payload.body.includes('<') ? payload.body : `<p>${payload.body.replace(/\n/g, '<br/>')}</p>`,
+        text: payload.body.replace(/<[^>]+>/g, ''),
       }),
     })
 
@@ -247,7 +217,7 @@ export async function notifyLeadAssigned(opts: {
     `• Email: ${opts.leadEmail}`,
     opts.propertyTitle ? `• Proprietate: ${opts.propertyTitle}` : null,
     '',
-    'Intră în Clienți și solicitări pentru detalii.',
+    'Intră în panoul CRM pentru detalii.',
   ]
     .filter(Boolean)
     .join('\n')
@@ -321,7 +291,7 @@ export async function notifyNewLeadToTeam(opts: {
     `• Sursă: ${opts.source}`,
     opts.propertyTitle ? `• Proprietate: ${opts.propertyTitle}` : null,
     '',
-    'Asignează-l din Clienți și solicitări.',
+    'Asignează-l din panoul CRM.',
   ]
     .filter(Boolean)
     .join('\n')

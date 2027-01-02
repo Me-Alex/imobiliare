@@ -16,19 +16,14 @@ export async function supabaseFetch(input: RequestInfo | URL, init?: RequestInit
 
   const controller = new AbortController()
   const sourceSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
-  if (sourceSignal?.aborted) {
-    controller.abort(sourceSignal.reason)
-  } else if (sourceSignal) {
-    sourceSignal.addEventListener('abort', () => controller.abort(sourceSignal.reason), { once: true })
-  }
-
-  const timeoutId = setTimeout(() => {
-    controller.abort(new Error('Authentication timed out'))
-  }, 15_000)
-
+  const abort = () => controller.abort(sourceSignal?.reason)
+  if (sourceSignal?.aborted) abort()
+  else sourceSignal?.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(() => controller.abort(new DOMException('Authentication timed out', 'TimeoutError')), 15_000)
   try {
     return await fetch(input, { ...init, signal: controller.signal })
   } finally {
-    clearTimeout(timeoutId)
+    clearTimeout(timer)
+    sourceSignal?.removeEventListener('abort', abort)
   }
 }

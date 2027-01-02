@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSafeDb } from '@/lib/edge-db'
 import { MOCK_ZONES, MOCK_PROPERTIES } from '@/lib/mock-data'
-import { canServeDemoData, dataUnavailableBody } from '@/lib/data-source'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -69,17 +68,11 @@ export async function GET(request: NextRequest) {
 
       return NextResponse.json({ suggestions })
     } catch (error) {
-      console.error('DB query error:', error)
-      if (!canServeDemoData(process.env)) {
-        return NextResponse.json(dataUnavailableBody(), { status: 503 })
-      }
+      console.error('DB query error, falling back to mock:', error)
     }
   }
 
-  if (!canServeDemoData(process.env)) {
-    return NextResponse.json(dataUnavailableBody(), { status: 503 })
-  }
-  // Demo data: search the demo catalogue
+  // Fallback: search mock data
   const ql = q.toLowerCase()
   const matchingZones = MOCK_ZONES.filter(
     z => z.name.toLowerCase().includes(ql) || z.sector.toLowerCase().includes(ql)
@@ -94,7 +87,6 @@ export async function GET(request: NextRequest) {
       name: z.name,
       sector: z.sector,
       avgPriceSqm: z.avgPriceSqm,
-      isDemo: true,
     })),
     ...matchingProperties.map(p => ({
       type: 'property' as const,
@@ -105,9 +97,8 @@ export async function GET(request: NextRequest) {
       transaction: p.transaction,
       price: p.price,
       areaSqm: p.areaSqm,
-      isDemo: true,
     })),
   ]
 
-  return NextResponse.json({ suggestions, demo: true })
+  return NextResponse.json({ suggestions })
 }

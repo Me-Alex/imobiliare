@@ -6,22 +6,31 @@ import { flushSync } from 'react-dom'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { documentSectionUrl, readDocumentSection, type DocumentSection } from '@/lib/document-section-navigation'
 import {
+  ArrowRight,
+  CalendarDays,
+  FileCheck2,
+  FileSignature,
   FolderLock,
+  Handshake,
   Loader2,
+  ShieldCheck,
+  User,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { PageContainer, PageHero, PageShell } from '@/components/layout'
-import { SigningConfirmDialog } from '@/views/documente/signing-confirm-dialog'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Input } from '@/components/ui/input'
 import {
-  DocumenteAuthState,
-  DocumenteLoadingState,
-  DossierChooser,
-  LegalDocumentChooser,
-} from '@/views/documente/documente-sections'
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { PageContainer, PageHero, PageShell } from '@/components/layout'
 import { PageState } from '@/components/ui/page-state'
 import {
   DocumentUploadArea,
@@ -29,13 +38,19 @@ import {
 } from '@/components/features/documents/document-upload-area'
 import { DocumentTableRow, DocumentMobileCard } from '@/components/features/documents/document-card'
 import { DocumentSearchBar, filterDocuments, type DocumentFilterState } from '@/components/features/documents/document-search-bar'
-import { markDocumentSuperseded } from '@/lib/document-vault-data'
-import { DOCUMENT_VAULT_PENDING_MESSAGE } from '@/lib/document-vault'
+import { DocumentPreviewModal } from '@/components/features/documents/document-preview-modal'
+import { SignatureCapture, type SignatureCaptureResult } from '@/components/features/documents/signature-capture'
 import { DocumentActionCenter } from '@/components/features/documents/document-action-center'
+import { CaseJourneyBar } from '@/components/features/case-journey-bar'
+import { Badge } from '@/components/ui/badge'
+import { LegalDocumentBuilderDialog } from '@/components/features/documents/legal-document-builder-dialog'
+import { LegalDocumentRequestDialog } from '@/components/features/documents/legal-document-request-dialog'
 import { LegalDocumentRequestPanel } from '@/components/features/documents/legal-document-request-panel'
 import type { DocType } from '@/components/features/documents/document-type-selector'
 import type { DocumentSigner, LegalDocumentRequest, ViewingDocument, Vizionare } from '@/lib/types'
 import {
+  getLegalDocumentDefinition,
+  LEGAL_DOCUMENT_ORDER,
   LEGAL_REQUEST_REQUIRED_ROLES,
   type LegalDocumentKind,
 } from '@/lib/legal-documents'
@@ -70,17 +85,10 @@ import {
 } from '@/lib/legal-document-requests'
 import { formatDateRO } from '@/lib/utils'
 import {
+  getViewingWorkspaceLabel,
   isDocumentWorkspaceClosed,
 } from '@/lib/document-workspace'
 import { getDocumentWorkspaceEmptyState } from '@/lib/document-workspace-empty-state'
-import dynamic from 'next/dynamic'
-
-// Phase 68: document dialogs and the vault panel load on demand —
-// they mount only when opened/selected, never with the list view.
-const DocumentPreviewModal = dynamic(() => import('@/components/features/documents/document-preview-modal').then((m) => m.DocumentPreviewModal))
-const DocumentVaultPanel = dynamic(() => import('@/components/features/documents/document-vault-panel').then((m) => m.DocumentVaultPanel))
-const LegalDocumentBuilderDialog = dynamic(() => import('@/components/features/documents/legal-document-builder-dialog').then((m) => m.LegalDocumentBuilderDialog))
-const LegalDocumentRequestDialog = dynamic(() => import('@/components/features/documents/legal-document-request-dialog').then((m) => m.LegalDocumentRequestDialog))
 
 interface SigningState {
   document: ViewingDocument
@@ -134,7 +142,6 @@ export function DocumentePage() {
   const [reviewingSignature, setReviewingSignature] = useState<SigningState | null>(null)
   const [signing, setSigning] = useState<SigningState | null>(null)
   const [signatureName, setSignatureName] = useState('')
-  const [signatureAccepted, setSignatureAccepted] = useState(false)
   const [signingBusy, setSigningBusy] = useState(false)
   const [, setFocusedDocumentTarget] = useState<DocumentFocusTarget | null>(null)
 
@@ -151,7 +158,7 @@ export function DocumentePage() {
   useEffect(() => {
     const restore = () => {
       const url = new URL(window.location.href)
-      if (url.pathname !== '/cont/documente') return
+      if (url.searchParams.get('page') !== 'documente') return
       const appointmentId = url.searchParams.get('appointment')
       setRequestedAppointment(appointmentId)
       setChoosingDossier(!appointmentId)
@@ -299,38 +306,6 @@ export function DocumentePage() {
     }
   }, [profile?.role, refreshDocuments, selectedViewing, user])
 
-  // Phase 55: replace = new version record linked to the old one, then
-  // the old record is marked SUPERSEDED and stays as history. If the
-  // vault migration is pending the file still lands (unlinked) and the
-  // user is told the version link was not recorded.
-  const handleReplaceDocument = async (document: ViewingDocument, file: File) => {
-    if (!user || !selectedViewing) return
-    try {
-      const created = await uploadViewingDocument({
-        user,
-        viewing: selectedViewing,
-        docType: document.docType,
-        file,
-        documentOwnerId: document.userId,
-        title: document.title,
-        expiresAt: document.expiresAt,
-        supersedes: { id: document.id, version: document.version },
-      })
-      if (created.vaultFieldsPending) {
-        toast.warning('Fișierul a fost încărcat, dar legătura de versiune nu a fost înregistrată.', {
-          description: DOCUMENT_VAULT_PENDING_MESSAGE,
-        })
-      } else {
-        await markDocumentSuperseded(document.id, user.id)
-        toast.success(`Versiunea ${created.version} a fost salvată; versiunea veche rămâne în istoric.`)
-      }
-      await refreshDocuments(selectedViewing.id)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Înlocuirea a eșuat.')
-      await refreshDocuments(selectedViewing.id)
-    }
-  }
-
   const handleView = useCallback(async (document: ViewingDocument) => {
     const sequence = ++previewSequence.current
     setPreviewDoc(document)
@@ -466,15 +441,17 @@ export function DocumentePage() {
     setReviewingSignature({ document, signer })
     void handleView(document)
     setSignatureName(profile?.fullName || user?.email?.split('@')[0] || '')
-    setSignatureAccepted(false)
   }
 
-  const handleSign = async () => {
+  const handleSignCapture = async (capture: SignatureCaptureResult) => {
     if (!signing || !user || !selectedViewing) return
-    if (signatureName.trim().length < 3 || !signatureAccepted) return
+    if (capture.signerName.trim().length < 3 || !capture.consentAccepted) return
     setSigningBusy(true)
     try {
-      await signViewingDocument(signing.signer.id, user.id, signatureName)
+      await signViewingDocument(signing.signer.id, user.id, capture.signerName, {
+        captureMode: capture.method,
+        drawnSignatureDigest: capture.signatureDigest,
+      })
       await refreshDocuments(selectedViewing.id)
       setSigning(null)
       toast.success('Semnatura a fost inregistrata in jurnalul documentului.')
@@ -607,9 +584,34 @@ export function DocumentePage() {
     navigateSection('files')
   }
 
-  if (authLoading) return <DocumenteLoadingState />
+  if (authLoading) {
+    return (
+      <PageShell>
+        <PageContainer width="narrow" className="py-10">
+          <PageState
+            tone="loading"
+            title="Încărcăm dosarul digital"
+            description="Sincronizăm vizionările, documentele și semnăturile disponibile pentru contul tău."
+          />
+        </PageContainer>
+      </PageShell>
+    )
+  }
+
   if (!user || !profile) {
-    return <DocumenteAuthState onLogin={() => navigateTo('login')} />
+    return (
+      <PageShell>
+        <PageContainer width="narrow" className="py-10">
+          <PageState
+            tone="neutral"
+            icon={User}
+            title="Autentifică-te"
+            description="Documentele sunt disponibile numai utilizatorilor autentificați."
+            action={<Button onClick={() => navigateTo('login')}>Autentificare</Button>}
+          />
+        </PageContainer>
+      </PageShell>
+    )
   }
 
   const emptyDocumentState = getDocumentWorkspaceEmptyState(profile.role)
@@ -620,7 +622,7 @@ export function DocumentePage() {
         <PageHero
           variant="simple"
           title="Documente"
-          description={choosingDossier || !selectedViewing ? 'Toate documentele tale, pe dosare. Cronologia completă — vizionare, ofertă, semnături — este în dosarul de tranzacție.' : undefined}
+          description={choosingDossier || !selectedViewing ? 'Alege dosarul în care vrei să lucrezi.' : undefined}
           showBackButton
           onBack={() => choosingDossier || !selectedViewing ? returnToWorkflow(navigateTo, 'dashboard') : chooseDossier(null)}
           backLabel={choosingDossier || !selectedViewing ? 'Înapoi la cont' : 'Toate dosarele'}
@@ -649,37 +651,191 @@ export function DocumentePage() {
           />
         ) : (
           <>
-            {choosingDossier || !selectedViewing ? (
-              <DossierChooser
-                viewingsCount={viewings.length}
-                actionableViewings={actionableViewings}
-                closedViewings={closedViewings}
-                query={dossierQuery}
-                onQueryChange={setDossierQuery}
-                requestedUnavailable={Boolean(requestedAppointment && !selectedViewing)}
-                canGenerateDocuments={canGenerateDocuments}
-                onChoose={chooseDossier}
-                onOpenDealRoom={() => navigateTo('deal-room')}
-              />
-            ) : <>
-              <div className="mb-5 flex items-start justify-between gap-3 border-b pb-4">
-                <div className="min-w-0"><h2 className="break-words font-semibold">{selectedViewing.propertyTitle}</h2><p className="mt-1 text-sm text-muted-foreground">{formatDateRO(selectedViewing.date)}, {selectedViewing.startTime}</p>{canGenerateDocuments && <p className="mt-1 break-words text-sm" data-testid="dossier-client">Client: {selectedViewing.userName || selectedViewing.userEmail || 'Date de identitate necompletate'}</p>}</div>
-
+            {choosingDossier || !selectedViewing ? <section aria-label="Alege dosarul" className="space-y-5">
+              <div className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
+                <h2 className="text-lg font-semibold">Alege dosarul proprietății</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Fiecare vizionare are propriul dosar conectat: aici trimiți datele pentru agent, încarci acte și semnezi electronic fișa sau contractul.
+                </p>
               </div>
+              {requestedAppointment && !selectedViewing && <p role="alert" className="text-sm text-destructive">Dosarul din link nu este disponibil pentru acest cont. Alege un dosar din listă.</p>}
+              {viewings.length > 3 && <Input aria-label="Caută un dosar" placeholder="Caută după proprietate sau client…" value={dossierQuery} onChange={event => setDossierQuery(event.target.value)} />}
+              {[{ title: 'Dosare active · în lucru', items: actionableViewings }, { title: 'Dosare închise · doar consultare arhivă', items: closedViewings }].map(group => ({ ...group, items: group.items.filter(viewing => [viewing.propertyTitle, viewing.userName, viewing.userEmail].join(' ').toLocaleLowerCase('ro').includes(dossierQuery.trim().toLocaleLowerCase('ro'))) })).filter(group => group.items.length).map(group => <section key={group.title} className="space-y-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</h3>
+                <div className="grid gap-3 sm:grid-cols-2">{group.items.map(viewing => <button type="button" key={viewing.id} className="group flex min-h-24 w-full flex-col justify-between rounded-2xl border border-border/80 bg-card p-4 text-left shadow-2xs transition-all hover:border-primary/45 hover:shadow-sm focus-visible:outline-ring" onClick={() => {
+                  chooseDossier(viewing.id)
+                }}>
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-foreground group-hover:text-primary transition-colors">{viewing.propertyTitle}</span>
+                      <Badge variant="outline" className="shrink-0 text-[11px]">{getViewingWorkspaceLabel(viewing.status)}</Badge>
+                    </div>
+                    <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {formatDateRO(viewing.date)}, {viewing.startTime}
+                      {canGenerateDocuments && (viewing.userName || viewing.userEmail) ? ` · ${viewing.userName || viewing.userEmail}` : ''}
+                    </span>
+                  </div>
+                  <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                    Deschide dosarul și semnăturile
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                  </span>
+                </button>)}</div>
+              </section>)}
+              {dossierQuery && !viewings.some(viewing => [viewing.propertyTitle, viewing.userName, viewing.userEmail].join(' ').toLocaleLowerCase('ro').includes(dossierQuery.trim().toLocaleLowerCase('ro'))) && <p role="status" className="py-6 text-sm text-muted-foreground">Niciun dosar găsit. Încearcă alt nume sau altă proprietate.</p>}
+            </section> : <>
+              {(() => {
+                const pendingMySignatureDocs = documents
+                  .map((doc) => ({
+                    doc,
+                    signer: doc.signers.find((s) => s.userId === user.id && s.required && s.status === 'PENDING') ?? null,
+                  }))
+                  .filter((entry): entry is { doc: ViewingDocument; signer: DocumentSigner } => Boolean(entry.signer))
+                const signedDocsCount = documents.filter((doc) => ['SIGNED', 'APPROVED'].includes(doc.status)).length
+                const activeDealId = readDealContext()
+
+                return (
+                  <div className="mb-6 space-y-4">
+                    <div className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="break-words text-lg font-semibold">{selectedViewing.propertyTitle}</h2>
+                          <Badge variant="outline" className="text-xs">{getViewingWorkspaceLabel(selectedViewing.status)}</Badge>
+                        </div>
+                        <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
+                          Vizionare: {formatDateRO(selectedViewing.date)}, {selectedViewing.startTime}
+                        </p>
+                        {canGenerateDocuments && (
+                          <p className="mt-1 break-words text-xs sm:text-sm text-muted-foreground" data-testid="dossier-client">
+                            Client: {selectedViewing.userName || selectedViewing.userEmail || 'Date de identitate necompletate'}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5"
+                          onClick={() => navigateTo('vizionarile-mele', { appointmentId: selectedViewing.id })}
+                        >
+                          <CalendarDays className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          <span>Vezi vizionarea</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5"
+                          onClick={() => openDealRoomForViewing(navigateTo, selectedViewing.id, activeDealId)}
+                        >
+                          <Handshake className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          <span>Ofertă &amp; Negociere</span>
+                        </Button>
+                      </div>
+                    </div>
+
+                    <CaseJourneyBar
+                      activeWorkspace={pendingMySignatureDocs.length > 0 ? 'signature' : 'documents'}
+                      propertyTitle={selectedViewing.propertyTitle}
+                      viewingStatus={selectedViewing.status}
+                      dealStage={activeDealId ? 'CONTRACT' : null}
+                      documentsCount={documents.length}
+                      requestsCount={requests.length}
+                      pendingSignaturesCount={pendingMySignatureDocs.length}
+                      signedDocumentsCount={signedDocsCount}
+                      onSelectStage={(stageId) => {
+                        if (stageId === 'viewing') {
+                          navigateTo('vizionarile-mele', { appointmentId: selectedViewing.id })
+                        } else if (stageId === 'offer') {
+                          openDealRoomForViewing(navigateTo, selectedViewing.id, activeDealId)
+                        } else if (stageId === 'documents') {
+                          navigateSection('overview')
+                        } else if (stageId === 'signature') {
+                          if (pendingMySignatureDocs[0]) {
+                            openSigningDialog(pendingMySignatureDocs[0].doc, pendingMySignatureDocs[0].signer)
+                          } else {
+                            navigateSection('files')
+                          }
+                        }
+                      }}
+                    />
+
+                    {/* Priority Pending Signatures Spotlight */}
+                    {!selectedWorkspaceClosed && pendingMySignatureDocs.length > 0 && (
+                      <section
+                        aria-label="Documente care așteaptă semnătura ta"
+                        className="rounded-2xl border-2 border-amber-400/70 bg-amber-50/70 p-4 shadow-2xs dark:border-amber-700 dark:bg-amber-950/25"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <FileSignature className="h-5 w-5 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                            <h3 className="text-sm font-bold text-foreground sm:text-base">
+                              {pendingMySignatureDocs.length === 1
+                                ? '1 document așteaptă semnătura ta electronică'
+                                : `${pendingMySignatureDocs.length} documente așteaptă semnătura ta electronică`}
+                            </h3>
+                          </div>
+                          <Badge className="bg-amber-600 text-white hover:bg-amber-600">
+                            Pasul 1: Citește PDF → Pasul 2: Semnează
+                          </Badge>
+                        </div>
+
+                        <div className="mt-3 space-y-2">
+                          {pendingMySignatureDocs.map(({ doc, signer }) => (
+                            <div
+                              key={doc.id}
+                              className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-foreground">{doc.title}</p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                  {doc.signatureRequirement === 'SIMPLE'
+                                    ? 'Semnătură electronică simplă auditată (eIDAS)'
+                                    : 'Semnătură electronică avansată / calificată'}
+                                  {doc.checksum ? ` · SHA-256: ${doc.checksum.slice(0, 12)}…` : ''}
+                                </p>
+                              </div>
+                              <Button
+                                size="sm"
+                                className="gap-1.5 shrink-0"
+                                onClick={() => openSigningDialog(doc, signer)}
+                              >
+                                <FileSignature className="h-4 w-4" aria-hidden="true" />
+                                Citește PDF și semnează
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                )
+              })()}
               {(documentsLoading || requestsLoading) && <p role="status" className="mb-5 text-sm text-muted-foreground">Verificăm documentele și datele trimise agentului…</p>}
               {loadError && <div role="alert" className="mb-5"><p>{loadError}</p><Button variant="outline" className="mt-2" onClick={() => { setLoadError(''); void Promise.all([refreshDocuments(selectedViewing.id), refreshRequests(selectedViewing.id)]) }}>Reîncearcă</Button></div>}
               <Tabs value={section === 'upload' ? 'files' : section === 'generate' ? 'overview' : section} onValueChange={value => navigateSection(value as DocumentSection)} className="mb-6">
-                <TabsList aria-label="Navigare documente" className="grid h-auto w-full grid-cols-3">
-                  <TabsTrigger id="document-overview-tab" aria-controls={section === 'generate' ? 'document-tools' : 'document-overview'} value="overview" onClick={() => navigateSection('overview')} className="min-h-11 whitespace-normal text-xs sm:text-sm">De făcut</TabsTrigger>
-                  <TabsTrigger id="document-files-tab" aria-controls={section === 'upload' ? 'document-tools' : 'document-archive'} value="files" onClick={() => navigateSection('files')} className="min-h-11 whitespace-normal text-xs sm:text-sm">Fișiere ({documents.length})</TabsTrigger>
-                  <TabsTrigger id="document-requests-tab" aria-controls="document-tools" value="requests" onClick={() => navigateSection('requests')} className="min-h-11 whitespace-normal text-xs sm:text-sm">Date pentru agent</TabsTrigger>
+                <TabsList aria-label="Navigare documente" className="grid h-auto w-full grid-cols-3 p-1">
+                  <TabsTrigger id="document-overview-tab" aria-controls={section === 'generate' ? 'document-tools' : 'document-overview'} value="overview" onClick={() => navigateSection('overview')} className="min-h-11 whitespace-normal text-xs sm:text-sm">1. De făcut</TabsTrigger>
+                  <TabsTrigger id="document-files-tab" aria-controls={section === 'upload' ? 'document-tools' : 'document-archive'} value="files" onClick={() => navigateSection('files')} className="min-h-11 whitespace-normal text-xs sm:text-sm">2. Fișiere &amp; Semnături ({documents.length})</TabsTrigger>
+                  <TabsTrigger id="document-requests-tab" aria-controls="document-tools" value="requests" onClick={() => navigateSection('requests')} className="min-h-11 whitespace-normal text-xs sm:text-sm">3. Date pentru agent</TabsTrigger>
                 </TabsList>
               </Tabs>
 
               {section === 'overview' && <section id="document-overview" role="tabpanel" aria-labelledby="document-overview-tab">
-                {flowSummary && <DocumentActionCenter summary={flowSummary} onPrimaryAction={handlePrimaryAction} primaryLabel={flowSummary.action.type === 'OPEN_TOOLS' && canGenerateDocuments && requests.length === 0 ? 'Alege documentul de pregătit' : undefined} />}
+                {flowSummary && (
+                  <DocumentActionCenter
+                    summary={flowSummary}
+                    onPrimaryAction={handlePrimaryAction}
+                    onOpenFiles={() => navigateSection('files')}
+                    onOpenRequests={() => navigateSection('requests')}
+                    onOpenUpload={canUploadDocuments ? () => setTool('upload') : undefined}
+                    primaryLabel={flowSummary.action.type === 'OPEN_TOOLS' && canGenerateDocuments && requests.length === 0 ? 'Alege documentul de pregătit' : undefined}
+                  />
+                )}
                 {readDealContext() && <Button variant="link" className="mb-5 h-auto p-0" onClick={() => handleQuickAction('deal-room')}>Înapoi la tranzacție</Button>}
-                {canGenerateDocuments && !(flowSummary?.action.type === 'OPEN_TOOLS' && requests.length === 0) && !selectedWorkspaceClosed && !documentsLoading && !requestsLoading && !loadError && <Button variant="outline" onClick={() => setTool('generate')}>Pregătește un document</Button>}
+                {canGenerateDocuments && !(flowSummary?.action.type === 'OPEN_TOOLS' && requests.length === 0) && !selectedWorkspaceClosed && !documentsLoading && !requestsLoading && !loadError && <Button variant="outline" onClick={() => setTool('generate')}>Pregătește un document legal (PDF)</Button>}
               </section>}
 
               {tool && !selectedWorkspaceClosed && !documentsLoading && !requestsLoading && !loadError && <section aria-label={tool === 'upload' ? 'Încarcă un fișier' : tool === 'generate' ? 'Pregătește un document' : 'Date pentru agent'}>
@@ -710,13 +866,58 @@ export function DocumentePage() {
             {tool === 'generate' && !canGenerateDocuments && <p className="text-sm text-muted-foreground">Agentul pregătește documentele. Tu poți completa informațiile din secțiunea „Date pentru agent”.</p>}
 
             {selectedViewing && canGenerateDocuments && tool === 'generate' && (
-              <LegalDocumentChooser
-                viewingStatus={selectedViewing.status}
-                isAgent={profile.role === 'AGENT'}
-                missingRequestRoles={missingRequestRoles}
-                activeRequestsForKind={activeRequestsForKind}
-                onOpenBuilder={(kind) => void handleOpenBuilder(kind)}
-              />
+              <div className="space-y-5 mb-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Ce document pregătești?</CardTitle>
+                    <CardDescription>Datele verificate sunt reutilizate; alegi doar documentul necesar etapei.</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {LEGAL_DOCUMENT_ORDER.map((kind) => {
+                      const definition = getLegalDocumentDefinition(kind)
+                      const viewingReportBlocked = kind === 'viewing_report'
+                        && selectedViewing.status !== 'completed'
+                      const missingRoles = missingRequestRoles(kind)
+                      const requestBlocked = profile.role === 'AGENT' && missingRoles.length > 0
+                      const blocked = viewingReportBlocked || requestBlocked
+                      const readyRequests = activeRequestsForKind(kind)
+                      return (
+                        <Button
+                          key={kind}
+                          variant="outline"
+                          className="h-auto min-h-20 py-4 justify-start gap-3 whitespace-normal"
+                          onClick={() => void handleOpenBuilder(kind)}
+                          disabled={blocked}
+                        >
+                          {kind === 'viewing_report'
+                            ? <FileCheck2 className="h-5 w-5 shrink-0 text-primary" />
+                            : <FileSignature className="h-5 w-5 shrink-0 text-primary" />}
+                          <span className="text-left">
+                            <span className="block font-medium">{definition.shortTitle}</span>
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {viewingReportBlocked
+                                ? 'Disponibilă numai după confirmarea prezenței și finalizarea vizionării.'
+                                : requestBlocked
+                                  ? `Așteaptă datele de la: ${missingRoles.map((role) => role === 'CLIENT' ? 'client' : 'proprietar').join(' și ')}.`
+                                  : readyRequests.length > 0
+                                    ? 'Datele participanților sunt pregătite pentru verificare.'
+                                    : definition.description}
+                            </span>
+                          </span>
+                        </Button>
+                      )
+                    })}
+                  </CardContent>
+                </Card>
+
+                <Alert>
+                  <ShieldCheck className="h-4 w-4" />
+                  <AlertTitle>Nivelul semnăturii este impus de șablon</AlertTitle>
+                  <AlertDescription>
+                    Fișa de vizionare poate utiliza semnătura simplă auditată. Contractele și documentele cu obligații financiare rămân blocate pentru semnătură avansată sau calificată.
+                  </AlertDescription>
+                </Alert>
+              </div>
             )}
 
             {selectedViewing && canUploadDocuments && tool === 'upload' && (
@@ -739,8 +940,8 @@ export function DocumentePage() {
               </section>}
               {tool && selectedWorkspaceClosed && <p id="document-tools" role="tabpanel" aria-labelledby="document-requests-tab" className="text-sm text-muted-foreground">Dosar închis. Poți consulta documentele din secțiunea Fișiere.</p>}
 
-            {section === 'files' && <section id="document-archive" role="tabpanel" aria-labelledby="document-files-tab">
-              {!selectedWorkspaceClosed && !documentsLoading && !requestsLoading && !loadError && <Button className="mb-5" onClick={() => setTool('upload')}>Încarcă un fișier</Button>}
+            {(section === 'files' || section === 'upload') && <section id="document-archive" role="tabpanel" aria-labelledby="document-files-tab">
+              {!selectedWorkspaceClosed && !documentsLoading && !requestsLoading && !loadError && section !== 'upload' && <Button className="mb-5" onClick={() => setTool('upload')}>Încarcă un fișier</Button>}
             <Card className="scroll-mt-24">
               <CardHeader>
                 <h2 className="text-base font-semibold">Documentele dosarului</h2>
@@ -803,22 +1004,13 @@ export function DocumentePage() {
                 )}
               </CardContent>
             </Card>
-            {!documentsLoading && !loadError && (
-              <DocumentVaultPanel
-                documents={documents}
-                currentUserId={user.id}
-                readOnly={selectedWorkspaceClosed}
-                onReplace={handleReplaceDocument}
-                onChanged={() => refreshDocuments(selectedViewing.id)}
-              />
-            )}
             </section>}
             </>}
           </>
         )}
       </PageContainer>
 
-      {user && profile && selectedViewing && !selectedWorkspaceClosed && requestKind && (profile.role === 'CLIENT' || profile.role === 'OWNER') && (
+      {user && profile && selectedViewing && !selectedWorkspaceClosed && (profile.role === 'CLIENT' || profile.role === 'OWNER') && (
         <LegalDocumentRequestDialog
           kind={requestKind}
           role={profile.role}
@@ -836,7 +1028,7 @@ export function DocumentePage() {
         />
       )}
 
-      {user && selectedViewing && !selectedWorkspaceClosed && canGenerateDocuments && builderKind && (
+      {user && selectedViewing && !selectedWorkspaceClosed && canGenerateDocuments && (
         <LegalDocumentBuilderDialog
           kind={builderKind}
           user={user}
@@ -857,7 +1049,6 @@ export function DocumentePage() {
         />
       )}
 
-      {previewDoc ? (
       <DocumentPreviewModal
         document={previewDoc}
         signedUrl={previewUrl}
@@ -871,18 +1062,24 @@ export function DocumentePage() {
         } : undefined}
         onDownload={() => previewDoc && void handleDownload(previewDoc)}
       />
-      ) : null}
 
-      <SigningConfirmDialog
-        signing={signing}
-        name={signatureName}
-        accepted={signatureAccepted}
-        busy={signingBusy}
-        onNameChange={setSignatureName}
-        onAcceptedChange={setSignatureAccepted}
-        onClose={() => setSigning(null)}
-        onConfirm={() => void handleSign()}
-      />
+      <Dialog open={Boolean(signing)} onOpenChange={(open) => !open && !signingBusy && setSigning(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirmă semnătura electronică</DialogTitle>
+            <DialogDescription>{signing?.document.title}</DialogDescription>
+          </DialogHeader>
+          <SignatureCapture
+            key={signing?.signer.id ?? 'none'}
+            defaultName={signatureName}
+            documentTitle={signing?.document.title}
+            documentChecksum={signing?.document.checksum}
+            busy={signingBusy}
+            onCancel={() => setSigning(null)}
+            onConfirm={handleSignCapture}
+          />
+        </DialogContent>
+      </Dialog>
     </PageShell>
   )
 }

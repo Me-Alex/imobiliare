@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
 
   // Get client IP and user agent for audit
   const forwarded = request.headers.get('x-forwarded-for')
-  const ipAddress = forwarded ? forwarded.split(',')[0]?.trim() || null : null
+  const ipAddress = forwarded ? forwarded.split(',')[0].trim() : null
   const userAgent = request.headers.get('user-agent') || null
 
   try {

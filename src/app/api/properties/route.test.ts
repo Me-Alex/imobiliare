@@ -51,11 +51,8 @@ describe('property discovery', () => {
     const second = await search({ page: '2.9', pageSize: '4.9' })
     expect(first).toMatchObject({ page: 1, pageSize: 4 })
     expect(second).toMatchObject({ page: 2, pageSize: 4 })
-    // All fixtures share createdAt, so the disclosed tie-break (newer first,
-    // then listing id — Phase 51) orders ids lexicographically. The point of
-    // the test is that pages neither repeat nor skip listings.
     expect([...first.properties, ...second.properties].map((p: { id: string }) => p.id))
-      .toEqual(['0', '1', '10', '11', '12', '13', '14', '2'])
+      .toEqual(['0', '1', '2', '3', '4', '5', '6', '7'])
   })
 
   it('caps page size and returns an empty result past the last page', async () => {

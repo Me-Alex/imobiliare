@@ -3,7 +3,6 @@ import {
   canSubmitDealOffer, getActiveDealOffer, getAllowedDealOfferActions, getDealActor, getDealRequirementState,
   getDealStageGate, relationOne, type DealRoom,
 } from '@/lib/transaction-workspace'
-import { isOfferExpiredByClock } from '@/lib/offer-workflow'
 
 export type ProcessPhase = 'viewing' | 'decision' | 'negotiation' | 'contract' | 'closed'
 export type ProcessTarget = 'viewings' | 'offers' | 'documents' | 'next' | 'activity'
@@ -68,11 +67,10 @@ export function getTransactionProcess(room: DealRoom, role: AccountRole, userId:
     .filter(appointment => appointment && ['COMPLETED', 'DONE'].includes(appointment.status))
     .sort((a, b) => +(new Date(b!.completed_at || b!.start_at || b!.requested_at)) - +(new Date(a!.completed_at || a!.start_at || a!.requested_at)))[0]
   if (offer || completed?.would_proceed === true || offers.length > 0) {
-    const expired = Boolean(offer && isOfferExpiredByClock(offer))
-    const canRespond = canSubmitDealOffer(roomActor, offer) || Boolean(offer && getAllowedDealOfferActions(offer, role, userId, room).some(action => action !== 'WITHDRAWN' && action !== 'EXPIRED'))
+    const canRespond = canSubmitDealOffer(roomActor, offer) || Boolean(offer && getAllowedDealOfferActions(offer, role, userId, room).some(action => action !== 'WITHDRAWN'))
     const actor = offer ? offer.offer_kind === 'COUNTER_OFFER' ? 'Clientul' : 'Proprietarul sau agentul' : 'Clientul'
-    return result('negotiation', expired ? 'Oferta curentă a expirat' : offer ? canRespond ? 'Răspunde la oferta curentă' : 'Oferta așteaptă un răspuns' : 'Următorul pas este oferta',
-      expired ? 'Termenul de valabilitate a trecut, deci oferta nu mai poate fi acceptată. Marcheaz-o expirată sau trimite o ofertă nouă.' : offer ? 'Consultă suma și condițiile. Negocierea continuă după răspunsul celeilalte părți.' : 'Clientul propune suma și condițiile. Proprietarul poate accepta sau răspunde cu o contraofertă.',
+    return result('negotiation', offer ? canRespond ? 'Răspunde la oferta curentă' : 'Oferta așteaptă un răspuns' : 'Următorul pas este oferta',
+      offer ? 'Consultă suma și condițiile. Negocierea continuă după răspunsul celeilalte părți.' : 'Clientul propune suma și condițiile. Proprietarul poate accepta sau răspunde cu o contraofertă.',
       canRespond ? 'Tu' : actor, canRespond, 'offers', canRespond ? offer ? 'Răspunde la ofertă' : 'Pregătește oferta' : 'Consultă negocierea')
   }
   if (completed) {

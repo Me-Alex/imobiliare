@@ -81,15 +81,6 @@ export interface PublishedPropertyQualityRecommendation {
   priority: PublishedPropertyQualityPriority
 }
 
-export interface PublishedPropertyQualityCriterion {
-  id: string
-  label: string
-  passed: boolean
-  /** What to do when the criterion is missing. */
-  fixTitle: string
-  fixDescription: string
-}
-
 export interface PublishedPropertyQuality {
   score: number
   label: string
@@ -97,11 +88,6 @@ export interface PublishedPropertyQuality {
   recommendations: PublishedPropertyQualityRecommendation[]
   strengths: string[]
   nextAction: string | null
-  /**
-   * The transparent rubric behind `score`: every criterion, pass or
-   * missing. All criteria weigh equally; score is the share passed.
-   */
-  criteria: PublishedPropertyQualityCriterion[]
 }
 
 export interface PublishedPropertyQualityInput {
@@ -194,17 +180,7 @@ function isLandType(value: unknown) {
 }
 
 function hasCoordinates(lat: unknown, lng: unknown) {
-  // Phase 43: null/'' must not pass — Number(null) is 0, which used to
-  // score listings without a pin as having one. Exactly 0,0 is the
-  // unset sentinel, and out-of-range values are not a real pin.
-  const present = (value: unknown) =>
-    (typeof value === 'number' && Number.isFinite(value))
-    || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
-  if (!present(lat) || !present(lng)) return false
-  const latNumber = Number(lat)
-  const lngNumber = Number(lng)
-  if (latNumber === 0 && lngNumber === 0) return false
-  return latNumber >= -90 && latNumber <= 90 && lngNumber >= -180 && lngNumber <= 180
+  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))
 }
 
 function isActiveVirtualTour(value: unknown): boolean {
@@ -418,7 +394,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
   const checks = [
     {
       id: 'title-depth',
-      label: 'Titlu specific (20+ caractere)',
       passed: title.length >= 20,
       title: 'Fă titlul mai specific',
       description: 'Include zona, numărul de camere și avantajul principal.',
@@ -427,7 +402,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'description-depth',
-      label: 'Descriere detaliată (180+ caractere)',
       passed: description.length >= 180,
       title: 'Extinde descrierea',
       description: 'Adaugă compartimentarea, finisajele, vecinătățile și motivul pentru care merită văzută proprietatea.',
@@ -436,7 +410,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'price-area',
-      label: 'Preț și suprafață completate',
       passed: positiveNumber(input.price) && positiveNumber(input.areaSqm ?? input.area_sqm),
       title: 'Completează prețul și suprafața',
       description: 'Prețul pe metru pătrat și comparația cu piața depind de aceste două câmpuri.',
@@ -445,7 +418,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'rooms',
-      label: 'Număr de camere',
       passed: isLand || positiveNumber(input.rooms),
       title: 'Completează numărul de camere',
       description: 'Clienții filtrează frecvent după camere, iar lipsa lor scade calitatea lead-urilor.',
@@ -454,7 +426,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'location',
-      label: 'Adresă și zonă',
       passed: Boolean(firstText(input.address) && firstText(input.zone, input.city)),
       title: 'Clarifică localizarea',
       description: 'Adaugă adresa și zona ca agentul și clientul să lucreze cu același context.',
@@ -463,7 +434,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'map-pin',
-      label: 'Pin pe hartă',
       passed: hasCoordinates(input.lat, input.lng),
       title: 'Confirmă pinul pe hartă',
       description: 'Pinul ajută căutarea pe hartă și reduce întrebările despre localizare.',
@@ -472,7 +442,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'cover-photo',
-      label: 'Fotografie de copertă',
       passed: Boolean(cover),
       title: 'Adaugă o fotografie de copertă',
       description: 'Anunțurile fără imagine principală par incomplete în lista de proprietăți.',
@@ -481,7 +450,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'gallery-depth',
-      label: 'Minimum 5 fotografii',
       passed: galleryUrls.length >= 5,
       title: 'Adaugă minimum 5 fotografii',
       description: 'Include camerele principale, bucătăria, baia și exteriorul sau vederea.',
@@ -490,7 +458,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'amenities',
-      label: 'Minimum 4 facilități',
       passed: amenities.length >= 4,
       title: 'Adaugă facilitățile principale',
       description: 'Bifează dotările care diferențiază proprietatea: parcare, lift, centrală, balcon, mobilare sau eficiență energetică.',
@@ -499,7 +466,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'year-built',
-      label: 'Anul construcției',
       passed: isLand || positiveNumber(input.yearBuilt ?? input.year_built),
       title: 'Completează anul construcției',
       description: 'Anul construcției ajută la compararea corectă cu proprietăți similare.',
@@ -508,7 +474,6 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     },
     {
       id: 'virtual-tour',
-      label: 'Tur virtual activ',
       passed: hasTour,
       title: 'Adaugă sau finalizează turul virtual',
       description: 'Turul virtual filtrează clienții mai bine înainte de vizionare și reduce vizionările nepotrivite.',
@@ -533,12 +498,5 @@ export function getPublishedPropertyQuality(input: PublishedPropertyQualityInput
     recommendations,
     strengths: checks.filter((check) => check.passed).slice(0, 4).map((check) => check.strength),
     nextAction: recommendations[0]?.title ?? null,
-    criteria: checks.map((check) => ({
-      id: check.id,
-      label: check.label,
-      passed: check.passed,
-      fixTitle: check.title,
-      fixDescription: check.description,
-    })),
   }
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   Search,
   Filter,
@@ -54,13 +55,17 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <label htmlFor="document-search-input" className="sr-only">
+            Caută documente după titlu sau nume fișier
+          </label>
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <Input
-            aria-label="Caută documente după titlu sau nume fișier"
+            id="document-search-input"
+            aria-label="Caută documente"
             placeholder="Caută după titlu sau nume fișier..."
             value={filter.search}
             onChange={(e) => onFilterChange({ ...filter, search: e.target.value })}
-            className="pl-9"
+            className="pl-9 pr-9"
           />
           {filter.search && (
             <button
@@ -69,16 +74,22 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
               onClick={() => onFilterChange({ ...filter, search: '' })}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="relative" aria-label={activeFilterCount > 0 ? `Filtrează documentele (${activeFilterCount} filtre active)` : 'Filtrează documentele'}>
-              <Filter className="h-4 w-4" />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="relative"
+              aria-label={activeFilterCount > 0 ? `Filtrează documentele (${activeFilterCount} filtre active)` : 'Filtrează documentele'}
+            >
+              <Filter className="h-4 w-4" aria-hidden="true" />
               {activeFilterCount > 0 && (
-                <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] text-primary-foreground flex items-center justify-center">
+                <span aria-hidden="true" className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-primary text-[10px] text-primary-foreground flex items-center justify-center">
                   {activeFilterCount}
                 </span>
               )}
@@ -97,7 +108,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                 }}
                 className="flex items-center justify-between"
               >
-                <span>{(DOC_TYPE_LABELS as Record<string, string>)[type] ?? type}</span>
+                <span>{DOC_TYPE_LABELS[type] ?? type}</span>
                 {filter.types.has(type) && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
               </DropdownMenuItem>
             ))}
@@ -136,8 +147,14 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
         </DropdownMenu>
       </div>
 
-      {activeFilterCount > 0 && (
-          <div className="animate-fade-in flex flex-wrap gap-1.5">
+      <AnimatePresence>
+        {activeFilterCount > 0 && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="flex flex-wrap gap-1.5"
+          >
             {Array.from(filter.types).map((type) => (
               <Badge
                 key={type}
@@ -149,7 +166,7 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                   onFilterChange({ ...filter, types: next })
                 }}
               >
-                {(DOC_TYPE_LABELS as Record<string, string>)[type] ?? type}
+                {DOC_TYPE_LABELS[type] ?? type}
                 <X className="h-3 w-3" />
               </Badge>
             ))}
@@ -171,8 +188,9 @@ export function DocumentSearchBar({ documents, filter, onFilterChange }: Documen
                 </Badge>
               )
             })}
-          </div>
+          </motion.div>
         )}
+      </AnimatePresence>
     </div>
   )
 }

@@ -1,626 +1,527 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
-  CalendarDays, CalendarOff, Clock, Loader2, Plus, Trash2, Users,
+  CalendarDays, Clock, Plus, Trash2, CalendarRange,
+  Users, CheckCircle2, Lock, CalendarPlus, ChevronDown, ChevronUp,
 } from 'lucide-react'
-import { toast } from 'sonner'
-
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent } from '@/components/ui/card'
+import { Separator } from '@/components/ui/separator'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { loadFromLS, saveToLS, generateId } from '@/lib/storage'
+import { DEFAULT_STAFF, LS_KEYS, MONTH_NAMES_FULL } from '@/lib/constants'
+import type { StaffMember, AvailabilitySlot } from '@/lib/types'
+import { toast } from 'sonner'
+import { cn, formatDateRO, getWeekdayRO, isDatePast, isToday, toDateString, getNextMonday } from '@/lib/utils'
 import { PageHero } from '@/components/layout/page-hero'
-import { PageState } from '@/components/ui/page-state'
 import { useAuth } from '@/contexts/auth-context'
-import { DAY_NAMES_FULL } from '@/lib/constants'
 import { supabase } from '@/lib/supabase'
-import {
-  bucharestDateOf,
-  bucharestTimeZoneLabel,
-  isAvailabilityMissingError,
-} from '@/lib/viewing-availability'
-import {
-  CalendarFeedPanel,
-  RecurringExceptionsPanel,
-} from '@/components/staff/availability-depth-panels'
-import { cn, formatDateRO } from '@/lib/utils'
 
-interface AgentOption {
+const LS_VIZIONARI = LS_KEYS.VIZIONARI
+
+function toStaffMember(row: {
   id: string
-  name: string
-  role: string
+  email?: string | null
+  full_name?: string | null
+  name?: string | null
+  phone?: string | null
+  is_active?: boolean | null
+}): StaffMember {
+  const name = row.full_name || row.name || row.email?.split('@')[0] || 'Agent HQS'
+  const avatarInitials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || 'AH'
+
+  return {
+    id: row.id,
+    name,
+    email: row.email || '',
+    phone: row.phone || '',
+    role: 'Agent Imobiliar',
+    avatarInitials,
+    isActive: row.is_active !== false,
+  }
 }
 
-interface WindowRow {
-  id: string
-  agent_id: string
-  weekday: number
-  start_time: string
-  end_time: string
-  slot_minutes: number
-  buffer_minutes: number
-  is_active: boolean
-}
-
-interface ExceptionRow {
-  id: string
-  agent_id: string
-  exception_date: string
-  is_off: boolean
-  start_time: string | null
-  end_time: string | null
-  slot_minutes: number
-  buffer_minutes: number
-}
-
-function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2)
-    .map((part) => part[0]?.toUpperCase()).join('') || 'AH'
-}
-
-function hhmm(time: string): string {
-  return time.slice(0, 5)
-}
-
-/**
- * Agent availability editor (Phase 7 slice 7).
- *
- * Weekly windows + date exceptions in Supabase
- * (agent_availability_windows / _exceptions, migration
- * 20261229030000). Agents edit their own; admins edit anyone's.
- * Before the migration is applied this page says so and saves
- * nothing — the old localStorage slots never reached clients.
- */
 export function DisponibilitateStaffPage() {
   const { profile } = useAuth()
-  const [adminAgents, setAdminAgents] = useState<AgentOption[]>([])
-  const [pickedAgentId, setSelectedAgentId] = useState<string | null>(null)
-  const [windows, setWindows] = useState<WindowRow[]>([])
-  const [exceptions, setExceptions] = useState<ExceptionRow[]>([])
-  const [loadState, setLoadState] = useState<'ready' | 'migration-pending' | 'error' | null>(null)
-  const [loadedFor, setLoadedFor] = useState<string | null>(null)
-  const [errorMessage, setErrorMessage] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const [weekday, setWeekday] = useState(1)
+  const [slots, setSlots] = useState<AvailabilitySlot[]>(() => {
+    if (typeof window === 'undefined') return []
+    return loadFromLS<AvailabilitySlot[]>(LS_KEYS.STAFF_AVAILABILITY, [])
+  })
+  const [databaseAgents, setDatabaseAgents] = useState<StaffMember[]>([])
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(DEFAULT_STAFF[0].id)
+  const [date, setDate] = useState('')
   const [startTime, setStartTime] = useState('09:00')
   const [endTime, setEndTime] = useState('17:00')
-  const [slotMinutes, setSlotMinutes] = useState(60)
-  const [bufferMinutes, setBufferMinutes] = useState(0)
-
-  const [exceptionDate, setExceptionDate] = useState('')
-  const [exceptionKind, setExceptionKind] = useState<'off' | 'extra'>('off')
-  const [exceptionStart, setExceptionStart] = useState('10:00')
-  const [exceptionEnd, setExceptionEnd] = useState('14:00')
-
-  const isAdmin = profile?.role === 'ADMIN'
-  const isAgent = profile?.role === 'AGENT'
-
-  const agents = useMemo<AgentOption[]>(() => {
-    if (isAgent && profile) {
-      return [{ id: profile.id, name: profile.fullName, role: profile.role }]
-    }
-    return adminAgents
-  }, [adminAgents, isAgent, profile])
-  const selectedAgentId = pickedAgentId ?? agents[0]?.id ?? null
-  const state = loadState && loadedFor === selectedAgentId ? loadState : 'loading'
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set())
+  const [mounted] = useState(() => typeof window !== 'undefined')
 
   useEffect(() => {
-    if (!profile || !isAdmin) return
+    if (profile?.role !== 'ADMIN') return
+
     let cancelled = false
     void supabase
       .from('profiles')
-      .select('id,full_name,name,role')
-      .in('role', ['AGENT', 'ADMIN'])
+      .select('id,email,name,full_name,phone,is_active')
+      .eq('role', 'AGENT')
       .eq('is_active', true)
       .order('full_name')
       .then(({ data, error }) => {
-        if (cancelled) return
-        if (error) {
-          setLoadState('error')
-          setErrorMessage(error.message)
-          return
-        }
-        const rows = (data ?? []).map((row) => ({
-          id: row.id as string,
-          name: (row.full_name as string) || (row.name as string) || 'Agent HQS',
-          role: row.role as string,
-        }))
-        setAdminAgents(rows)
+        if (cancelled || error) return
+        setDatabaseAgents((data || []).map((row) => toStaffMember(row)))
       })
+
     return () => { cancelled = true }
-  }, [isAdmin, isAgent, profile])
+  }, [profile])
 
-  const fetchAvailability = useCallback(async (agentId: string) => {
-    const [windowsResult, exceptionsResult] = await Promise.all([
-      supabase
-        .from('agent_availability_windows')
-        .select('id,agent_id,weekday,start_time,end_time,slot_minutes,buffer_minutes,is_active')
-        .eq('agent_id', agentId)
-        .order('weekday')
-        .order('start_time'),
-      supabase
-        .from('agent_availability_exceptions')
-        .select('id,agent_id,exception_date,is_off,start_time,end_time,slot_minutes,buffer_minutes')
-        .eq('agent_id', agentId)
-        .gte('exception_date', new Date().toISOString().slice(0, 10))
-        .order('exception_date'),
-    ])
-    return { windowsResult, exceptionsResult }
-  }, [])
-
-  const applyAvailability = useCallback((
-    agentId: string,
-    result: Awaited<ReturnType<typeof fetchAvailability>>,
-  ) => {
-    const error = result.windowsResult.error ?? result.exceptionsResult.error
-    if (error) {
-      setLoadState(isAvailabilityMissingError(error) ? 'migration-pending' : 'error')
-      setErrorMessage(error.message)
-      setLoadedFor(agentId)
-      return
+  const staffMembers = useMemo(() => {
+    if (profile?.role === 'AGENT') {
+      return [toStaffMember({
+        id: profile.id,
+        email: profile.email,
+        full_name: profile.fullName,
+        phone: profile.phone,
+        is_active: profile.isActive,
+      })]
     }
-    setWindows((result.windowsResult.data ?? []) as WindowRow[])
-    setExceptions((result.exceptionsResult.data ?? []) as ExceptionRow[])
-    setLoadState('ready')
-    setLoadedFor(agentId)
+    if (profile?.role === 'ADMIN') {
+      return [...databaseAgents, ...DEFAULT_STAFF].filter(
+        (staff, index, all) => all.findIndex((candidate) => candidate.id === staff.id) === index,
+      )
+    }
+    return DEFAULT_STAFF
+  }, [databaseAgents, profile])
+
+  const activeSelectedStaffId = staffMembers.some((staff) => staff.id === selectedStaffId)
+    ? selectedStaffId
+    : staffMembers[0]?.id || DEFAULT_STAFF[0].id
+
+  // Persist slots
+  const persistSlots = useCallback((newSlots: AvailabilitySlot[]) => {
+    setSlots(newSlots)
+    saveToLS(LS_KEYS.STAFF_AVAILABILITY, newSlots)
   }, [])
 
-  const load = useCallback(async (agentId: string) => {
-    applyAvailability(agentId, await fetchAvailability(agentId))
-  }, [applyAvailability, fetchAvailability])
-
-  useEffect(() => {
-    if (!selectedAgentId) return
-    let cancelled = false
-    void fetchAvailability(selectedAgentId).then((result) => {
-      if (!cancelled) applyAvailability(selectedAgentId, result)
-    })
-    return () => { cancelled = true }
-  }, [applyAvailability, fetchAvailability, selectedAgentId])
-
-  const selectedAgent = useMemo(
-    () => agents.find((agent) => agent.id === selectedAgentId) ?? null,
-    [agents, selectedAgentId],
+  // Filter slots for selected staff
+  const staffSlots = useMemo(
+    () => slots.filter((s) => s.staffId === activeSelectedStaffId),
+    [slots, activeSelectedStaffId],
   )
 
-  const addWindow = async () => {
-    if (!selectedAgentId) return
-    if (startTime >= endTime) {
-      toast.error('Ora de sfârșit trebuie să fie după ora de început.')
-      return
-    }
-    setSaving(true)
-    const { error } = await supabase.from('agent_availability_windows').insert({
-      agent_id: selectedAgentId,
-      weekday,
-      start_time: startTime,
-      end_time: endTime,
-      slot_minutes: slotMinutes,
-      buffer_minutes: bufferMinutes,
+  // Group slots by date, sorted ascending
+  const groupedSlots = useMemo(() => {
+    const groups: Record<string, AvailabilitySlot[]> = {}
+    staffSlots.forEach((slot) => {
+      if (!groups[slot.date]) groups[slot.date] = []
+      groups[slot.date].push(slot)
     })
-    setSaving(false)
-    if (error) {
-      toast.error('Intervalul nu a putut fi salvat.', { description: error.message })
-      return
-    }
-    toast.success('Interval săptămânal salvat.')
-    void load(selectedAgentId)
-  }
+    // Sort within each group by startTime
+    Object.values(groups).forEach((arr) => arr.sort((a, b) => a.startTime.localeCompare(b.startTime)))
+    // Return sorted by date
+    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b))
+  }, [staffSlots])
 
-  const addWeekdays = async () => {
-    if (!selectedAgentId) return
-    if (startTime >= endTime) {
-      toast.error('Ora de sfârșit trebuie să fie după ora de început.')
-      return
-    }
-    setSaving(true)
-    const { error } = await supabase.from('agent_availability_windows').upsert(
-      [1, 2, 3, 4, 5].map((day) => ({
-        agent_id: selectedAgentId,
-        weekday: day,
-        start_time: startTime,
-        end_time: endTime,
-        slot_minutes: slotMinutes,
-        buffer_minutes: bufferMinutes,
-      })),
-      { onConflict: 'agent_id,weekday,start_time,end_time', ignoreDuplicates: true },
-    )
-    setSaving(false)
-    if (error) {
-      toast.error('Intervalele nu au putut fi salvate.', { description: error.message })
-      return
-    }
-    toast.success('Program Luni–Vineri salvat.')
-    void load(selectedAgentId)
-  }
-
-  const deleteWindow = async (id: string) => {
-    if (!selectedAgentId) return
-    const { error } = await supabase
-      .from('agent_availability_windows')
-      .delete()
-      .eq('id', id)
-    if (error) {
-      toast.error('Intervalul nu a putut fi șters.', { description: error.message })
-      return
-    }
-    void load(selectedAgentId)
-  }
-
-  const addException = async () => {
-    if (!selectedAgentId || !exceptionDate) {
-      toast.error('Alege o dată.')
-      return
-    }
-    if (exceptionKind === 'extra' && exceptionStart >= exceptionEnd) {
-      toast.error('Ora de sfârșit trebuie să fie după ora de început.')
-      return
-    }
-    setSaving(true)
-    const { error } = await supabase.from('agent_availability_exceptions').insert({
-      agent_id: selectedAgentId,
-      exception_date: exceptionDate,
-      is_off: exceptionKind === 'off',
-      start_time: exceptionKind === 'extra' ? exceptionStart : null,
-      end_time: exceptionKind === 'extra' ? exceptionEnd : null,
-      slot_minutes: slotMinutes,
-      buffer_minutes: bufferMinutes,
+  const toggleDateExpanded = (dateStr: string) => {
+    setExpandedDates((prev) => {
+      const next = new Set(prev)
+      if (next.has(dateStr)) next.delete(dateStr)
+      else next.add(dateStr)
+      return next
     })
-    setSaving(false)
-    if (error) {
-      toast.error('Excepția nu a putut fi salvată.', { description: error.message })
-      return
-    }
-    toast.success(exceptionKind === 'off' ? 'Zi liberă salvată.' : 'Interval suplimentar salvat.')
-    setExceptionDate('')
-    void load(selectedAgentId)
   }
 
-  const deleteException = async (id: string) => {
-    if (!selectedAgentId) return
-    const { error } = await supabase
-      .from('agent_availability_exceptions')
-      .delete()
-      .eq('id', id)
-    if (error) {
-      toast.error('Excepția nu a putut fi ștearsă.', { description: error.message })
+  // Get today as YYYY-MM-DD
+  const todayStr = toDateString(new Date())
+
+  // Add a single slot
+  const handleAddSlot = () => {
+    if (!date) {
+      toast.error('Selecteaza o data')
       return
     }
-    void load(selectedAgentId)
+    if (!startTime || !endTime) {
+      toast.error('Selecteaza orele de inceput si sfarsit')
+      return
+    }
+    if (startTime >= endTime) {
+      toast.error('Ora de sfarsit trebuie sa fie dupa ora de inceput')
+      return
+    }
+
+    const newSlot: AvailabilitySlot = {
+      id: generateId(),
+      staffId: activeSelectedStaffId,
+      date,
+      startTime,
+      endTime,
+      isBooked: false,
+      bookedBy: null,
+      bookedByName: null,
+    }
+
+    persistSlots([...slots, newSlot])
+    toast.success('Slot adaugat cu succes!')
+    setDate('')
   }
 
-  if (profile && !isAgent && !isAdmin) {
-    return (
-      <>
-        <PageHero
-          icon={CalendarDays}
-          title="Disponibilitatea echipei"
-          description="Doar agenții și administratorii își publică disponibilitatea."
-        />
-        <section className="py-6">
-          <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-            <PageState
-              tone="neutral"
-              title="Acces restricționat"
-              description="Contul tău nu are rol de agent sau administrator."
-            />
-          </div>
-        </section>
-      </>
+  // Bulk add for next week Mon-Fri
+  const handleBulkAddWeek = () => {
+    const monday = getNextMonday()
+    const newSlots: AvailabilitySlot[] = []
+
+    for (let i = 0; i < 5; i++) {
+      const d = new Date(monday)
+      d.setDate(d.getDate() + i)
+      const dateStr = toDateString(d)
+
+      // Check if slot already exists for this staff+date+time
+      const exists = slots.some(
+        (s) => s.staffId === activeSelectedStaffId && s.date === dateStr && s.startTime === '09:00' && s.endTime === '17:00',
+      )
+      if (!exists) {
+        newSlots.push({
+          id: generateId(),
+          staffId: activeSelectedStaffId,
+          date: dateStr,
+          startTime: '09:00',
+          endTime: '17:00',
+          isBooked: false,
+          bookedBy: null,
+          bookedByName: null,
+        })
+      }
+    }
+
+    if (newSlots.length === 0) {
+      toast.info('Toate sloturile pentru saptamana viitoare exista deja')
+      return
+    }
+
+    persistSlots([...slots, ...newSlots])
+    toast.success(`${newSlots.length} sloturi adaugate pentru saptamana viitoare!`)
+  }
+
+  // Delete a slot
+  const handleDeleteSlot = (slot: AvailabilitySlot) => {
+    if (slot.isBooked) {
+      toast.error('Acest slot este rezervat si nu poate fi sters')
+      return
+    }
+
+    // Check if any vizionare references this slot
+    const vizionari = loadFromLS(LS_VIZIONARI, [])
+    const isReferenced = (vizionari as Array<{ staffId: string; date: string; startTime: string; endTime: string }>).some(
+      (v) => v.staffId === slot.staffId && v.date === slot.date && v.startTime === slot.startTime && v.endTime === slot.endTime,
     )
+
+    if (isReferenced) {
+      toast.error('Exista o vizionare programata in acest interval')
+      return
+    }
+
+    const newSlots = slots.filter((s) => s.id !== slot.id)
+    persistSlots(newSlots)
+    toast.success('Slot sters')
   }
+
+  const selectedStaff = staffMembers.find((s) => s.id === activeSelectedStaffId) ?? staffMembers[0] ?? DEFAULT_STAFF[0]
+
+  if (!mounted) return null
 
   return (
     <>
       <PageHero
         icon={CalendarDays}
         title="Disponibilitatea echipei"
-        description={isAgent
-          ? 'Publică intervalele în care poți face vizionări. Clienții văd doar orele declarate aici.'
-          : 'Alege un coleg și gestionează intervalele publicate pentru vizionări.'}
+        description={profile?.role === 'AGENT'
+          ? 'Alege când ești disponibil pentru vizionări.'
+          : 'Alege un coleg și adaugă intervalele libere pentru vizionări.'}
         breadcrumb={[{ label: 'Acasa', page: 'acasa' }, { label: 'Disponibilitatea echipei' }]}
       />
 
+      {/* Main Content */}
       <section className="py-6">
-        <div className="mx-auto max-w-4xl space-y-8 px-4 sm:px-6 lg:px-8">
-          {isAdmin ? (
-            <div>
-              <Label className="mb-3 block text-sm font-medium text-muted-foreground">
-                <Users className="mr-1.5 inline h-4 w-4" aria-hidden="true" />
-                Alege un coleg
-              </Label>
-              {agents.length === 0 && state !== 'loading' ? (
-                <p className="text-sm text-muted-foreground">
-                  Nu există agenți activi în baza de date.
-                </p>
-              ) : (
-                <div className="flex gap-3 overflow-x-auto pb-2">
-                  {agents.map((agent) => (
-                    <button
-                      key={agent.id}
-                      type="button"
-                      onClick={() => setSelectedAgentId(agent.id)}
-                      aria-pressed={selectedAgentId === agent.id}
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+          {/* Staff Selector */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="mb-8"
+          >
+            <Label className="text-sm font-medium text-muted-foreground mb-3 block">
+              <Users className="h-4 w-4 inline mr-1.5" />
+              {profile?.role === 'AGENT' ? 'Profil agent' : 'Alege un coleg'}
+            </Label>
+            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
+              {staffMembers.filter((s) => s.isActive).map((staff) => (
+                <button
+                  key={staff.id}
+                  onClick={() => setSelectedStaffId(staff.id)}
+                  className={cn(
+                    'flex items-center gap-3 shrink-0 rounded-xl border-2 px-4 py-3 transition-all duration-200 hover:shadow-md',
+                    activeSelectedStaffId === staff.id
+                      ? 'border-primary bg-primary/5 shadow-sm'
+                      : 'border-border bg-card hover:border-primary/40',
+                  )}
+                >
+                  <Avatar className="h-10 w-10">
+                    <AvatarFallback
                       className={cn(
-                        'flex shrink-0 items-center gap-3 rounded-xl border-2 px-4 py-3 transition-colors',
-                        selectedAgentId === agent.id
-                          ? 'border-primary bg-primary/5'
-                          : 'border-border bg-card hover:border-primary/40',
+                        'text-sm font-semibold',
+                        activeSelectedStaffId === staff.id
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground',
                       )}
                     >
-                      <Avatar className="h-10 w-10">
-                        <AvatarFallback className={cn(
-                          'text-sm font-semibold',
-                          selectedAgentId === agent.id
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted text-muted-foreground',
-                        )}>
-                          {initials(agent.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-left">
-                        <span className="block text-sm font-medium leading-tight">{agent.name}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {agent.role === 'ADMIN' ? 'Administrator' : 'Agent imobiliar'}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                      {staff.avatarInitials}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="text-left">
+                    <p className="text-sm font-medium leading-tight">{staff.name}</p>
+                    <p className="text-xs text-muted-foreground">{staff.role}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+
+          {/* Add Availability Form */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+            className="glass-card rounded-xl p-6 mb-8"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <CalendarPlus className="h-5 w-5" />
                 </div>
-              )}
-            </div>
-          ) : null}
-
-          {state === 'migration-pending' ? (
-            <PageState
-              tone="neutral"
-              icon={CalendarOff}
-              title="Disponibilitatea nu este încă activată"
-              description="Migrarea bazei de date pentru disponibilitate (20261229030000) nu a fost aplicată. Până atunci clienții trimit cereri cu ora preferată, iar nimic nu se salvează local."
-            />
-          ) : state === 'error' ? (
-            <PageState
-              tone="error"
-              title="Disponibilitatea nu a putut fi încărcată"
-              description={errorMessage}
-              action={selectedAgentId
-                ? <Button onClick={() => void load(selectedAgentId)}>Reîncearcă</Button>
-                : undefined}
-            />
-          ) : state === 'loading' || !selectedAgent ? (
-            <div className="flex items-center gap-3 py-10 text-sm text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              Încărcăm disponibilitatea…
-            </div>
-          ) : (
-            <>
-              <div className="glass-card rounded-xl p-6">
-                <h2 className="text-lg font-semibold">
-                  Program săptămânal — {selectedAgent.name}
-                </h2>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Intervalele se repetă săptămânal, ora {bucharestTimeZoneLabel(bucharestDateOf(new Date()))}. Clienții pot cere
-                  o vizionare în aceste ore; cererea rămâne în așteptare până la confirmare.
-                </p>
-
-                {windows.length === 0 ? (
-                  <p className="mt-4 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-                    Niciun interval publicat. Clienții pot trimite doar cereri cu ora preferată.
+                <div>
+                  <h2 className="text-lg font-semibold">Adaugă un interval liber</h2>
+                  <p className="text-xs text-muted-foreground">
+                    pentru {selectedStaff.name}
                   </p>
-                ) : (
-                  <ul className="mt-4 space-y-2">
-                    {windows.map((window) => (
-                      <li
-                        key={window.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3"
-                      >
-                        <span className="flex items-center gap-3 text-sm">
-                          <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
-                          <span className="font-medium">
-                            {DAY_NAMES_FULL[window.weekday - 1]}
-                          </span>
-                          <span className="font-mono">
-                            {hhmm(window.start_time)} – {hhmm(window.end_time)}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            vizionări de {window.slot_minutes} min
-                            {window.buffer_minutes > 0
-                              ? `, pauză ${window.buffer_minutes} min`
-                              : ''}
-                          </span>
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void deleteWindow(window.id)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                          aria-label={`Șterge intervalul ${DAY_NAMES_FULL[window.weekday - 1]} ${hhmm(window.start_time)}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="window-weekday">Ziua</Label>
-                    <select
-                      id="window-weekday"
-                      value={weekday}
-                      onChange={(event) => setWeekday(Number(event.target.value))}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      {DAY_NAMES_FULL.map((day, index) => (
-                        <option key={day} value={index + 1}>{day}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="window-start">De la ora</Label>
-                    <Input
-                      id="window-start"
-                      type="time"
-                      value={startTime}
-                      onChange={(event) => setStartTime(event.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="window-end">Până la ora</Label>
-                    <Input
-                      id="window-end"
-                      type="time"
-                      value={endTime}
-                      onChange={(event) => setEndTime(event.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="window-slot">Durată vizionare (min)</Label>
-                    <Input
-                      id="window-slot"
-                      type="number"
-                      min={15}
-                      max={240}
-                      step={15}
-                      value={slotMinutes}
-                      onChange={(event) => setSlotMinutes(Number(event.target.value))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="window-buffer">Pauză între vizionări (min)</Label>
-                    <Input
-                      id="window-buffer"
-                      type="number"
-                      min={0}
-                      max={120}
-                      step={5}
-                      value={bufferMinutes}
-                      onChange={(event) => setBufferMinutes(Number(event.target.value))}
-                    />
-                  </div>
-                </div>
-                <div className="mt-4 flex flex-wrap justify-end gap-2">
-                  <Button type="button" variant="outline" disabled={saving} onClick={() => void addWeekdays()}>
-                    Aplică Luni–Vineri
-                  </Button>
-                  <Button type="button" disabled={saving} onClick={() => void addWindow()}>
-                    <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                    Adaugă intervalul
-                  </Button>
                 </div>
               </div>
+              <Button variant="outline" size="sm" onClick={handleBulkAddWeek} className="shrink-0">
+                <CalendarRange className="h-4 w-4 mr-1.5" />
+                Adaugă pentru toată săptămâna
+              </Button>
+            </div>
 
-              <div className="glass-card rounded-xl p-6">
-                <h2 className="text-lg font-semibold">Excepții pe date</h2>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Zile libere sau intervale suplimentare, peste programul săptămânal.
-                </p>
-                {exceptions.length > 0 ? (
-                  <ul className="mt-4 space-y-2">
-                    {exceptions.map((exception) => (
-                      <li
-                        key={exception.id}
-                        className="flex items-center justify-between gap-3 rounded-lg border px-4 py-3"
-                      >
-                        <span className="text-sm">
-                          <span className="font-medium capitalize">
-                            {formatDateRO(exception.exception_date)}
-                          </span>{' '}
-                          <span className="text-muted-foreground">
-                            {exception.is_off
-                              ? '— zi liberă'
-                              : `— suplimentar ${hhmm(exception.start_time ?? '')} – ${hhmm(exception.end_time ?? '')}`}
-                          </span>
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => void deleteException(exception.id)}
-                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
-                          aria-label={`Șterge excepția din ${exception.exception_date}`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="exception-date">Data</Label>
-                    <Input
-                      id="exception-date"
-                      type="date"
-                      value={exceptionDate}
-                      onChange={(event) => setExceptionDate(event.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="exception-kind">Tip</Label>
-                    <select
-                      id="exception-kind"
-                      value={exceptionKind}
-                      onChange={(event) => setExceptionKind(event.target.value as 'off' | 'extra')}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="off">Zi liberă</option>
-                      <option value="extra">Interval suplimentar</option>
-                    </select>
-                  </div>
-                  {exceptionKind === 'extra' ? (
-                    <>
-                      <div className="space-y-2">
-                        <Label htmlFor="exception-start">De la ora</Label>
-                        <Input
-                          id="exception-start"
-                          type="time"
-                          value={exceptionStart}
-                          onChange={(event) => setExceptionStart(event.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="exception-end">Până la ora</Label>
-                        <Input
-                          id="exception-end"
-                          type="time"
-                          value={exceptionEnd}
-                          onChange={(event) => setExceptionEnd(event.target.value)}
-                        />
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-                <div className="mt-4 flex justify-end">
-                  <Button type="button" disabled={saving || !exceptionDate} onClick={() => void addException()}>
-                    <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                    Adaugă excepția
-                  </Button>
-                </div>
-              </div>
-
-              <RecurringExceptionsPanel
-                key={`recurring-${selectedAgent.id}`}
-                agentId={selectedAgent.id}
-              />
-              {profile && selectedAgent.id === profile.id ? (
-                <CalendarFeedPanel
-                  key={`feed-${selectedAgent.id}`}
-                  agentId={selectedAgent.id}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="slot-date">Data</Label>
+                <Input
+                  id="slot-date"
+                  type="date"
+                  min={todayStr}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full"
                 />
-              ) : (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Linkul de calendar (.ics) este personal: fiecare agent și-l
-                  generează și și-l revocă singur, din pagina lui de
-                  disponibilitate.
-                </p>
-              )}
-            </>
-          )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="slot-start">De la ora</Label>
+                <Input
+                  id="slot-start"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="slot-end">Până la ora</Label>
+                <Input
+                  id="slot-end"
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex justify-end">
+              <Button onClick={handleAddSlot} disabled={!date}>
+                <Plus className="h-4 w-4 mr-1.5" />
+                Salvează intervalul
+              </Button>
+            </div>
+          </motion.div>
+
+          {/* Availability List */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <Clock className="h-5 w-5 text-muted-foreground" />
+              <h2 className="text-lg font-semibold">Intervale disponibile</h2>
+              <Badge variant="secondary" className="ml-1">
+                {staffSlots.length}
+              </Badge>
+            </div>
+
+            {groupedSlots.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                  <CalendarDays className="h-12 w-12 text-muted-foreground/40 mb-3" />
+                  <p className="text-muted-foreground font-medium">Nu exista sloturi programate</p>
+                  <p className="text-sm text-muted-foreground/70 mt-1">
+                    Adauga disponibilitati folosind formularul de mai sus
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {groupedSlots.map(([dateStr, dateSlots]) => {
+                  const past = isDatePast(dateStr) && !isToday(dateStr)
+                  const isExpanded = expandedDates.has(dateStr) || !past
+
+                  return (
+                    <Card
+                      key={dateStr}
+                      className={cn(
+                        'transition-all duration-200',
+                        past && 'opacity-60',
+                        !past && 'hover:shadow-md',
+                      )}
+                    >
+                      {/* Date header */}
+                      <button
+                        onClick={() => toggleDateExpanded(dateStr)}
+                        className="w-full flex items-center justify-between p-4 text-left"
+                        aria-expanded={isExpanded}
+                      >
+                        <div className="flex items-center gap-3">
+                          {/* Calendar style date display */}
+                          <div className={cn(
+                            'flex flex-col items-center justify-center rounded-lg bg-primary/10 px-3 py-2 min-w-[56px]',
+                            isToday(dateStr) && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
+                          )}>
+                            <span className="text-2xl font-bold leading-none text-primary">
+                              {new Date(dateStr + 'T00:00:00').getDate()}
+                            </span>
+                            <span className="text-[10px] font-medium uppercase text-primary/80 mt-0.5">
+                              {MONTH_NAMES_FULL[new Date(dateStr + 'T00:00:00').getMonth()].slice(0, 3)}
+                            </span>
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">
+                              {getWeekdayRO(dateStr)}, {formatDateRO(dateStr)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {dateSlots.length} {dateSlots.length === 1 ? 'slot' : 'sloturi'}
+                              {isToday(dateStr) && (
+                                <Badge variant="secondary" className="ml-2 text-[10px] px-1.5 py-0">
+                                  Astazi
+                                </Badge>
+                              )}
+                              {past && (
+                                <Badge variant="outline" className="ml-2 text-[10px] px-1.5 py-0 text-muted-foreground">
+                                  Trecut
+                                </Badge>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </button>
+
+                      <AnimatePresence>
+                        {isExpanded && (
+                          <motion.div
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: 'auto', opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="overflow-hidden"
+                          >
+                            <div className="px-4 pb-4">
+                              <Separator className="mb-3" />
+                              <div className="space-y-2">
+                                {dateSlots.map((slot) => (
+                                  <div
+                                    key={slot.id}
+                                    className={cn(
+                                      'flex items-center justify-between rounded-lg border px-4 py-3 transition-colors',
+                                      slot.isBooked
+                                        ? 'border-amber-200 bg-amber-50/50 dark:border-amber-900/40 dark:bg-amber-950/20'
+                                        : past
+                                          ? 'border-border/50 bg-muted/30'
+                                          : 'border-border bg-card hover:bg-muted/50 hover:border-primary/30',
+                                    )}
+                                  >
+                                    <div className="flex items-center gap-3">
+                                      <Clock className={cn(
+                                        'h-4 w-4',
+                                        slot.isBooked ? 'text-amber-500' : past ? 'text-muted-foreground/50' : 'text-primary',
+                                      )} />
+                                      <span className={cn(
+                                        'font-mono text-sm font-medium',
+                                        past && 'text-muted-foreground/70',
+                                      )}>
+                                        {slot.startTime} – {slot.endTime}
+                                      </span>
+                                      {slot.isBooked ? (
+                                        <Badge variant="outline" className="bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400 border-amber-200 dark:border-amber-800 text-[11px]">
+                                          <Lock className="h-3 w-3 mr-1" />
+                                          Rezervat
+                                        </Badge>
+                                      ) : (
+                                        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 text-[11px]">
+                                          <CheckCircle2 className="h-3 w-3 mr-1" />
+                                          Disponibil
+                                        </Badge>
+                                      )}
+                                      {slot.isBooked && slot.bookedByName && (
+                                        <span className="text-xs text-muted-foreground hidden sm:inline">
+                                          ({slot.bookedByName})
+                                        </span>
+                                      )}
+                                    </div>
+                                    {!slot.isBooked && !past && (
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleDeleteSlot(slot)}
+                                        className="text-muted-foreground hover:text-destructive h-8 w-8 p-0"
+                                        aria-label={`Sterge slot ${slot.startTime}-${slot.endTime}`}
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </Button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
+          </motion.div>
         </div>
       </section>
     </>

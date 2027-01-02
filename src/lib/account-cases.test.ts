@@ -37,8 +37,8 @@ it('groups a property visually while preserving separate actionable records', ()
   const cases = getAccountCases([visit('v'), visit('other')], [room('d', 'v')], 'CLIENT', 'client')
   const groups = groupAccountCases(cases)
   expect(groups).toHaveLength(1)
-  expect(groups[0]?.cases.map(item => item.id)).toEqual(['d', 'other'])
-  expect(groups[0]?.cases[1]?.detail).toContain('10:00')
+  expect(groups[0].cases.map(item => item.id)).toEqual(['d', 'other'])
+  expect(groups[0].cases[1].detail).toContain('10:00')
 })
 
 it('keeps every open appointment accessible when one dossier has several visits', () => {

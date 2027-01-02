@@ -70,7 +70,7 @@ function parseGeneratedContent(raw: string): Omit<ListingResult, 'generatedBy'> 
     const label = cleanText(typeof variant === 'string' ? '' : variant.label, 80)
     return {
       id: `v${index + 1}`,
-      label: label || VARIANT_LABELS[index] || VARIANT_LABELS[0],
+      label: label || VARIANT_LABELS[index],
       text,
     }
   }).filter((variant) => variant.text.length >= 40)
@@ -157,7 +157,7 @@ function buildFallback(input: ListingInput): Omit<ListingResult, 'generatedBy'> 
   return {
     variants: (input.language === 'ro' ? roVariants : enVariants).map((text, index) => ({
       id: `v${index + 1}`,
-      label: VARIANT_LABELS[index] ?? VARIANT_LABELS[0],
+      label: VARIANT_LABELS[index],
       text: text.replace(/\s+/g, ' ').trim(),
     })),
     titles: titleBase.map(truncateTitle),
@@ -190,57 +190,12 @@ function buildRegenerationPrompt(input: ListingInput, variantIndex: number): { s
   }
 }
 
-
-/**
- * Feature claims that may only appear when the owner provided them
- * (features list or highlights). The prompt already forbids inventing
- * them; this is the deterministic check — a generated text that
- * mentions an unprovided feature is discarded for the template
- * fallback, which is built only from provided fields.
- */
-const FEATURE_CLAIMS: Array<{ label: string; pattern: RegExp }> = [
-  { label: 'balcon', pattern: /balcon/i },
-  { label: 'terasă', pattern: /teras/i },
-  { label: 'parcare', pattern: /parcare|loc de parcare/i },
-  { label: 'garaj', pattern: /garaj/i },
-  { label: 'lift', pattern: /\blift\b/i },
-  { label: 'centrală proprie', pattern: /central[ăa] (proprie|termic)/i },
-  { label: 'aer condiționat', pattern: /aer condi/i },
-  { label: 'mobilat', pattern: /mobilat/i },
-  { label: 'electrocasnice', pattern: /electrocasnice/i },
-  { label: 'parchet', pattern: /parchet/i },
-  { label: 'renovat', pattern: /renovat/i },
-  { label: 'orientare', pattern: /orientare (sud|nord|est|vest)/i },
-  { label: 'vedere', pattern: /vedere (spre|la|catre|către)/i },
-  { label: 'metrou', pattern: /metrou/i },
-  { label: 'piscină', pattern: /piscin/i },
-  { label: 'grădină', pattern: /gr[ăa]din/i },
-  { label: 'randament', pattern: /randament|yield/i },
-]
-
-export function findUnprovidedClaims(text: string, input: ListingInput): string[] {
-  const provided = `${input.features.join(' ')} ${input.highlights ?? ''}`
-  return FEATURE_CLAIMS
-    .filter((claim) => claim.pattern.test(text) && !claim.pattern.test(provided))
-    .map((claim) => claim.label)
-}
-
-function assertGrounded(texts: string[], input: ListingInput): void {
-  for (const text of texts) {
-    const unprovided = findUnprovidedClaims(text, input)
-    if (unprovided.length > 0) {
-      throw new Error(`AI text claimed unprovided features: ${unprovided.join(', ')}`)
-    }
-  }
-}
-
 export async function generateListingContent(input: ListingInput): Promise<ListingResult> {
   const fallback = buildFallback(input)
   try {
     const prompt = buildGenerationPrompt(input)
     const raw = await aiCompletion(prompt.system, prompt.user)
     const generated = parseGeneratedContent(raw)
-    assertGrounded([...generated.variants.map((variant) => variant.text), ...generated.titles], input)
     return {
       variants: generated.variants,
       titles: generated.titles.length === 5 ? generated.titles : fallback.titles,
@@ -256,16 +211,13 @@ export async function regenerateListingVariant(
   input: ListingInput,
   variantIndex: number,
 ): Promise<{ variant: ListingVariant; generatedBy: ListingResult['generatedBy'] }> {
-  const fallbackVariants = buildFallback(input).variants
-  const fallback = fallbackVariants[variantIndex] || fallbackVariants[0]
-  if (!fallback) throw new Error('Template fallback produced no variants')
+  const fallback = buildFallback(input).variants[variantIndex] || buildFallback(input).variants[0]
   try {
     const prompt = buildRegenerationPrompt(input, variantIndex)
     const text = cleanText(await aiCompletion(prompt.system, prompt.user))
     if (text.length < 40) throw new Error('AI response was too short')
-    assertGrounded([text], input)
     return {
-      variant: { id: `v${variantIndex + 1}`, label: VARIANT_LABELS[variantIndex] ?? VARIANT_LABELS[0], text },
+      variant: { id: `v${variantIndex + 1}`, label: VARIANT_LABELS[variantIndex], text },
       generatedBy: 'ai',
     }
   } catch (error) {

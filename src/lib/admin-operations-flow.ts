@@ -1,6 +1,6 @@
 export type AdminOperationsStageId = 'compliance' | 'portfolio' | 'transactions' | 'closing'
 export type AdminOperationsStageState = 'blocked' | 'urgent' | 'active' | 'healthy'
-export type AdminOperationsDestination = 'compliance' | 'property_quality' | 'property_unassigned' | 'properties' | 'crm' | 'transactions' | 'documents' | 'data_quality'
+export type AdminOperationsDestination = 'compliance' | 'property_quality' | 'property_unassigned' | 'properties' | 'crm' | 'transactions' | 'documents'
 
 export interface AdminOperationsStage {
   id: AdminOperationsStageId
@@ -17,7 +17,6 @@ export interface AdminOperationsFlow {
   headline: string
   description: string
   healthPercent: number
-  healthyStages: number
   activeCount: number
   stages: AdminOperationsStage[]
   primaryStage: AdminOperationsStage
@@ -110,7 +109,7 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
         : 'Nu există lead-uri întârziate sau vizionări care cer intervenție imediată.',
       state: stageState(transactionCount, input.overdueLeads > 0 || input.pendingAppointments > 0),
       count: transactionCount,
-      actionLabel: input.overdueLeads > 0 ? 'Deschide clienții și solicitările' : 'Vezi tranzacțiile',
+      actionLabel: input.overdueLeads > 0 ? 'Deschide CRM' : 'Vezi tranzacțiile',
       destination: input.overdueLeads > 0 ? 'crm' : 'transactions',
       signals: [
         input.overdueLeads > 0
@@ -151,7 +150,6 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
     ?? stages.find((stage) => stage.state === 'urgent')
     ?? stages.find((stage) => stage.state === 'active')
     ?? stages[0]
-  if (!primaryStage) throw new Error('Admin operations stages must not be empty')
   const healthPercent = Math.round((healthyStages / stages.length) * 100)
 
   return {
@@ -162,7 +160,6 @@ export function getAdminOperationsFlow(input: AdminOperationsFlowInput): AdminOp
       ? primaryStage.description
       : 'Nu există blocaje vizibile în conformitate, portofoliu, tranzacții sau documente.',
     healthPercent,
-    healthyStages,
     activeCount,
     primaryStage,
     stages,

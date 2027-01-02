@@ -3,25 +3,38 @@
 import { AccountHelp } from '@/components/account/account-help'
 
 import { useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import {
   AlertCircle,
   ArrowRight,
+  BellRing,
+  BriefcaseBusiness,
+  Building2,
+  CalendarCheck,
   Check,
   CircleDollarSign,
   ClipboardCheck,
+  Clock3,
   Coins,
+  Compass,
+  FileText,
   Flame,
   Gift,
+  Heart,
   History,
   LockKeyhole,
   LogIn,
+  Megaphone,
+  MessageSquare,
   RefreshCw,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
+  WalletCards,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -30,14 +43,119 @@ import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TransactionRow, RewardCard } from '@/components/monede'
 import { useAuth } from '@/contexts/auth-context'
-import { getCoinGuidance, type RoleCoinGuidance } from '@/lib/coins-guidance'
+import type { AccountRole } from '@/lib/account-roles'
+import { getCoinGuidance, type CoinGuidanceTone, type RoleCoinGuidance } from '@/lib/coins-guidance'
 import { COIN_EARN_RULES } from '@/lib/constants'
-import type { CoinReward } from '@/lib/types'
+import type { CoinRedemption, CoinReward } from '@/lib/types'
 import { useAppStore, type PageKey } from '@/store/use-app-store'
-import {
-  EARN_ICONS, EmptyState, GUIDANCE_STEP_ICONS, ROLE_ICONS, RedemptionRow, StatCard,
-  TONE_STYLES, VERIFIED_EARN_ACTIONS, bucharestDate,
-} from './monede/monede-shared'
+
+const EARN_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  view_property: Search,
+  favorite: Heart,
+  contact_form: MessageSquare,
+  book_viewing: CalendarCheck,
+  complete_viewing: Check,
+  newsletter: BellRing,
+  add_property: Sparkles,
+  save_search: Search,
+  price_alert: BellRing,
+}
+
+const VERIFIED_EARN_ACTIONS = new Set([
+  'view_property',
+  'favorite',
+  'book_viewing',
+  'complete_viewing',
+  'newsletter',
+  'add_property',
+])
+
+const REDEMPTION_STATUS: Record<CoinRedemption['status'], { label: string; className: string }> = {
+  REQUESTED: {
+    label: 'În verificare',
+    className: 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300',
+  },
+  FULFILLED: {
+    label: 'Activată',
+    className: 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300',
+  },
+  REJECTED: {
+    label: 'Respinsă',
+    className: 'border-red-300 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300',
+  },
+  CANCELLED: {
+    label: 'Anulată',
+    className: 'border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300',
+  },
+}
+
+const ROLE_ICONS: Record<AccountRole, React.ComponentType<{ className?: string }>> = {
+  CLIENT: Compass,
+  OWNER: Building2,
+  AGENT: BriefcaseBusiness,
+  ADMIN: ShieldCheck,
+}
+
+const GUIDANCE_STEP_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  daily: Flame,
+  favorite: Heart,
+  viewing: CalendarCheck,
+  publish: Megaphone,
+  performance: TrendingUp,
+  portfolio: Building2,
+  crm: BriefcaseBusiness,
+  redemptions: WalletCards,
+  documents: FileText,
+}
+
+const TONE_STYLES: Record<CoinGuidanceTone, {
+  card: string
+  icon: string
+  badge: string
+  text: string
+}> = {
+  amber: {
+    card: 'border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/20',
+    icon: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+    badge: 'border-amber-200 text-amber-700 dark:border-amber-800 dark:text-amber-300',
+    text: 'text-amber-700 dark:text-amber-300',
+  },
+  emerald: {
+    card: 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/20',
+    icon: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
+    badge: 'border-emerald-200 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300',
+    text: 'text-emerald-700 dark:text-emerald-300',
+  },
+  sky: {
+    card: 'border-sky-200 bg-sky-50/70 dark:border-sky-900/60 dark:bg-sky-950/20',
+    icon: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300',
+    badge: 'border-sky-200 text-sky-700 dark:border-sky-800 dark:text-sky-300',
+    text: 'text-sky-700 dark:text-sky-300',
+  },
+  violet: {
+    card: 'border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/20',
+    icon: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
+    badge: 'border-violet-200 text-violet-700 dark:border-violet-800 dark:text-violet-300',
+    text: 'text-violet-700 dark:text-violet-300',
+  },
+  rose: {
+    card: 'border-rose-200 bg-rose-50/70 dark:border-rose-900/60 dark:bg-rose-950/20',
+    icon: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+    badge: 'border-rose-200 text-rose-700 dark:border-rose-800 dark:text-rose-300',
+    text: 'text-rose-700 dark:text-rose-300',
+  },
+}
+
+function bucharestDate(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Bucharest',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${value.year}-${value.month}-${value.day}`
+}
 
 export function MonedePage() {
   const { user, loading } = useAuth()
@@ -63,7 +181,11 @@ function MonedeGuestState({ onLogin }: { onLogin: () => void }) {
   return (
     <div className="relative flex min-h-[calc(100vh-4rem)] items-center justify-center overflow-hidden px-4">
       <div className="absolute inset-0 dots-pattern opacity-40" />
-      <div className="animate-rise-in relative max-w-lg rounded-3xl border bg-card/90 p-8 text-center shadow-xl backdrop-blur sm:p-12">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="relative max-w-lg rounded-3xl border bg-card/90 p-8 text-center shadow-xl backdrop-blur sm:p-12"
+      >
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 shadow-lg shadow-amber-400/20">
           <ShieldCheck className="h-10 w-10 text-white" />
         </div>
@@ -78,7 +200,7 @@ function MonedeGuestState({ onLogin }: { onLogin: () => void }) {
           <LogIn className="h-4 w-4" />
           Autentifică-te
         </Button>
-      </div>
+      </motion.div>
     </div>
   )
 }
@@ -175,7 +297,7 @@ function MonedeAuthenticatedPage() {
 
         <div className="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
           <div className="grid items-end gap-8 lg:grid-cols-[1fr_auto]">
-            <div className="animate-rise-in">
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
               <div className="mb-4 flex items-center gap-3">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 shadow-lg shadow-amber-400/20">
                   <span className="font-extrabold text-white">HQS</span>
@@ -190,9 +312,12 @@ function MonedeAuthenticatedPage() {
               <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
                 Vezi soldul, alege o recompensă sau verifică istoricul monedelor.
               </p>
-            </div>
+            </motion.div>
 
-            <div className="animate-scale-in min-w-64 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-yellow-50 p-5 shadow-sm dark:border-amber-900/60 dark:from-amber-950/30 dark:to-yellow-950/20"
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="min-w-64 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-yellow-50 p-5 shadow-sm dark:border-amber-900/60 dark:from-amber-950/30 dark:to-yellow-950/20"
             >
               <p className="text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-300">Sold disponibil</p>
               <div className="mt-1 flex items-center gap-2">
@@ -200,7 +325,7 @@ function MonedeAuthenticatedPage() {
                 <span className="text-4xl font-extrabold tabular-nums">{balance.toLocaleString('ro-RO')}</span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">monede HQS</p>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
@@ -266,7 +391,7 @@ function MonedeAuthenticatedPage() {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-medium">Recompensa de astăzi</p>
-                      <p className="text-2xl font-bold text-amber-700 dark:text-amber-400">+5 monede</p>
+                      <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">+5 monede</p>
                     </div>
                     <Button
                       onClick={() => void handleClaimDaily()}
@@ -322,7 +447,7 @@ function MonedeAuthenticatedPage() {
                     return (
                       <div key={key} className="flex items-start gap-3 rounded-xl border bg-card p-4">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/40">
-                          <Icon className="h-5 w-5 text-amber-700 dark:text-amber-400" />
+                          <Icon className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
@@ -341,10 +466,10 @@ function MonedeAuthenticatedPage() {
           <TabsContent value="recompense" className="space-y-7">
             <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-5 dark:border-amber-900/60 dark:bg-amber-950/20 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-amber-700" />Recompense verificate de echipă</h2>
+                <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5 text-amber-600" />Recompense verificate de echipă</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Solicitarea rezervă monedele imediat; activarea se face după verificarea eligibilității.</p>
               </div>
-              <Badge className="w-fit bg-amber-700 text-white">Sold: {balance} monede</Badge>
+              <Badge className="w-fit bg-amber-500 text-white">Sold: {balance} monede</Badge>
             </div>
 
             {rewards.length > 0 ? (
@@ -433,7 +558,7 @@ function RoleCoinsOverview({
               </div>
               <div className="rounded-2xl border bg-muted/35 p-3 text-xs text-muted-foreground sm:max-w-56">
                 <div className="mb-2 flex items-center gap-2 font-semibold text-foreground">
-                  <LockKeyhole className="h-4 w-4 text-amber-700" />
+                  <LockKeyhole className="h-4 w-4 text-amber-600" />
                   Reguli clare
                 </div>
                 Monedele nu se editează manual din browser; fiecare modificare vine din acțiuni sau cereri verificate.
@@ -554,3 +679,70 @@ function RoleCoinsOverview({
   )
 }
 
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  suffix = 'monede',
+  tone,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  value: number
+  suffix?: string
+  tone: 'emerald' | 'rose' | 'amber' | 'violet'
+}) {
+  const tones = {
+    emerald: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400',
+    rose: 'bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400',
+    amber: 'bg-amber-100 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
+    violet: 'bg-violet-100 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400',
+  }
+  return (
+    <div className="rounded-2xl border bg-card p-5 shadow-sm">
+      <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${tones[tone]}`}>
+        <Icon className="h-5 w-5" />
+      </div>
+      <p className="text-2xl font-bold tabular-nums">{value.toLocaleString('ro-RO')}</p>
+      <p className="text-xs text-muted-foreground">{label} · {suffix}</p>
+    </div>
+  )
+}
+
+function RedemptionRow({ redemption }: { redemption: CoinRedemption }) {
+  const status = REDEMPTION_STATUS[redemption.status]
+  return (
+    <div className="flex items-center gap-4 rounded-xl border bg-card p-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/40">
+        <Gift className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold">{redemption.title}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+          <Clock3 className="h-3 w-3" />
+          {new Date(redemption.requestedAt).toLocaleDateString('ro-RO')}
+          <span>· {redemption.cost} monede</span>
+        </p>
+      </div>
+      <Badge variant="outline" className={status.className}>{status.label}</Badge>
+    </div>
+  )
+}
+
+function EmptyState({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  description: string
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-card px-6 py-12 text-center">
+      <Icon className="mb-3 h-10 w-10 text-muted-foreground/35" />
+      <p className="font-medium">{title}</p>
+      <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
+    </div>
+  )
+}

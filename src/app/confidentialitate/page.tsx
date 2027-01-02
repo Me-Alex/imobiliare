@@ -16,12 +16,14 @@ const sections = [
     title: '1. Operatorul și datele de contact',
     content: (
       <>
-        Operatorul este [DE COMPLETAT: denumire juridică], CUI [DE COMPLETAT],
-        nr. Registrul Comerțului [DE COMPLETAT], cu sediul în [DE COMPLETAT].
-        Persoana de contact pentru protecția datelor: [DE COMPLETAT: nume/funcție],
-        e-mail [DE COMPLETAT: e-mail oficial], telefon [DE COMPLETAT].
-        [DE COMPLETAT: dacă este desemnat un responsabil cu protecția datelor (DPO),
-        datele lui de contact.]
+        Operatorul demonstrativ este <strong>HQS IMOBILIARE SRL</strong>, CUI 52014343,
+        nr. Registrul Comerțului J2025044682007, cu sediul în Str. Sg. Constantin Moise nr. 5D,
+        bl. 2, sc. 2, ap. B5, Sector 6, București, România. Pentru acest test, persoana de contact
+        este „Reprezentant legal HQS — DEMO”, e-mail{' '}
+        <span className="font-medium">demo-juridic@hqsimobiliare.invalid</span> și telefon
+        <span className="font-medium"> +40 700 000 000 (DEMO)</span>. Adresa cu extensia
+        <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-xs">.invalid</code>
+        {' '}nu poate primi mesaje și trebuie înlocuită înainte de lansarea în producție.
       </>
     ),
   },
@@ -56,9 +58,7 @@ const sections = [
         clienților implicați în tranzacție, furnizorilor IT și de semnătură, notarilor, avocaților,
         contabililor și autorităților, numai în măsura necesară. Pentru furnizorii aflați în afara
         Spațiului Economic European se vor folosi garanțiile cerute de GDPR; configurația finală
-        trebuie verificată înainte de producție. [DE COMPLETAT: lista nominală a
-        împuterniciților — găzduire, bază de date/autentificare, e-mail, hărți —
-        și acordurile de prelucrare încheiate cu fiecare.]
+        trebuie verificată înainte de producție.
       </>
     ),
   },
@@ -79,13 +79,8 @@ const sections = [
       <>
         În condițiile GDPR, persoana vizată poate solicita accesul, rectificarea, ștergerea,
         restricționarea prelucrării, portabilitatea și se poate opune prelucrării. Consimțământul
-        poate fi retras fără a afecta legalitatea prelucrării anterioare. Utilizatorii
-        autentificați pot descărca din cont (Profil → Cont și date) un export JSON al datelor
-        proprii, cu un manifest care arată secțiunile incluse, incomplete sau excluse, și pot
-        trimite o cerere de ștergere a contului, verificată manual — cererea nu șterge contul
-        pe loc, iar obligațiile legale de păstrare pot amâna ori limita ștergerea. Cererile
-        reale vor putea fi trimise numai după înlocuirea adresei demonstrative cu datele
-        oficiale de contact.
+        poate fi retras fără a afecta legalitatea prelucrării anterioare. Cererile reale vor putea
+        fi trimise numai după înlocuirea adresei demonstrative cu datele oficiale de contact.
       </>
     ),
   },
@@ -99,30 +94,11 @@ const sections = [
       </>
     ),
   },
-  {
-    title: '8. Cookie-uri și stocare locală',
-    content: (
-      <>
-        Platforma nu folosește cookie-uri de urmărire sau marketing și niciun
-        instrument extern de analiză. Folosește stocare locală în browser
-        (localStorage) necesară funcționării: sesiunea de autentificare,
-        preferințele de afișare, favoritele și căutările salvate local și
-        înregistrarea alegerii privind această informare. Numai dacă accepți
-        explicit în banner, platforma înregistrează și statistici anonime
-        agregate proprii: numărători zilnice per etapă (căutare, anunț deschis,
-        contact început, vizionare solicitată, ofertă trimisă), fără
-        identificatori, fără adrese IP stocate, fără textul căutărilor și fără
-        posibilitatea de a lega etapele de o persoană. Alegerea „Doar necesare”
-        oprește complet aceste numărători.
-      </>
-    ),
-  },
 ]
 
 export default function PrivacyNoticePage() {
   return (
-    <main id="main-content" tabIndex={-1} className="min-h-screen bg-background text-foreground">
-      <a href="#main-content" className="skip-link">Treci la conținutul principal</a>
+    <main className="min-h-screen bg-background text-foreground">
       <div className="border-b bg-muted/30">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
@@ -144,7 +120,7 @@ export default function PrivacyNoticePage() {
               <p className="font-bold uppercase tracking-wide">DEMO — NU PENTRU PRODUCȚIE</p>
               <p className="mt-1 text-sm leading-6">
                 Această informare există exclusiv pentru verificarea tehnică a programărilor și
-                documentelor. Conține marcaje [DE COMPLETAT] în locul datelor reale, nu reprezintă consultanță juridică
+                documentelor. Conține date de contact fictive, nu reprezintă consultanță juridică
                 și nu trebuie prezentată clienților reali.
               </p>
             </div>
@@ -152,7 +128,7 @@ export default function PrivacyNoticePage() {
         </div>
 
         <header className="mb-10">
-          <p className="text-sm font-medium text-primary">Versiune: [DE COMPLETAT]</p>
+          <p className="text-sm font-medium text-primary">Versiunea DEMO-2026-07-15</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
             Informare privind prelucrarea datelor cu caracter personal
           </h1>
@@ -196,7 +172,7 @@ export default function PrivacyNoticePage() {
         </div>
 
         <p className="mt-8 text-sm text-muted-foreground">
-          Ultima actualizare: [DE COMPLETAT]. Înainte de lansare, documentul trebuie
+          Ultima actualizare demonstrativă: 15 iulie 2026. Înainte de lansare, documentul trebuie
           completat cu datele reale ale agenției și validat nominal de avocatul sau consilierul
           juridic desemnat.
         </p>

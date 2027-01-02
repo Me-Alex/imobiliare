@@ -1,5 +1,4 @@
 import type { Property } from '@/lib/types'
-import { getRelatedListings } from '@/lib/search-ranking'
 
 export const PROPERTY_TYPE_LABELS: Record<string, string> = {
   APARTMENT: 'Apartament',
@@ -24,22 +23,29 @@ export const TRANSACTION_LABELS: Record<string, string> = {
 }
 
 const FEATURE_RULES: Array<{ terms: string[]; label: string; category: string }> = [
-  { terms: ['parcare subterană', 'parcare subterana'], label: 'Parcare subterană', category: 'Acces' },
-  { terms: ['parcare'], label: 'Loc de parcare', category: 'Acces' },
+  { terms: ['parcare subterană', 'parcare subterana', 'locuri de parcare subterane'], label: 'Parcare subterană', category: 'Acces' },
+  { terms: ['parcare', 'parcari'], label: 'Loc de parcare', category: 'Acces' },
   { terms: ['garaj dublu'], label: 'Garaj dublu', category: 'Acces' },
   { terms: ['garaj'], label: 'Garaj', category: 'Acces' },
+  { terms: ['lift'], label: 'Imobil cu lift', category: 'Acces' },
+  { terms: ['metrou'], label: 'Acces rapid la metrou', category: 'Conectivitate' },
   { terms: ['balcon'], label: 'Balcon', category: 'Spații exterioare' },
   { terms: ['terasă', 'terasa'], label: 'Terasă', category: 'Spații exterioare' },
-  { terms: ['grădină', 'gradina'], label: 'Grădină', category: 'Spații exterioare' },
+  { terms: ['grădină', 'gradina'], label: 'Grădină proprie', category: 'Spații exterioare' },
   { terms: ['piscină', 'piscina'], label: 'Piscină', category: 'Confort' },
+  { terms: ['fitness'], label: 'Zonă fitness', category: 'Confort' },
   { terms: ['aer condiționat', 'aer conditionat'], label: 'Aer condiționat', category: 'Confort' },
-  { terms: ['centrală proprie', 'centrala proprie'], label: 'Centrală proprie', category: 'Utilități' },
+  { terms: ['centrală proprie', 'centrala proprie', 'încălzire în pardoseală', 'incalzire in pardoseala'], label: 'Încălzire individuală', category: 'Utilități' },
+  { terms: ['eficienta energetica', 'eficiență energetică'], label: 'Eficiență energetică ridicată', category: 'Utilități' },
   { terms: ['smart home'], label: 'Sistem smart home', category: 'Confort' },
+  { terms: ['lemn masiv', 'parchet'], label: 'Parchet din lemn masiv', category: 'Interior' },
+  { terms: ['tavan înalt', 'tavan inalt'], label: 'Tavane înalte', category: 'Arhitectură' },
+  { terms: ['renovat', 'renovare completa', 'renovare completă'], label: 'Renovat recent', category: 'Interior' },
   { terms: ['mobilat'], label: 'Mobilat', category: 'Interior' },
-  { terms: ['utilat'], label: 'Utilat', category: 'Interior' },
-  { terms: ['pază', 'paza 24/7'], label: 'Pază', category: 'Siguranță' },
-  { terms: ['pivniță', 'pivnita'], label: 'Pivniță', category: 'Depozitare' },
-  { terms: ['vedere panoramică', 'vedere panoramica'], label: 'Vedere panoramică', category: 'Confort' },
+  { terms: ['utilat', 'echipata complet', 'echipată complet', 'bosch', 'miele'], label: 'Bucătărie echipată', category: 'Interior' },
+  { terms: ['pază', 'paza'], label: 'Pază și acces securizat', category: 'Siguranță' },
+  { terms: ['pivniță', 'pivnita', 'boxă', 'boxa'], label: 'Spațiu depozitare', category: 'Depozitare' },
+  { terms: ['vedere panoramică', 'vedere panoramica', 'vedere spectaculoasa', 'vedere spre'], label: 'Vedere deschisă', category: 'Confort' },
   { terms: ['toate utilitățile', 'toate utilitatile'], label: 'Utilități la limită', category: 'Utilități' },
 ]
 
@@ -60,9 +66,9 @@ export function parseGalleryUrls(value: string | null | undefined): string[] {
   }
 }
 
-export function getPropertyImages(property: Property): [string, ...string[]] {
+export function getPropertyImages(property: Property): string[] {
   const gallery = parseGalleryUrls(property.galleryUrls)
-  const fallback = '/property-placeholder.svg'
+  const fallback = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200&q=85'
   const cover = property.coverUrl || gallery[0] || fallback
   return [cover, ...gallery.filter((url) => url !== cover)]
 }
@@ -83,9 +89,21 @@ export function getPropertyFeatures(property: Property): PropertyFeature[] {
 }
 
 export function getRelatedProperties(property: Property, candidates: Property[], limit = 3): Property[] {
-  // Score + breakdown live in search-ranking.ts (Phase 51). The old
-  // `featured` tie-break was a hidden boost and has been removed.
-  return getRelatedListings(property, candidates, limit).map(({ property: related }) => related)
+  return candidates
+    .filter((candidate) => candidate.id !== property.id && candidate.status === 'PUBLISHED')
+    .map((candidate) => {
+      let score = 0
+      if (candidate.zone === property.zone) score += 5
+      if (candidate.transaction === property.transaction) score += 3
+      if (candidate.type === property.type) score += 2
+      const priceDifference = Math.abs(candidate.price - property.price) / Math.max(property.price, 1)
+      if (priceDifference <= 0.2) score += 2
+      else if (priceDifference <= 0.4) score += 1
+      return { candidate, score }
+    })
+    .sort((a, b) => b.score - a.score || Number(b.candidate.featured) - Number(a.candidate.featured))
+    .slice(0, limit)
+    .map(({ candidate }) => candidate)
 }
 
 export function formatPropertyUpdatedAt(value: string): string {
@@ -104,3 +122,9 @@ export function getMapEmbedUrl(lat: number, lng: number): string {
   return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat},${lng}`
 }
 
+export function getNearbySearchUrl(query: string, property: Property): string {
+  const location = property.lat && property.lng
+    ? `${property.lat},${property.lng}`
+    : `${property.zone}, București`
+  return `https://www.google.com/maps/search/${encodeURIComponent(`${query} lângă ${location}`)}`
+}

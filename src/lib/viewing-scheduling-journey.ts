@@ -31,13 +31,11 @@ export interface ViewingSchedulingJourneyInput {
   complianceLoading: boolean
 }
 
-function pickCurrent(stages: readonly ViewingSchedulingStage[]): ViewingSchedulingStage {
-  const current = stages.find((stage) => stage.state === 'blocked')
+function pickCurrent(stages: readonly ViewingSchedulingStage[]) {
+  return stages.find((stage) => stage.state === 'blocked')
     ?? stages.find((stage) => stage.state === 'current')
     ?? stages.find((stage) => stage.state === 'pending')
     ?? stages[stages.length - 1]
-  if (!current) throw new Error('Viewing scheduling stages must not be empty')
-  return current
 }
 
 export function getViewingSchedulingJourney(input: ViewingSchedulingJourneyInput): ViewingSchedulingJourney {

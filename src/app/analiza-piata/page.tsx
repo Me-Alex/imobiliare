@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { PlatformApp } from '@/components/platform-app'
+import { PlatformApp } from '@/app/page'
 
 export const metadata: Metadata = {
   title: 'Analiza pieței imobiliare București | HQS Imobiliare',

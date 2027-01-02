@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useSyncExternalStore } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { Cookie } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LS_KEYS } from '@/lib/constants'
@@ -30,42 +31,48 @@ export function CookieConsent() {
   }, [])
 
   return (
-    <>
+    <AnimatePresence>
       {visible && (
-        <div className="animate-slide-up-in fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 sm:inset-x-6 lg:bottom-3">
-          <div className="mx-auto max-w-3xl overflow-hidden rounded-lg border border-border bg-card shadow-md">
+        <motion.div
+          initial={{ y: 100, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 100, opacity: 0 }}
+          transition={{ duration: 0.4, ease: 'easeInOut' }}
+          className="fixed inset-x-3 bottom-3 z-50 sm:inset-x-6"
+        >
+          <div className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-border/70 bg-background/95 shadow-2xl backdrop-blur-lg">
             <div className="px-4 py-3 sm:px-5 sm:py-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <Cookie className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />
                   <p className="text-sm text-muted-foreground leading-relaxed">
-                    Nu folosim cookie-uri de urmărire sau marketing. Păstrăm local, în browser, ce e necesar funcționării: sesiune, preferințe, favorite. Opțional, poți accepta statistici anonime agregate (numărători pe zi, fără identificatori și fără date personale) care ne arată unde se blochează vizitatorii.{' '}
+                    Folosim cookie-uri necesare și, cu acordul tău, cookie-uri pentru îmbunătățirea experienței.{' '}
                     <a href="/confidentialitate" className="font-medium text-foreground underline-offset-4 hover:underline">Detalii</a>
                   </p>
                 </div>
-                <div className="grid w-full shrink-0 gap-2 sm:flex sm:w-auto sm:items-center">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="min-h-11 w-full sm:w-auto"
-                    onClick={() => handleAccept('necessary')}
-                  >
-                    Doar necesare
-                  </Button>
+                <div className="grid w-full shrink-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
                   <Button
                     variant="default"
                     size="sm"
-                    className="min-h-11 w-full sm:w-auto"
+                    className="w-full sm:w-auto"
                     onClick={() => handleAccept('all')}
                   >
-                    Accept și statisticile anonime
+                    Acceptă toate
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    onClick={() => handleAccept('necessary')}
+                  >
+                    Doar necesare
                   </Button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
-    </>
+    </AnimatePresence>
   )
 }

@@ -18,15 +18,6 @@ import { toast } from 'sonner'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
 import { EditPropertyDialog } from '@/components/property/edit-property-dialog'
-import { FallbackImage } from '@/components/property/fallback-image'
-import { ListingQualityCoach } from '@/components/property/listing-quality-coach'
-import {
-  summarizeCoachPortfolio,
-  type CoachEditTarget,
-  type CoachPropertyRow,
-} from '@/lib/listing-quality-coach'
-import { ListingImportExportPanel } from '@/components/property/listing-import-export-panel'
-import { RentLedgerPanel } from '@/components/property/rent-ledger-panel'
 import { PageContainer, PageShell, PageSurface } from '@/components/layout/page-shell'
 import { PageHero } from '@/components/layout/page-hero'
 import { Button } from '@/components/ui/button'
@@ -44,7 +35,6 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { useAuth } from '@/contexts/auth-context'
 import { archiveManagedProperty, fetchManagedProperties } from '@/lib/managed-properties'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
-import { daysOnMarket } from '@/lib/listing-trust'
 import type { UserProperty } from '@/lib/types'
 import { useAppStore } from '@/store/use-app-store'
 
@@ -75,15 +65,14 @@ export function ProprietatileMelePage() {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [editProperty, setEditProperty] = useState<UserProperty | null>(null)
-  const [editFocus, setEditFocus] = useState<CoachEditTarget | null>(null)
   const [archiveProperty, setArchiveProperty] = useState<UserProperty | null>(null)
   const [archiving, setArchiving] = useState(false)
   const role = profile?.role
-  const canManagePortfolio = role === 'OWNER' || role === 'AGENT' || role === 'ADMIN'
+  const canManagePortfolio = role === 'OWNER' || role === 'ADMIN'
   const isAdminPortfolio = role === 'ADMIN'
 
   const load = useCallback(async () => {
-    if (!user || (role !== 'OWNER' && role !== 'AGENT' && role !== 'ADMIN')) {
+    if (!user || (role !== 'OWNER' && role !== 'ADMIN')) {
       setLoading(false)
       return
     }
@@ -107,11 +96,6 @@ export function ProprietatileMelePage() {
     return properties.filter((property) => [property.title, property.address, property.zone, property.sector]
       .some((value) => String(value || '').toLocaleLowerCase('ro-RO').includes(normalized)))
   }, [properties, query])
-
-  const coachSummary = useMemo(
-    () => summarizeCoachPortfolio(properties as unknown as CoachPropertyRow[]),
-    [properties],
-  )
 
   const confirmArchive = async () => {
     if (!archiveProperty) return
@@ -152,7 +136,7 @@ export function ProprietatileMelePage() {
     )
   }
   if (profile && !canManagePortfolio) {
-    return <RoleAccessDenied currentRole={profile.role} allowedRoles={['OWNER', 'AGENT', 'ADMIN']} />
+    return <RoleAccessDenied currentRole={profile.role} allowedRoles={['OWNER', 'ADMIN']} />
   }
 
   return (
@@ -160,7 +144,7 @@ export function ProprietatileMelePage() {
       <PageHero
         variant="border"
         icon={Building2}
-        title={isAdminPortfolio ? 'Portofoliu proprietăți' : role === 'AGENT' ? 'Proprietăți gestionate' : 'Proprietățile mele'}
+        title={isAdminPortfolio ? 'Portofoliu proprietăți' : 'Proprietățile mele'}
         description={isAdminPortfolio
           ? 'Auditează anunțurile platformei, statusul, calitatea și acțiunile care necesită intervenție.'
           : 'Administrează anunțurile într-un singur loc și vezi imediat ce necesită atenție.'}
@@ -172,18 +156,6 @@ export function ProprietatileMelePage() {
       </PageHero>
 
       <PageContainer className="space-y-6 py-6 sm:py-8">
-        {!error && canManagePortfolio && (
-          <ListingImportExportPanel
-            properties={properties}
-            userId={user.id}
-            email={user.email ?? null}
-            role={role as 'OWNER' | 'AGENT' | 'ADMIN'}
-            onImported={() => void load()}
-          />
-        )}
-        {(role === 'OWNER' || role === 'AGENT') && (
-          <RentLedgerPanel userId={user.id} properties={properties} />
-        )}
         {error ? (
           <PageSurface className="p-6 text-center sm:p-10">
             <RefreshCw className="mx-auto h-8 w-8 text-primary" />
@@ -212,40 +184,6 @@ export function ProprietatileMelePage() {
           </PageSurface>
         ) : (
           <>
-            <section aria-label="Rezumat cozi de lucru" className="grid grid-cols-2 gap-x-6 gap-y-4 border-y py-5 lg:grid-cols-4">
-              {[
-                { label: 'Publicate', value: properties.filter((item) => item.status === 'PUBLISHED').length, detail: 'anunțuri vizibile în catalog' },
-                { label: 'Calitate sub 70/100', value: properties.filter((item) => getPublishedPropertyQuality(item).score < 70).length, detail: 'criterii de completat în anunț' },
-                { label: 'Fără actualizare de 30+ zile', value: properties.filter((item) => item.status === 'PUBLISHED' && (daysOnMarket(String(item.updated_at || '')) ?? 0) >= 30).length, detail: 'publicate și neactualizate recent' },
-                { label: 'Ciorne', value: properties.filter((item) => item.status === 'DRAFT').length, detail: 'nepublicate încă' },
-              ].map((item) => (
-                <div key={item.label}>
-                  <p className="text-sm font-medium">{item.label}</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{item.value}</p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{item.detail}</p>
-                </div>
-              ))}
-              <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
-                Coach de calitate: {coachSummary.complete} complete, {coachSummary.needingFix} de
-                reparat din {coachSummary.assessed} evaluate
-                {coachSummary.averageScore !== null && <> · scor mediu {coachSummary.averageScore}/100</>}
-                {coachSummary.demoSuspect > 0 && (
-                  <> · {coachSummary.demoSuspect} suspecte demo, excluse din agregate</>
-                )}
-                {coachSummary.topNextFixes.length > 0 && (
-                  <>
-                    {' '}· următorul pas cel mai frecvent:{' '}
-                    {coachSummary.topNextFixes.map((fix) => `${fix.fixTitle} (${fix.count})`).join(', ')}
-                  </>
-                )}
-                . Fiecare anunț are mai jos pașii de reparare și lista de verificare foto.
-              </p>
-              <p className="col-span-2 text-xs leading-5 text-muted-foreground lg:col-span-4">
-                Coada de anunțuri învechite (vechime plus lipsa cererilor și vizionărilor), feedbackul, poziționarea de preț și evoluția în timp (7/30/90 de zile, preț/m² față de mediana zonei) sunt în{' '}
-                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => navigateTo('owner-dashboard')}>Performanță</button>.
-              </p>
-            </section>
-
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="relative w-full sm:max-w-sm">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -272,13 +210,14 @@ export function ProprietatileMelePage() {
               <section aria-label="Lista proprietăților" className="space-y-4">
                 {visibleProperties.map((property) => {
                   const quality = getPublishedPropertyQuality(property)
+                  const nextRecommendation = quality.recommendations[0]
                   const image = coverUrl(property)
                   return (
                     <PageSurface key={property.id} as="article" className="overflow-hidden">
                       <div className="flex min-h-44 flex-col sm:flex-row">
                         <div className="relative min-h-44 bg-muted sm:w-40 sm:shrink-0">
                           {image ? (
-                            <FallbackImage variant="thumb" sizes="(min-width: 640px) 160px, 100vw" loading="lazy" decoding="async" src={image} alt={`Coperta proprietății ${String(property.title)}`} className="absolute inset-0 h-full w-full object-cover" />
+                            <img src={image} alt={`Coperta proprietății ${String(property.title)}`} className="absolute inset-0 h-full w-full object-cover" />
                           ) : (
                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
                               <ImageOff className="h-7 w-7" />
@@ -289,22 +228,15 @@ export function ProprietatileMelePage() {
                         <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <StatusBadge status={property.status || 'DRAFT'} />
-                            <p className="text-xs tabular-nums text-muted-foreground">
-                              Calitate {quality.score}/100 · {quality.criteria.filter((criterion) => criterion.passed).length}/{quality.criteria.length} criterii
-                              {daysOnMarket(String(property.created_at || '')) !== null && <> · {daysOnMarket(String(property.created_at || ''))} zile pe piață</>}
-                            </p>
                           </div>
                           <h2 className="mt-3 line-clamp-2 text-lg font-semibold">{String(property.title)}</h2>
                           <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground">
                             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {propertyLocation(property)}
                           </p>
                           <p className="mt-3 text-lg font-bold text-primary">{formatPrice(property)}</p>
-                          <ListingQualityCoach
-                            property={property as unknown as CoachPropertyRow}
-                            onFix={(target) => { setEditFocus(target); setEditProperty(property) }}
-                          />
+                          {nextRecommendation && <p className="mt-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">{nextRecommendation.title}.</span> {nextRecommendation.description}</p>}
                           <div className="mt-auto flex flex-wrap gap-2 pt-4">
-                            <Button size="sm" className="gap-1.5" onClick={() => { setEditFocus(null); setEditProperty(property) }}>
+                            <Button size="sm" className="gap-1.5" onClick={() => setEditProperty(property)}>
                               <Pencil className="h-3.5 w-3.5" /> Editează
                             </Button>
                             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigateTo('owner-dashboard')}>
@@ -327,10 +259,9 @@ export function ProprietatileMelePage() {
 
       <EditPropertyDialog
         open={Boolean(editProperty)}
-        onOpenChange={(open) => { if (!open) { setEditProperty(null); setEditFocus(null) } }}
+        onOpenChange={(open) => { if (!open) setEditProperty(null) }}
         property={editProperty}
-        focusTarget={editFocus}
-        onSaved={() => { setEditProperty(null); setEditFocus(null); void load() }}
+        onSaved={() => { setEditProperty(null); void load() }}
       />
 
       <Dialog open={Boolean(archiveProperty)} onOpenChange={(open) => { if (!open && !archiving) setArchiveProperty(null) }}>

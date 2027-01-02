@@ -7,14 +7,7 @@ const nextConfig: NextConfig = {
     : {
         // Cloudflare Pages compatibility
         images: {
-          // Cloudflare Worker has no Next image optimizer; keep
-          // unoptimized but pin the remote allow-list to hosts the
-          // app actually serves (Supabase storage, demo Unsplash).
           unoptimized: true,
-          remotePatterns: [
-            { protocol: 'https', hostname: '*.supabase.co', pathname: '/storage/v1/object/public/**' },
-            { protocol: 'https', hostname: 'images.unsplash.com' },
-          ],
         },
       }),
   reactStrictMode: true,
@@ -40,7 +33,8 @@ const nextConfig: NextConfig = {
       // Connect targets used by the running app: Supabase REST/Realtime,
       // Cloudflare Worker endpoints, the geocoder (Nominatim) and tile
       // servers for Leaflet. Add new origins explicitly; avoid wildcards.
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://hqsimobiliare.ro",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://imobiliare.petrisorflorea879.workers.dev https://hqsimobiliare.ro https://*.hqsimobiliare.ro",
+      "frame-src 'self' https://my.matterport.com https://kuula.co",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
@@ -48,6 +42,13 @@ const nextConfig: NextConfig = {
     ].join('; ')
 
     return [
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
       {
         source: '/:path*',
         headers: [

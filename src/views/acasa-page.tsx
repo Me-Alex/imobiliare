@@ -6,14 +6,12 @@ import { ArrowRight, Building2 } from 'lucide-react'
 import { PageContainer, PageSection, SectionHeader } from '@/components/layout'
 import { HeroSection } from '@/components/marketing/hero-section'
 import { StatsSection } from '@/components/marketing/stats-section'
-import { RecentlyViewed } from '@/components/panels/recently-viewed'
 import { PropertyCard } from '@/components/property/property-card'
 import { CtaSection } from '@/components/marketing/cta-section'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/ui/page-state'
 import { useProperties } from '@/hooks/use-properties'
 import { useAppStore } from '@/store/use-app-store'
-import { FEATURED_HOME_DISCLOSURE } from '@/lib/featured-disclosure'
 
 interface AcasaPageProps {
   onSaveSearch?: () => void
@@ -38,7 +36,7 @@ export function AcasaPage(_props: AcasaPageProps) {
           <SectionHeader
             eyebrow="Selecția HQS"
             title="Proprietăți alese pentru tine"
-            description={FEATURED_HOME_DISCLOSURE}
+            description="Ofertele populare și cele mai noi proprietăți publicate în București."
             actions={(
               <Button variant="outline" onClick={() => navigateTo('proprietati')}>
                 Vezi toate proprietățile
@@ -84,28 +82,19 @@ export function AcasaPage(_props: AcasaPageProps) {
               )}
             />
           ) : (
-            <>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {previewProperties.map((property, index) => (
-                  <PropertyCard
-                    key={property.id}
-                    property={property}
-                    eagerImage={index < 3} priorityImage={index === 0}
-                  />
-                ))}
-              </div>
-              <div className="mt-8 flex justify-center">
-                <Button size="lg" onClick={() => navigateTo('proprietati')}>
-                  Explorează toate proprietățile
-                  <ArrowRight aria-hidden="true" />
-                </Button>
-              </div>
-            </>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {previewProperties.map((property, index) => (
+                <PropertyCard
+                  key={property.id}
+                  property={property}
+                  eagerImage={index < 3}
+                />
+              ))}
+            </div>
           )}
         </PageSection>
       </PageContainer>
       <hr className="section-divider" />
-      <RecentlyViewed />
       <StatsSection />
       <CtaSection />
     </>

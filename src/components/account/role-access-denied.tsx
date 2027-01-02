@@ -19,13 +19,13 @@ export function RoleAccessDenied({ currentRole, allowedRoles }: RoleAccessDenied
 
   return (
     <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center px-4 py-12">
-      <div className="border bg-card w-full max-w-lg rounded-lg p-8 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
+      <div className="glass-card w-full max-w-lg rounded-2xl p-8 text-center">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
           <ShieldAlert className="h-7 w-7" />
         </div>
-        <h1 className="text-2xl font-bold">Acces limitat pentru acest cont</h1>
+        <h1 className="text-2xl font-bold">Secțiune dedicată altui tip de cont</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Esti autentificat ca {ACCOUNT_ROLE_DEFINITIONS[currentRole].label}. Aceasta zona este disponibila pentru:
+          Ești autentificat ca <strong>{ACCOUNT_ROLE_DEFINITIONS[currentRole].label}</strong>. Această funcționalitate este disponibilă pentru:
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           {allowedRoles.map((role) => (
@@ -35,8 +35,9 @@ export function RoleAccessDenied({ currentRole, allowedRoles }: RoleAccessDenied
           ))}
         </div>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-          <Button onClick={() => navigateTo('dashboard')}>Dashboard-ul meu</Button>
-          <Button variant="outline" onClick={() => navigateTo('profil')}>Vezi profilul</Button>
+          <Button onClick={() => navigateTo('dashboard')}>Parcursul meu</Button>
+          <Button variant="outline" onClick={() => navigateTo('servicii')}>Servicii pentru proprietari</Button>
+          <Button variant="ghost" onClick={() => navigateTo('profil')}>Profil & Setări</Button>
         </div>
       </div>
     </div>

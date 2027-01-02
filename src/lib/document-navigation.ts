@@ -2,7 +2,6 @@ import type { PageKey } from '@/store/use-app-store'
 import type { NavigationContext } from '@/store/slices/navigation'
 import { LS_KEYS } from '@/lib/constants'
 import { saveToLS } from '@/lib/storage'
-import { getPageDestination } from '@/lib/route-config'
 
 const APPOINTMENT_PARAM = 'appointment'
 const DEAL_PARAM = 'deal'
@@ -32,8 +31,7 @@ function replaceContext(
 ) {
   const url = getUrl()
   if (!url) return
-  url.pathname = getPageDestination(page)
-  url.searchParams.delete('page')
+  url.searchParams.set('page', page)
   if (appointmentId) url.searchParams.set(APPOINTMENT_PARAM, appointmentId)
   else url.searchParams.delete(APPOINTMENT_PARAM)
   if (dealId) url.searchParams.set(DEAL_PARAM, dealId)
@@ -90,7 +88,7 @@ export function openDealRoomForViewing(navigate: Navigate, appointmentId: string
 
 /**
  * Keeps the user inside the active transaction when the document workspace was
- * opened from a transaction file. When there is no transaction context, callers can
+ * opened from a Deal Room. When there is no transaction context, callers can
  * still provide their most useful role-specific destination.
  */
 export function returnToWorkflow(navigate: Navigate, fallback: PageKey) {

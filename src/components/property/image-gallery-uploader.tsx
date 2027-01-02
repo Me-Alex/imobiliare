@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   Camera,
   CheckCircle2,
@@ -15,39 +16,21 @@ import {
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
-import {
-  assessPhotoReadiness,
-  PHOTO_GUIDANCE,
-  PHOTO_MAX_COUNT,
-  PHOTO_MAX_FILE_BYTES,
-  PHOTO_SHOOT_CHECKLIST,
-} from '@/lib/photo-standards'
-import {
-  IMAGE_ENCODE_QUALITY,
-  aspectVerdict,
-  chooseEncodeFormat,
-  decideProcessing,
-  hasExifMetadata,
-  isSmallPhoto,
-  planBlurDimensions,
-  planResize,
-} from '@/lib/image-processing'
-import { alignBlurUrls } from '@/lib/gallery-blur'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
 interface ImageGalleryUploaderProps {
   urls: string[]
-  /** Parallel blur placeholders already stored for `urls` (slice 9). */
-  blurUrls?: (string | null)[]
-  onChange: (urls: string[], blurUrls: (string | null)[]) => void
+  onChange: (urls: string[]) => void
 }
 
-const MAX_FILE_SIZE = PHOTO_MAX_FILE_BYTES
-const MAX_IMAGES = PHOTO_MAX_COUNT
+const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10 MB raw input
+const MAX_IMAGES = 15
+const MAX_DIMENSION = 1280 // maximum width/height in pixels
+const JPEG_QUALITY = 0.75
 const REMOTE_IMAGE_TIMEOUT = 10_000
 
-function verifyRemoteImage(url: string): Promise<{ width: number; height: number }> {
+function verifyRemoteImage(url: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const image = new Image()
     const timeout = window.setTimeout(() => {
@@ -66,7 +49,7 @@ function verifyRemoteImage(url: string): Promise<{ width: number; height: number
       const isValidImage = image.naturalWidth > 0 && image.naturalHeight > 0
       cleanup()
       if (isValidImage) {
-        resolve({ width: image.naturalWidth, height: image.naturalHeight })
+        resolve()
       } else {
         reject(new Error('Linkul nu conține o imagine validă.'))
       }
@@ -79,95 +62,13 @@ function verifyRemoteImage(url: string): Promise<{ width: number; height: number
   })
 }
 
-
-function warnAboutDimensions(name: string, width: number, height: number) {
-  if (isSmallPhoto(width)) {
-    toast.warning(
-      `„${name}” este mică (${width}×${height} px) și poate părea neclară. O acceptăm, dar recomandăm cel puțin 1280 px lățime.`,
-    )
-  }
-  const aspect = aspectVerdict(width, height)
-  if (aspect === 'portrait') {
-    toast.warning(
-      `„${name}” este în format portret (${width}×${height} px); în anunț va fi decupată peisaj și poate pierde din cadru.`,
-    )
-  } else if (aspect === 'extreme') {
-    toast.warning(
-      `„${name}” are un format extrem (${width}×${height} px); decuparea din anunț va păstra doar o parte din imagine.`,
-    )
-  }
-}
-
-let webpSupport: boolean | null = null
-function canvasEncodeFormat(): 'image/webp' | 'image/jpeg' {
-  if (webpSupport === null) {
-    const probe = document.createElement('canvas')
-    probe.width = 1
-    probe.height = 1
-    webpSupport = chooseEncodeFormat(probe.toDataURL('image/webp')) === 'image/webp'
-  }
-  return webpSupport ? 'image/webp' : 'image/jpeg'
-}
-
-async function decodeImage(file: File): Promise<{ source: CanvasImageSource; width: number; height: number; close: () => void }> {
-  // imageOrientation: 'from-image' applies EXIF rotation before we
-  // strip the metadata, so phone photos are not stored sideways.
-  if (typeof createImageBitmap === 'function') {
-    try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() }
-    } catch {
-      // Fall through to the Image element path.
-    }
-  }
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image()
-      img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error('Imaginea nu a putut fi încărcată'))
-      img.src = objectUrl
-    })
-    return {
-      source: image,
-      width: image.naturalWidth,
-      height: image.naturalHeight,
-      close: () => URL.revokeObjectURL(objectUrl),
-    }
-  } catch (error) {
-    URL.revokeObjectURL(objectUrl)
-    throw error
-  }
-}
-
-function readAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(new Error('Fișierul nu a putut fi citit'))
-    reader.readAsDataURL(file)
-  })
-}
-
-export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryUploaderProps) {
+export function ImageGalleryUploader({ urls, onChange }: ImageGalleryUploaderProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isReading, setIsReading] = useState(false)
   const [isCheckingUrl, setIsCheckingUrl] = useState(false)
   const [showUrlInput, setShowUrlInput] = useState(false)
   const [urlInput, setUrlInput] = useState('')
   const [urlError, setUrlError] = useState('')
-  // Blur placeholders generated from the actual uploads, keyed by the
-  // resulting gallery URL, seeded from stored values and emitted as a
-  // parallel array on every change for persistence (slice 9).
-  const [blurByUrl, setBlurByUrl] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      urls.flatMap((url, index) => {
-        const blur = blurUrls?.[index]
-        return blur ? [[url, blur] as const] : []
-      }),
-    ),
-  )
-  const blurRef = useRef(blurByUrl)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const busyRef = useRef(false)
   const urlsRef = useRef(urls)
@@ -178,66 +79,45 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
 
   const commitUrls = useCallback((nextUrls: string[]) => {
     urlsRef.current = nextUrls
-    onChange(nextUrls, alignBlurUrls(nextUrls, blurRef.current))
+    onChange(nextUrls)
   }, [onChange])
 
-  const processImage = useCallback(async (file: File): Promise<string> => {
-    const bytes = new Uint8Array(await file.arrayBuffer())
-    const decoded = await decodeImage(file)
-    try {
-      warnAboutDimensions(file.name, decoded.width, decoded.height)
+  const compressImage = useCallback((file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (event) => {
+        const image = new Image()
+        image.onload = () => {
+          const canvas = document.createElement('canvas')
+          let { width, height } = image
 
-      // Blur placeholder from the actual image; persisted parallel to
-      // gallery_urls via onChange (slice 9).
-      const blurPlan = planBlurDimensions(decoded.width, decoded.height)
-      const blurCanvas = document.createElement('canvas')
-      blurCanvas.width = blurPlan.width
-      blurCanvas.height = blurPlan.height
-      const blurContext = blurCanvas.getContext('2d')
-      let blurDataUrl: string | null = null
-      if (blurContext) {
-        blurContext.drawImage(decoded.source, 0, 0, blurPlan.width, blurPlan.height)
-        blurDataUrl = blurCanvas.toDataURL('image/jpeg', 0.6)
+          if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+            if (width > height) {
+              height = Math.round((height * MAX_DIMENSION) / width)
+              width = MAX_DIMENSION
+            } else {
+              width = Math.round((width * MAX_DIMENSION) / height)
+              height = MAX_DIMENSION
+            }
+          }
+
+          canvas.width = width
+          canvas.height = height
+          const context = canvas.getContext('2d')
+          if (!context) {
+            reject(new Error('Canvas indisponibil'))
+            return
+          }
+
+          context.drawImage(image, 0, 0, width, height)
+          resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY))
+        }
+        image.onerror = () => reject(new Error('Imaginea nu a putut fi încărcată'))
+        image.src = event.target?.result as string
       }
-
-      const decision = decideProcessing({
-        mimeType: file.type,
-        byteSize: file.size,
-        width: decoded.width,
-        height: decoded.height,
-        hasExif: hasExifMetadata(bytes),
-      })
-
-      let resultUrl: string
-      if (decision.action === 'keep-original') {
-        // In-budget and EXIF-free: keep original bytes, no quality loss.
-        resultUrl = await readAsDataUrl(file)
-      } else {
-        // Canvas re-encode strips EXIF/GPS, applies orientation,
-        // downscales to the standard and compresses (WebP if real).
-        const plan = planResize(decoded.width, decoded.height)
-        const canvas = document.createElement('canvas')
-        canvas.width = plan.width
-        canvas.height = plan.height
-        const context = canvas.getContext('2d')
-        if (!context) throw new Error('Canvas indisponibil')
-        // Transparent PNG/WebP would turn black in JPEG; flatten on white.
-        context.fillStyle = '#ffffff'
-        context.fillRect(0, 0, plan.width, plan.height)
-        context.drawImage(decoded.source, 0, 0, plan.width, plan.height)
-        resultUrl = canvas.toDataURL(canvasEncodeFormat(), IMAGE_ENCODE_QUALITY)
-      }
-
-      if (blurDataUrl) {
-        const blur = blurDataUrl
-        // Ref first: commitUrls may run before the state flush.
-        blurRef.current = { ...blurRef.current, [resultUrl]: blur }
-        setBlurByUrl(blurRef.current)
-      }
-      return resultUrl
-    } finally {
-      decoded.close()
-    }
+      reader.onerror = () => reject(new Error('Fișierul nu a putut fi citit'))
+      reader.readAsDataURL(file)
+    })
   }, [])
 
   const readFilesAsDataUrls = useCallback(async (files: FileList | File[]) => {
@@ -252,10 +132,6 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
     }
 
     for (const file of fileArray) {
-      if (!file.type.startsWith('image/')) {
-        toast.error(`„${file.name}” nu este o imagine`)
-        return
-      }
       if (file.size > MAX_FILE_SIZE) {
         toast.error(`„${file.name}” depășește limita de 10 MB`)
         return
@@ -269,7 +145,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
       const results = await Promise.all(
         fileArray.map(async (file) => {
           try {
-            return await processImage(file)
+            return await compressImage(file)
           } catch {
             toast.error(`Fotografia „${file.name}” nu a putut fi procesată`)
             return null
@@ -284,7 +160,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
       busyRef.current = false
       setIsReading(false)
     }
-  }, [commitUrls, processImage])
+  }, [commitUrls, compressImage])
 
   const handleDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault()
@@ -356,8 +232,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
     setIsCheckingUrl(true)
     setUrlError('')
     try {
-      const remote = await verifyRemoteImage(normalizedUrl)
-      warnAboutDimensions('Fotografia din link', remote.width, remote.height)
+      await verifyRemoteImage(normalizedUrl)
       if (urlsRef.current.length >= MAX_IMAGES) {
         throw new Error(`Poți încărca maximum ${MAX_IMAGES} fotografii.`)
       }
@@ -384,9 +259,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
   const setCover = (index: number) => {
     if (busyRef.current || index === 0) return
     const currentUrls = urlsRef.current
-    const coverUrl = currentUrls[index]
-    if (!coverUrl) return
-    commitUrls([coverUrl, ...currentUrls.filter((_, currentIndex) => currentIndex !== index)])
+    commitUrls([currentUrls[index], ...currentUrls.filter((_, currentIndex) => currentIndex !== index)])
   }
 
   const openFilePicker = () => {
@@ -445,28 +318,32 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
           >
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/5 to-transparent" />
             {isReading ? (
-              <div
-                className="animate-fade-in relative flex flex-col items-center gap-2"
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="relative flex flex-col items-center gap-2"
                 role="status"
                 aria-live="polite"
               >
                 <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
                 <span className="text-sm font-medium">Se procesează fotografiile…</span>
                 <span className="text-xs text-muted-foreground">Optimizăm imaginile pentru încărcare rapidă.</span>
-              </div>
+              </motion.div>
             ) : isCheckingUrl ? (
-              <div
-                className="animate-fade-in relative flex flex-col items-center gap-2"
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="relative flex flex-col items-center gap-2"
                 role="status"
                 aria-live="polite"
               >
                 <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
                 <span className="text-sm font-medium">Verificăm fotografia din link…</span>
                 <span className="text-xs text-muted-foreground">Confirmăm că linkul este sigur și imaginea poate fi afișată.</span>
-              </div>
+              </motion.div>
             ) : atLimit ? (
               <div className="relative flex flex-col items-center gap-2">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-700">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
                   <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                 </span>
                 <p className="text-sm font-semibold">Galeria este completă</p>
@@ -486,7 +363,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
                   Alege fotografii
                 </span>
                 <p className="relative max-w-lg text-[11px] leading-relaxed text-muted-foreground">
-                  {PHOTO_GUIDANCE}
+                  JPG, PNG sau WebP · maximum 10 MB per fișier · imaginile sunt redimensionate automat
                 </p>
               </>
             )}
@@ -494,49 +371,22 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
         </div>
       </div>
 
-      <details className="mt-3 rounded-xl border bg-muted/30 p-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          Pregătirea fotografiilor — listă de verificare înainte de încărcare
-        </summary>
-        <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">
-          {PHOTO_SHOOT_CHECKLIST.map((step) => (
-            <li key={step.id}>
-              <span className="font-medium text-foreground">{step.title}.</span> {step.detail}
-            </li>
-          ))}
-        </ol>
-        {(() => {
-          const readiness = assessPhotoReadiness({
-            photoCount: urls.length,
-            hasCover: urls.length > 0,
-          })
-          return readiness.warnings.length > 0 ? (
-            <ul className="mt-3 space-y-1 text-xs font-medium text-amber-700 dark:text-amber-400">
-              {readiness.warnings.map((warning) => (
-                <li key={warning.id}>{warning.message}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Galeria îndeplinește recomandările de număr; conținutul fotografiilor rămâne responsabilitatea ta.
-            </p>
-          )
-        })()}
-      </details>
-
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         multiple
         className="hidden"
         onChange={handleFileSelect}
         disabled={atLimit || isBusy}
       />
 
+      <AnimatePresence>
         {urls.length > 0 && (
-          <div
-            className="animate-fade-in"
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
           >
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
               <div>
@@ -549,12 +399,15 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <figure
-                key={`cover-${urls[0]?.slice(0, 60) ?? ''}`}
-                className="animate-scale-in group relative min-h-64 overflow-hidden rounded-2xl border bg-muted bg-cover bg-center shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
-                style={urls[0] && blurByUrl[urls[0]] ? { backgroundImage: `url(${blurByUrl[urls[0]]})` } : undefined}
+              <motion.figure
+                key={`cover-${urls[0].slice(0, 60)}`}
+                layout
+                initial={{ opacity: 0, scale: 0.98 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.98 }}
+                className="group relative min-h-64 overflow-hidden rounded-2xl border bg-muted shadow-sm sm:col-span-2 sm:min-h-80 lg:row-span-2"
               >
-                <img loading="lazy" decoding="async"
+                <img
                   src={urls[0]}
                   alt="Fotografia de copertă a proprietății"
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
@@ -582,20 +435,21 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
                   <p className="text-sm font-semibold">Imagine principală</p>
                   <p className="mt-0.5 text-xs text-white/75">Aceasta va apărea prima în anunț.</p>
                 </figcaption>
-              </figure>
+              </motion.figure>
 
               {urls.slice(1).map((url, offset) => {
                 const index = offset + 1
                 return (
-                  <figure
+                  <motion.figure
+                    layout
                     key={`${url.slice(0, 60)}-${index}`}
-                    className="animate-scale-in overflow-hidden rounded-xl border bg-card shadow-sm"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    className="overflow-hidden rounded-xl border bg-card shadow-sm"
                   >
-                    <div
-                      className="aspect-[4/3] overflow-hidden bg-muted bg-cover bg-center"
-                      style={blurByUrl[url] ? { backgroundImage: `url(${blurByUrl[url]})` } : undefined}
-                    >
-                      <img loading="lazy" decoding="async"
+                    <div className="aspect-[4/3] overflow-hidden bg-muted">
+                      <img
                         src={url}
                         alt={`Fotografia ${index + 1} a proprietății`}
                         className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.03]"
@@ -610,7 +464,7 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
                           size="icon"
                           onClick={() => setCover(index)}
                           disabled={isBusy}
-                          className="h-8 w-8 text-muted-foreground hover:text-amber-700"
+                          className="h-8 w-8 text-muted-foreground hover:text-amber-600"
                           aria-label={`Setează fotografia ${index + 1} drept copertă`}
                           title="Setează drept copertă"
                         >
@@ -630,12 +484,13 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
                         </Button>
                       </span>
                     </figcaption>
-                  </figure>
+                  </motion.figure>
                 )
               })}
             </div>
-          </div>
+          </motion.div>
         )}
+      </AnimatePresence>
 
       <div className="text-center">
         <button
@@ -649,9 +504,13 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
         </button>
       </div>
 
+      <AnimatePresence>
         {showUrlInput && (
-          <div
-            className="animate-fade-in overflow-hidden"
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
           >
             <div
               className="rounded-xl border bg-muted/20 p-3"
@@ -720,8 +579,9 @@ export function ImageGalleryUploader({ urls, blurUrls, onChange }: ImageGalleryU
                 </p>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
+      </AnimatePresence>
     </div>
   )
 }

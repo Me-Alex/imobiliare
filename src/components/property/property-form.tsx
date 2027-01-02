@@ -1,24 +1,34 @@
 'use client'
 
 import {
+  useCallback,
+  useEffect,
+  useRef,
   useState,
+  type ElementType,
   type FormEvent,
+  type ReactNode,
 } from 'react'
 import {
+  AlertTriangle,
   Bath,
   BedDouble,
   Building2,
   Calendar,
   CheckCircle2,
+  Circle,
   Clock3,
   Euro,
+  Eye,
+  Loader2,
   MapPin,
   Navigation,
+  Plus,
   Rotate3D,
   Ruler,
   Save,
-  ShieldCheck,
   Tag,
+  Trash2,
   Upload,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,19 +37,18 @@ import { PageSurface } from '@/components/layout/page-shell'
 import { AiDescriptionGenerator } from '@/components/property/ai-description-generator'
 import { ImageGalleryUploader } from '@/components/property/image-gallery-uploader'
 import { PropertyLocationPicker } from '@/components/property/property-location-picker'
-import { TrustFieldsEditor } from '@/components/property/trust-fields-editor'
-import { ListingSection } from '@/components/property/property-form-section'
-import {
-  DiscardDraftDialog,
-  ListingPreviewAside,
-  MobilePublishBar,
-  RestoredDraftBanner,
-  TransientAssetsNotice,
-} from '@/components/property/property-form-chrome'
-import { usePropertyFormDraft } from '@/components/property/use-property-form-draft'
-import { hasDeclaredTrustFields, validateTrustFields } from '@/lib/trust-fields'
 import { VirtualTourEditor } from '@/components/property/virtual-tour-editor'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
@@ -50,6 +59,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { CURRENCIES, PROPERTY_TYPES, SECTOARE, TRANSACTIONS, ZONES } from '@/lib/constants'
 import {
@@ -58,6 +68,10 @@ import {
 } from '@/lib/property-form-data'
 import {
   clearPropertyPublicationDraft,
+  countTransientPropertyAssets,
+  loadPropertyPublicationDraft,
+  savePropertyPublicationDraft,
+  type PropertyPublicationDraft,
 } from '@/lib/property-publication-draft'
 import {
   getPropertyPublicationReadiness,
@@ -74,6 +88,60 @@ interface PropertyFormProps {
   draftStorageKey?: string
 }
 
+interface ListingSectionProps {
+  id: string
+  step: number
+  icon: ElementType
+  title: string
+  description: string
+  complete: boolean
+  optional?: boolean
+  children: ReactNode
+}
+
+function ListingSection({
+  id,
+  step,
+  icon,
+  title,
+  description,
+  complete,
+  optional = false,
+  children,
+}: ListingSectionProps) {
+  const Icon = icon
+
+  return (
+    <div id={id} tabIndex={-1} className="scroll-mt-32 focus:outline-none">
+      <PageSurface as="section" className="overflow-hidden rounded-xl" tone="default">
+        <div className="flex items-start justify-between gap-4 border-b px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold sm:text-base">{step}. {title}</h2>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{description}</p>
+            </div>
+          </div>
+          <span className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 pt-1 text-xs',
+            complete ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground',
+          )}>
+            {complete ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
+            {complete ? 'Complet' : optional ? 'Opțional' : 'De completat'}
+          </span>
+        </div>
+        <div className="p-5 sm:p-6">{children}</div>
+      </PageSurface>
+    </div>
+  )
+}
+
+function formatPrice(value: string, currency: string) {
+  const price = Number(value)
+  return price > 0 ? `${price.toLocaleString('ro-RO')} ${currency}` : 'Preț nesetat'
+}
 
 export function PropertyForm({
   onSubmit,
@@ -81,21 +149,61 @@ export function PropertyForm({
   onPreview,
   draftStorageKey,
 }: PropertyFormProps) {
-  const {
-    restoredDraft,
-    setRestoredDraft,
-    form,
-    setForm,
-    lastSavedAt,
-    setLastSavedAt,
-    draftSaveError,
-    setDraftSaveError,
-    transientAssetCount,
-    updateField,
-    updateFields,
-  } = usePropertyFormDraft(draftStorageKey)
+  const [restoredDraft, setRestoredDraft] = useState<PropertyPublicationDraft | null>(() => (
+    draftStorageKey ? loadPropertyPublicationDraft(draftStorageKey) : null
+  ))
+  const [form, setForm] = useState<PropertyFormData>(() => (
+    restoredDraft?.data || createEmptyPropertyFormData()
+  ))
   const [showValidation, setShowValidation] = useState(false)
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(restoredDraft?.savedAt || null)
+  const [draftSaveError, setDraftSaveError] = useState(false)
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false)
+  const skipInitialDraftSave = useRef(true)
+  const transientAssetCount = countTransientPropertyAssets(form)
+
+  useEffect(() => {
+    if (!draftStorageKey) return
+    if (skipInitialDraftSave.current) {
+      skipInitialDraftSave.current = false
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      try {
+        const savedDraft = savePropertyPublicationDraft(draftStorageKey, form)
+        setLastSavedAt(savedDraft?.savedAt || null)
+        setDraftSaveError(false)
+      } catch {
+        setDraftSaveError(true)
+      }
+    }, 650)
+
+    return () => window.clearTimeout(timer)
+  }, [draftStorageKey, form])
+
+  useEffect(() => {
+    if (transientAssetCount === 0) return
+
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+
+    window.addEventListener('beforeunload', warnBeforeLeaving)
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
+  }, [transientAssetCount])
+
+  const updateField = useCallback(<K extends keyof PropertyFormData>(
+    key: K,
+    value: PropertyFormData[K],
+  ) => {
+    setForm((previous) => ({ ...previous, [key]: value }))
+  }, [])
+
+  const updateFields = useCallback((fields: Partial<PropertyFormData>) => {
+    setForm((previous) => ({ ...previous, ...fields }))
+  }, [])
 
   const validVirtualTour = isVirtualTourDraftValid(form.virtualTour)
   const currentYear = new Date().getFullYear()
@@ -143,18 +251,6 @@ export function PropertyForm({
       return
     }
 
-    const trustValidation = validateTrustFields(form.trust)
-    if (!trustValidation.ok) {
-      document.getElementById('property-step-trust')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      })
-      toast.error('Verifică datele de transparență', {
-        description: trustValidation.errors.join(' '),
-      })
-      return
-    }
-
     onSubmit(form)
   }
 
@@ -179,18 +275,44 @@ export function PropertyForm({
 
   return (
     <form onSubmit={handleSubmit} className="pb-28 lg:pb-0" noValidate>
-
-
       {restoredDraft ? (
-        <RestoredDraftBanner
-          draftTimeLabel={draftTimeLabel}
-          omittedLocalAssets={restoredDraft.omittedLocalAssets}
-          onDiscard={() => setDiscardDialogOpen(true)}
-        />
+        <PageSurface tone="subtle" className="mb-6 rounded-xl border-primary/20 bg-primary/[0.04] p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Save className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold">Ai reluat ciorna salvată automat</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Datele anunțului au fost restaurate
+                  {draftTimeLabel ? ` din ${draftTimeLabel}` : ''}.
+                  {restoredDraft.omittedLocalAssets > 0
+                    ? ` Reatașează ${restoredDraft.omittedLocalAssets} ${restoredDraft.omittedLocalAssets === 1 ? 'fișier local' : 'fișiere locale'} înainte de publicare.`
+                    : ' Poți continua exact de unde ai rămas.'}
+                </p>
+              </div>
+            </div>
+            <Button type="button" variant="outline" size="sm" className="shrink-0 gap-2" onClick={() => setDiscardDialogOpen(true)}>
+              <Trash2 className="h-4 w-4" />
+              Începe de la zero
+            </Button>
+          </div>
+        </PageSurface>
       ) : null}
 
       {transientAssetCount > 0 ? (
-        <TransientAssetsNotice count={transientAssetCount} />
+        <div className="mb-6 flex gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-semibold text-amber-900 dark:text-amber-100">
+              {transientAssetCount} {transientAssetCount === 1 ? 'fișier rămâne' : 'fișiere rămân'} doar în această sesiune
+            </p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Detaliile text sunt salvate automat, dar fotografiile și panoramele alese de pe dispozitiv se încarcă în cloud doar la publicare. Nu închide pagina înainte să publici.
+            </p>
+          </div>
+        </div>
       ) : null}
 
       <PageSurface className="mb-6 overflow-hidden rounded-xl">
@@ -267,7 +389,7 @@ export function PropertyForm({
                 )}
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-medium">
-                  {step.complete ? <CheckCircle2 className="h-4 w-4 text-emerald-700" /> : index + 1}
+                  {step.complete ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : index + 1}
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-medium">{step.label}</span>
@@ -307,7 +429,7 @@ export function PropertyForm({
                   <Label htmlFor="title">Titlul anunțului *</Label>
                   <span className={cn(
                     'text-[11px] tabular-nums text-muted-foreground',
-                    form.title.length >= 20 && 'text-emerald-700',
+                    form.title.length >= 20 && 'text-emerald-600',
                   )}>
                     {form.title.length}/80
                   </span>
@@ -353,7 +475,7 @@ export function PropertyForm({
                 />
                 <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                   <span>Recomandat: minimum 160 de caractere.</span>
-                  <span className={cn('tabular-nums', form.description.length >= 160 && 'text-emerald-700')}>
+                  <span className={cn('tabular-nums', form.description.length >= 160 && 'text-emerald-600')}>
                     {form.description.length} caractere
                   </span>
                 </div>
@@ -684,10 +806,7 @@ export function PropertyForm({
           >
             <ImageGalleryUploader
               urls={form.galleryUrls}
-              blurUrls={form.galleryBlurUrls}
-              onChange={(urls, blurUrls) =>
-                updateFields({ galleryUrls: urls, galleryBlurUrls: blurUrls })
-              }
+              onChange={(urls) => updateField('galleryUrls', urls)}
             />
           </ListingSection>
 
@@ -705,45 +824,155 @@ export function PropertyForm({
               onChange={(virtualTour) => updateField('virtualTour', virtualTour)}
             />
           </ListingSection>
-
-          <ListingSection
-            id="property-step-trust"
-            step={6}
-            icon={ShieldCheck}
-            title="Transparență: comision, costuri, acte"
-            description="Comision, costuri lunare, clasă energetică și situația cadastrală, declarate în anunț."
-            complete={hasDeclaredTrustFields(validateTrustFields(form.trust).value)}
-            optional
-          >
-            <TrustFieldsEditor
-              value={form.trust}
-              onChange={(trust) => updateField('trust', trust)}
-              showRentalTerms={form.transaction === 'INCHIRIERE'}
-            />
-          </ListingSection>
         </div>
 
-        <ListingPreviewAside
-          form={form}
-          isLand={isLand}
-          requiredItems={requiredItems}
-          isSubmitting={isSubmitting}
-          onPreview={() => onPreview(form)}
-          onFeaturedChange={(value) => updateField('featured', value)}
-        />
+        <aside className="hidden lg:block" aria-label="Rezumatul anunțului">
+          <PageSurface className="sticky top-24 overflow-hidden rounded-xl">
+              <div className="relative aspect-[16/10] overflow-hidden bg-muted/50">
+                {form.galleryUrls[0] ? (
+                  <img
+                    src={form.galleryUrls[0]}
+                    alt="Coperta selectată pentru anunț"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-muted-foreground">
+                    Adaugă o fotografie pentru coperta anunțului
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4">
+                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                  <span>{form.transaction === 'INCHIRIERE' ? 'Închiriere' : 'Vânzare'}</span>
+                  <span className="truncate">{form.type || 'Tip nespecificat'}</span>
+                </div>
+                <p className="mt-2 line-clamp-2 text-base font-semibold leading-6">
+                  {form.title.trim() || 'Titlul proprietății tale'}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span className="truncate">{form.zone || 'Zona'}{form.sector ? `, ${form.sector}` : ''}</span>
+                </p>
+                <p className="mt-3 text-lg font-semibold">
+                  {formatPrice(form.price, form.currency)}
+                  {form.transaction === 'INCHIRIERE' && Number(form.price) > 0 ? (
+                    <span className="text-xs font-medium text-muted-foreground"> / lună</span>
+                  ) : null}
+                </p>
+                <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3 text-center">
+                  <div>
+                    <p className="truncate text-sm font-semibold">{isLand ? (form.type || '—') : (form.rooms || '—')}</p>
+                    <p className="text-[10px] text-muted-foreground">{isLand ? 'categorie' : 'camere'}</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{form.areaSqm ? `${form.areaSqm} m²` : '—'}</p>
+                    <p className="text-[10px] text-muted-foreground">suprafață</p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{form.galleryUrls.length || '—'}</p>
+                    <p className="text-[10px] text-muted-foreground">fotografii</p>
+                  </div>
+                </div>
+                <div className="mt-4 border-t pt-3">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="text-muted-foreground">Stare publicare</span>
+                    <span className={requiredItems.length === 0 ? 'font-medium text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'}>
+                      {requiredItems.length === 0
+                        ? 'Pregătit'
+                        : `${requiredItems.length} ${requiredItems.length === 1 ? 'câmp rămas' : 'câmpuri rămase'}`}
+                    </span>
+                  </div>
+                  {requiredItems.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => document.getElementById(requiredItems[0].sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      className="mt-2 w-full rounded-md bg-muted/50 px-3 py-2 text-left text-xs leading-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      Completează: {requiredItems.slice(0, 3).map((item) => item.label).join(', ')}
+                    </button>
+                  ) : null}
+                </div>
+
+              <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
+                <div>
+                  <Label htmlFor="featured-listing" className="text-xs font-medium">Evidențiază anunțul</Label>
+                  <p className="mt-0.5 text-[10px] leading-4 text-muted-foreground">Afișare prioritară în selecții.</p>
+                </div>
+                <Switch
+                  id="featured-listing"
+                  checked={form.featured}
+                  onCheckedChange={(value) => updateField('featured', value)}
+                  aria-label="Evidențiază anunțul"
+                />
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 gap-2"
+                  onClick={() => onPreview(form)}
+                >
+                  <Eye className="h-4 w-4" />
+                  Previzualizează
+                </Button>
+                <Button type="submit" className="h-10 gap-2" disabled={isSubmitting}>
+                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                  {isSubmitting ? 'Se publică…' : 'Publică'}
+                </Button>
+              </div>
+
+              <p className="mt-4 border-t pt-3 text-[11px] leading-5 text-muted-foreground">
+                Prin publicare confirmi că informațiile sunt corecte și că ai dreptul să promovezi proprietatea.
+              </p>
+              </div>
+          </PageSurface>
+        </aside>
       </div>
 
-      <MobilePublishBar
-        qualityPercent={qualityPercent}
-        isSubmitting={isSubmitting}
-        onPreview={() => onPreview(form)}
-      />
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-sm backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-lg items-center gap-2">
+          <div className="min-w-[54px] text-center">
+            <p className="text-sm font-semibold tabular-nums">{qualityPercent}%</p>
+            <p className="text-[9px] text-muted-foreground">calitate</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            onClick={() => onPreview(form)}
+            aria-label="Previzualizează anunțul"
+          >
+            <Eye className="h-4 w-4" />
+          </Button>
+          <Button type="submit" className="h-11 flex-1 gap-2" disabled={isSubmitting}>
+            {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            {isSubmitting ? 'Se publică…' : 'Publică proprietatea'}
+          </Button>
+        </div>
+      </div>
 
-      <DiscardDraftDialog
-        open={discardDialogOpen}
-        onOpenChange={setDiscardDialogOpen}
-        onDiscard={discardDraft}
-      />
+      <Dialog open={discardDialogOpen} onOpenChange={setDiscardDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Ștergi ciorna proprietății?</DialogTitle>
+            <DialogDescription>
+              Toate detaliile completate în acest formular vor fi eliminate. Acțiunea nu poate fi anulată.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">Păstrează ciorna</Button>
+            </DialogClose>
+            <Button type="button" variant="destructive" onClick={discardDraft}>
+              <Trash2 className="mr-2 h-4 w-4" />
+              Șterge ciorna
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </form>
   )
 }

@@ -50,7 +50,7 @@ export function formatDateRO(dateStr: string): string {
 /** Get Romanian full weekday name from a YYYY-MM-DD string */
 export function getWeekdayRO(dateStr: string): string {
   const d = new Date(dateStr + 'T00:00:00')
-  return DAY_NAMES_FULL[d.getDay() === 0 ? 6 : d.getDay() - 1] ?? ''
+  return DAY_NAMES_FULL[d.getDay() === 0 ? 6 : d.getDay() - 1]
 }
 
 /** Check if a YYYY-MM-DD date string is in the past (before today) */

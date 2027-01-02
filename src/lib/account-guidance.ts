@@ -59,9 +59,9 @@ const JOURNEYS: Record<AccountRole, readonly AccountJourneyStep[]> = {
   ],
   AGENT: [
     { label: 'Organizează', description: 'Actualizează disponibilitatea echipei', page: 'disponibilitate-staff' },
-    { label: 'Califică', description: 'Prioritizează solicitările primite', page: 'crm' },
+    { label: 'Califică', description: 'Prioritizează lead-urile din CRM', page: 'crm' },
     { label: 'Planifică', description: 'Coordonează vizionările alocate', page: 'vizionarile-mele' },
-    { label: 'Negociază', description: 'Condu tranzacția în dosarul de tranzacție', page: 'deal-room' },
+    { label: 'Negociază', description: 'Condu tranzacția în Deal Room', page: 'deal-room' },
     { label: 'Închide dosarul', description: 'Verifică documentele și semnăturile', page: 'documente' },
   ],
   ADMIN: [
@@ -122,27 +122,27 @@ export function getClientProcessSteps(snapshot: AccountGuidanceSnapshot): readon
     },
     {
       id: 'deal',
-      label: 'Dosar de tranzacție',
+      label: 'Oferte & Negociere',
       description: snapshot.activeDeals > 0
-        ? 'Urmărește oferta, contraoferta și persoana responsabilă.'
-        : 'Se activează când vizionarea avansează spre ofertă.',
-      actionLabel: 'Deschide dosarul de tranzacție',
+        ? 'Urmărește oferta de preț, contraoferta și persoana responsabilă.'
+        : 'Se activează când vizionarea avansează spre o ofertă de preț.',
+      actionLabel: 'Vezi ofertele',
       page: 'deal-room',
     },
     {
       id: 'documents',
-      label: 'Documente',
+      label: 'Acte & Semnare',
       description: snapshot.openRequirements > 0
-        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'cerință deschisă' : 'cerințe deschise'} de completat sau semnat.`
-        : 'Datele și semnăturile apar aici când sunt necesare.',
-      actionLabel: 'Deschide dosarul',
+        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document deschis' : 'documente deschise'} de completat sau semnat.`
+        : 'Documentele și semnăturile electronice apar aici când sunt necesare.',
+      actionLabel: 'Deschide actele',
       page: 'documente',
     },
     {
       id: 'coins',
-      label: 'Coins',
-      description: 'Verifică recompensele și beneficiile disponibile în cont.',
-      actionLabel: 'Vezi Coins',
+      label: 'HQS Monede',
+      description: 'Verifică monedele câștigate și beneficiile disponibile în cont.',
+      actionLabel: 'Vezi monedele',
       page: 'monede',
     },
   ]
@@ -179,34 +179,34 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
       description: snapshot.totalViews > 0
         ? `${snapshot.totalViews} vizualizări agregate; verifică feedbackul și recomandările.`
         : 'Urmărește interesul, calitatea anunțului și ajustările sugerate.',
-      actionLabel: 'Vezi dashboard proprietar',
+      actionLabel: 'Vezi statisticile',
       page: 'owner-dashboard',
     },
     {
       id: 'viewings',
-      label: 'Confirmă',
+      label: 'Vizionări',
       description: snapshot.activeViewings > 0
         ? `${snapshot.activeViewings} ${snapshot.activeViewings === 1 ? 'solicitare activă' : 'solicitări active'} de urmărit.`
         : 'Solicitările de vizionare apar aici după publicare.',
-      actionLabel: 'Vezi solicitările',
+      actionLabel: 'Vezi vizionările',
       page: 'vizionarile-mele',
     },
     {
       id: 'deal',
-      label: 'Negociază',
+      label: 'Oferte & Negociere',
       description: snapshot.activeDeals > 0
         ? 'Urmărește oferta, contraoferta și următorul responsabil.'
-        : 'Dosarul de tranzacție devine activ când o vizionare avansează spre ofertă.',
-      actionLabel: 'Deschide dosarul de tranzacție',
+        : 'Negocierea devine activă când o vizionare avansează spre ofertă.',
+      actionLabel: 'Vezi ofertele',
       page: 'deal-room',
     },
     {
       id: 'documents',
-      label: 'Semnează',
+      label: 'Acte & Semnare',
       description: snapshot.openRequirements > 0
-        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'cerință deschisă' : 'cerințe deschise'} în dosarul tranzacției.`
+        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document deschis' : 'documente deschise'} în dosarul tranzacției.`
         : 'Documentele și semnăturile apar când tranzacția le cere.',
-      actionLabel: 'Deschide documentele',
+      actionLabel: 'Deschide actele',
       page: 'documente',
     },
   ]
@@ -237,11 +237,11 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'crm',
-      label: 'Califică lead-uri',
+      label: 'Clienți & Cereri',
       description: snapshot.leadCount > 0
-        ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead activ' : 'lead-uri active'} așteaptă follow-up.`
-        : 'Solicitările noi și sursa lor se urmăresc în Clienți și solicitări.',
-      actionLabel: 'Deschide clienții și solicitările',
+        ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'cerere activă' : 'cereri active'} așteaptă răspuns.`
+        : 'Cererile noi și contactele clienților se gestionează aici.',
+      actionLabel: 'Deschide clienții',
       page: 'crm',
     },
     {
@@ -255,20 +255,20 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'deal',
-      label: 'Condu tranzacția',
+      label: 'Oferte & Negociere',
       description: snapshot.activeDeals > 0
-        ? 'Setează oferta, contraoferta și următorul pas responsabil.'
-        : 'Dosarul de tranzacție unește vizionarea, documentele și oferta.',
-      actionLabel: 'Deschide tranzacții',
+        ? 'Coordonează oferta, contraoferta și următorul pas responsabil.'
+        : 'Spațiul de negociere unește vizionarea, oferta și actele.',
+      actionLabel: 'Deschide ofertele',
       page: 'deal-room',
     },
     {
       id: 'documents',
-      label: 'Închide dosarul',
+      label: 'Acte & Semnare',
       description: snapshot.openRequirements > 0
-        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'cerință de document' : 'cerințe de documente'} necesită acțiune.`
+        ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document' : 'documente'} necesită acțiune.`
         : 'Generează, verifică și urmărește semnăturile când sunt necesare.',
-      actionLabel: 'Rezolvă documente',
+      actionLabel: 'Rezolvă actele',
       page: 'documente',
     },
   ]
@@ -297,29 +297,29 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'crm',
-      label: 'Repartizează',
+      label: 'Repartizează cereri',
       description: snapshot.leadCount > 0
-        ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead activ' : 'lead-uri active'} de verificat și distribuit.`
-        : 'Alocă lead-uri după zonă, disponibilitate și performanță.',
-      actionLabel: 'Deschide clienții și solicitările',
+        ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'cerere activă' : 'cereri active'} de verificat și distribuit.`
+        : 'Alocă solicitările după zonă, disponibilitate și performanță.',
+      actionLabel: 'Deschide clienții',
       page: 'crm',
     },
     {
       id: 'documents',
-      label: 'Deblochează',
+      label: 'Verifică acte',
       description: snapshot.openRequirements > 0
         ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'cerință' : 'cerințe'} pot bloca tranzacții.`
         : 'Urmărește aprobările, versiunile și semnăturile documentelor.',
-      actionLabel: 'Verifică documente',
+      actionLabel: 'Verifică actele',
       page: 'documente',
     },
     {
       id: 'deals',
-      label: 'Auditează',
+      label: 'Oferte active',
       description: snapshot.activeDeals > 0
-        ? 'Controlează termenele, responsabilii și istoricul dosarelor de tranzacție.'
-        : 'Tranzacțiile active vor apărea aici pentru audit operațional.',
-      actionLabel: 'Deschide dosarul de tranzacție',
+        ? 'Controlează termenele, responsabilii și istoricul ofertelor.'
+        : 'Ofertele și negocierile active vor apărea aici pentru verificare.',
+      actionLabel: 'Vezi ofertele',
       page: 'deal-room',
     },
   ]
@@ -345,7 +345,7 @@ export function getAccountGuidance(
     const fallback: Record<AccountRole, Pick<AccountGuidance, 'title' | 'actionLabel' | 'page'>> = {
       CLIENT: { title: 'Continuă explorarea proprietăților', actionLabel: 'Descoperă proprietăți', page: 'proprietati' },
       OWNER: { title: 'Continuă administrarea portofoliului', actionLabel: 'Vezi performanța', page: 'owner-dashboard' },
-      AGENT: { title: 'Continuă activitatea comercială', actionLabel: 'Deschide clienții și solicitările', page: 'crm' },
+      AGENT: { title: 'Continuă activitatea comercială', actionLabel: 'Deschide CRM-ul', page: 'crm' },
       ADMIN: { title: 'Continuă administrarea platformei', actionLabel: 'Deschide administrarea', page: 'admin' },
     }
     return {
@@ -444,7 +444,7 @@ export function getAccountGuidance(
       return {
         title: `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'lead așteaptă' : 'lead-uri așteaptă'} follow-up`,
         description: 'Prioritizează contactele noi și mută oportunitățile în etapa următoare.',
-        actionLabel: 'Deschide clienții și solicitările',
+        actionLabel: 'Deschide CRM-ul',
         page: 'crm',
         priority: 'normal',
       }
@@ -452,7 +452,7 @@ export function getAccountGuidance(
     if (snapshot.activeDeals > 0) {
       return {
         title: 'Actualizează tranzacțiile active',
-        description: 'Setează următorul pas și responsabilul pentru fiecare dosar de tranzacție.',
+        description: 'Setează următorul pas și responsabilul pentru fiecare Deal Room.',
         actionLabel: 'Deschide tranzacțiile',
         page: 'deal-room',
         priority: 'normal',

@@ -137,10 +137,10 @@ const MOCK_DOCUMENTS: TimelineItem[] = [
 ]
 
 const MOCK_IDENTITY: IdentityValue = {
-  fullName: 'Client Exemplu (dev)',
+  fullName: 'Maria Ionescu',
   idDocument: 'CI YY 000099',
   address: 'Bd. Magheru 14, București',
-  email: 'client@exemplu.ro',
+  email: 'maria@exemplu.ro',
   phone: '+40 722 123 456',
 }
 

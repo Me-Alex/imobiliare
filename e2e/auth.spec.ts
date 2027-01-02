@@ -48,7 +48,7 @@ for (const role of ['CLIENT', 'OWNER', 'AGENT', 'ADMIN']) {
   test(`${role} can log in, reload, return from login, and log out`, async ({ page }) => {
     test.skip(!accounts[role] || !process.env.AUTH_SMOKE_PASSWORD, 'Provide dedicated demo credentials in the environment.')
     await page.goto('/?page=login')
-    await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
+    await page.getByLabel('Email', { exact: true }).fill(accounts[role])
     await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
     await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
     await expect(page).toHaveURL(/page=dashboard/)

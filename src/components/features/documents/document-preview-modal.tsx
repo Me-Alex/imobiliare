@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   X,
   Download,
@@ -41,12 +42,12 @@ export function DocumentPreviewModal({
         <DialogHeader className="px-4 py-3 border-b shrink-0">
           <div className="flex items-center justify-between">
             <DialogTitle className="min-w-0 text-sm font-medium flex items-center gap-2 pr-4">
-              <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+              <FileText className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
               <span className="line-clamp-2 break-words">{document?.title}</span>
             </DialogTitle>
             <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={onClose} aria-label="Închide previzualizarea">
-                <X className="h-4 w-4" />
+              <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={onClose} aria-label="Închide previzualizarea">
+                <X className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -91,67 +92,83 @@ function DocumentPreviewInner({
   return (
     <>
       <div className="shrink-0 border-b px-4 py-2 flex flex-wrap items-center gap-2 bg-background">
-        {isImage && <><Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleZoomOut} disabled={!signedUrl || loading || scale <= 0.5} aria-label="Micșorează documentul">
-          <ZoomOut className="h-4 w-4" />
+        {isImage && <><Button type="button" variant="ghost" size="icon" className="h-11 w-11" onClick={handleZoomOut} disabled={!signedUrl || loading || scale <= 0.5} aria-label="Micșorează documentul">
+          <ZoomOut className="h-4 w-4" aria-hidden="true" />
         </Button>
-        <span className="text-xs text-muted-foreground w-12 text-center">{Math.round(scale * 100)}%</span>
-        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleZoomIn} disabled={!signedUrl || loading || scale >= 3} aria-label="Mărește documentul">
-          <ZoomIn className="h-4 w-4" />
+        <span aria-live="polite" className="text-xs text-muted-foreground w-12 text-center">{Math.round(scale * 100)}%</span>
+        <Button type="button" variant="ghost" size="icon" className="h-11 w-11" onClick={handleZoomIn} disabled={!signedUrl || loading || scale >= 3} aria-label="Mărește documentul">
+          <ZoomIn className="h-4 w-4" aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon" className="h-11 w-11" onClick={handleRotate} disabled={!signedUrl || loading} aria-label="Rotește documentul">
-          <RotateCcw className="h-4 w-4" />
+        <Button type="button" variant="ghost" size="icon" className="h-11 w-11" onClick={handleRotate} disabled={!signedUrl || loading} aria-label="Rotește documentul">
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
         </Button>
-        <div className="w-px h-5 bg-border mx-1" /></>}
-        <Button variant="ghost" className="h-11 gap-2" onClick={onDownload} disabled={!signedUrl || loading} aria-label="Descarcă documentul">
-          <Download className="h-4 w-4" />Descarcă
+        <div className="w-px h-5 bg-border mx-1" aria-hidden="true" /></>}
+        <Button type="button" variant="ghost" className="h-11 gap-2" onClick={onDownload} disabled={!signedUrl || loading} aria-label="Descarcă documentul">
+          <Download className="h-4 w-4" aria-hidden="true" />Descarcă
         </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto bg-muted/30 flex items-center justify-center relative">
+        <AnimatePresence mode="wait">
           {loading && (
-            <div
+            <motion.div
               key="loading"
-              className="animate-fade-in flex flex-col items-center gap-2"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center gap-2"
             >
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
               <p className="text-sm text-muted-foreground">Se încarcă documentul...</p>
-            </div>
+            </motion.div>
           )}
 
           {error && !loading && (
-            <div
+            <motion.div
               key="error"
-              className="animate-fade-in flex flex-col items-center gap-2 text-center px-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center gap-2 text-center px-4"
             >
               <AlertCircle className="h-8 w-8 text-destructive" />
               <p className="text-sm text-destructive">{error}</p>
               <Button variant="outline" size="sm" onClick={onClose}>Închide</Button>
-            </div>
+            </motion.div>
           )}
 
           {signedUrl && !loading && !error && isPdf && (
-            <iframe
+            <motion.iframe
               key="pdf"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
               src={signedUrl}
-              className="animate-fade-in w-full h-full border-0"
+              className="w-full h-full border-0"
               title={document?.title ?? 'Document'}
             />
           )}
 
           {signedUrl && !loading && !error && isImage && (
-            <img
+            <motion.img
               key="image"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, scale, rotate: rotation }}
+              exit={{ opacity: 0 }}
               src={signedUrl}
               alt={document?.title ?? 'Document'}
-              className="animate-fade-in max-w-full max-h-full object-contain transition-transform"
+              className="max-w-full max-h-full object-contain transition-transform"
               style={{ transform: `scale(${scale}) rotate(${rotation}deg)` }}
             />
           )}
 
           {signedUrl && !loading && !error && !isPdf && !isImage && (
-            <div
+            <motion.div
               key="unsupported"
-              className="animate-fade-in flex flex-col items-center gap-3 text-center px-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center gap-3 text-center px-4"
             >
               <FileText className="h-12 w-12 text-muted-foreground/50" />
               <p className="text-sm text-muted-foreground">
@@ -161,8 +178,9 @@ function DocumentPreviewInner({
                 <Download className="h-4 w-4" />
                 Descarcă documentul
               </Button>
-            </div>
+            </motion.div>
           )}
+        </AnimatePresence>
       </div>
 
       {document && (

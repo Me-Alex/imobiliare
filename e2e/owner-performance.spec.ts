@@ -8,7 +8,7 @@ for (const role of ['OWNER', 'ADMIN']) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto('/?page=login')
-    await page.getByLabel('Email', { exact: true }).fill(accounts[role] ?? '')
+    await page.getByLabel('Email', { exact: true }).fill(accounts[role])
     await page.getByLabel('Parola', { exact: true }).fill(process.env.AUTH_SMOKE_PASSWORD!)
     await page.getByRole('button', { name: 'Autentifică-te', exact: true }).click()
     await expect(page).toHaveURL(/page=dashboard/)

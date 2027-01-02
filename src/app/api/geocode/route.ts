@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { checkGlobalRateLimit, rateLimitUnavailableResponse } from '@/lib/global-rate-limit'
-import { rateLimitResponse } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -58,18 +56,6 @@ export async function POST(request: NextRequest) {
   const cached = getCached(normalizedQuery)
   if (cached) return NextResponse.json({ ok: true, cached: true, results: cached })
 
-  // Per-IP ceiling counted globally in D1 (30/minute). Upstream quota is
-  // the scarce resource, so a D1 outage fails closed; cached results above
-  // and manual pin placement remain available. The 1.1s pacing below is
-  // Nominatim fair-use per isolate, on top of this.
-  const limit = await checkGlobalRateLimit(request, {
-    route: 'geocode', windowMs: 60_000, max: 30, onStoreFailure: 'closed',
-  })
-  if (limit.store === 'unavailable') return rateLimitUnavailableResponse()
-  if (limit.limited) {
-    return rateLimitResponse(limit, 'Prea multe căutări de adresă. Încearcă din nou peste un minut.')
-  }
-
   const now = Date.now()
   if (now < nextAllowedRequestAt) {
     return NextResponse.json(
@@ -92,7 +78,7 @@ export async function POST(request: NextRequest) {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'ro,en;q=0.8',
-        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqsimobiliare.ro; contact: contact@hqsimobiliare.ro)',
+        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqs-imobiliare.floreaalexandru2002.workers.dev; contact: contact@hqsimobiliare.ro)',
       },
       signal: AbortSignal.timeout(8_000),
     })

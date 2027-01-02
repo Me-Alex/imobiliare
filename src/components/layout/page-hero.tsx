@@ -110,7 +110,7 @@ export function PageHero({
         {breadcrumb && <PageBreadcrumb items={breadcrumb} className="mb-4" />}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-3xl leading-tight sm:text-4xl">{title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
             {description && (
               <p className="mt-1.5 max-w-3xl text-base leading-7 text-muted-foreground">{description}</p>
             )}
@@ -124,14 +124,14 @@ export function PageHero({
   // ── variant="full" ───────────────────────────────────────────────────────
   if (variant === 'full') {
     return (
-      <section className="border-b bg-muted/40 py-6 sm:py-8">
+      <section className="border-b bg-muted/20 py-6 sm:py-8">
         <PageContainer>
           {breadcrumb && <PageBreadcrumb items={breadcrumb} />}
 
           <div className="mb-4 flex items-start gap-3">
             {Icon && <Icon className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />}
             <div className="min-w-0">
-              <h1 className="text-3xl leading-tight sm:text-4xl">{title}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
               {description && (
                 <p className="mt-1.5 max-w-3xl text-base leading-7 text-muted-foreground">{description}</p>
               )}
@@ -154,7 +154,7 @@ export function PageHero({
           <div className="flex min-w-0 items-start gap-3">
             {Icon && <Icon className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />}
             <div className="min-w-0">
-              <h1 className="text-3xl leading-tight lg:text-4xl">{title}</h1>
+              <h1 className="text-2xl font-semibold tracking-tight lg:text-3xl">{title}</h1>
               {description && (
                 <p className="mt-1 text-base text-muted-foreground">{description}</p>
               )}

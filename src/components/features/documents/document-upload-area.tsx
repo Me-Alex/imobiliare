@@ -97,7 +97,6 @@ export const DocumentUploadArea = forwardRef<DocumentUploadAreaRef, DocumentUplo
       if (!files || files.length === 0) return
 
       const file = files[0]
-      if (!file) return
       // When dropping without explicit type selection, default to 'other'
       const docType: DocType = 'other'
       pendingTypeRef.current = docType
@@ -108,7 +107,7 @@ export const DocumentUploadArea = forwardRef<DocumentUploadAreaRef, DocumentUplo
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-4">
           <Upload className="h-5 w-5 text-muted-foreground" />
-          <h2 className="text-lg font-semibold">Încarcă documente</h2>
+          <h2 className="text-lg font-semibold">Incarca documente</h2>
         </div>
 
         <input

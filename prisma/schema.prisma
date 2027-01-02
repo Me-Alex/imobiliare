@@ -55,75 +55,12 @@ model Property {
   coverUrl    String?
   galleryUrls String   @default("[]")
   pricePerSqm Float?
-  // Listing trust fields (Phase 5 slice 1) — mirror of the Supabase
-  // `properties` trust columns; canonical writes go to Supabase, D1/SQLite
-  // rows are legacy read-only inventory. Enum values are validated in
-  // src/lib/trust-fields.ts (SQLite has no enum type here).
-  responsibleName            String?
-  responsibleRole            String?
-  commissionType             String?
-  commissionPercent          Float?
-  commissionAmount           Float?
-  commissionCurrency         String?
-  commissionPayer            String?
-  commissionNote             String?
-  monthlyCosts               Float?
-  monthlyCostsCurrency       String?
-  energyClass                String?
-  energyCertificateNumber    String?
-  energyCertificateExpiresAt DateTime?
-  cadastreStatus             String?
-  cadastralNumber            String?
-  documentsStatus            String?
-  // Rental terms (Phase 21) — mirror of the Supabase rental_* columns
-  // (migration 20261229070000); validated in src/lib/trust-fields.ts.
-  rentalDepositAmount        Float?
-  rentalDepositCurrency      String?
-  rentalAdvanceMonths        Int?
-  rentalLeaseTermMonths      Int?
-  rentalUtilitiesStatus      String?
-  rentalUtilitiesNote        String?
-  rentalFurnishedStatus      String?
-  rentalAvailableFrom        DateTime?
-  rentalPetsAllowed          Boolean?
-  rentalTermsNote            String?
-  // Project/building/developer (Phase 31) — mirror of the Supabase
-  // project_name/building_name/developer_name columns (migration
-  // 20261230010000); declared, opt-in, validated in trust-fields.ts.
-  projectName                String?
-  buildingName               String?
-  developerName              String?
-  trustVerificationStatus    String    @default("UNVERIFIED")
-  verifiedAt                 DateTime?
-  trustReviewedAt            DateTime?
-  createdAt                  DateTime  @default(now())
-  updatedAt                  DateTime  @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  analytics    PropertyAnalytics[]
-  leads        Lead[]
-  offers       Offer[]
-  priceHistory PropertyPriceHistory[]
-}
-
-// Recorded price changes (Phase 5 slice 2) — mirror of the Supabase
-// `property_price_history` table; canonical rows are written only by the
-// `record_property_price_change` DB trigger on Supabase `properties`.
-// D1/SQLite legacy rows have no trigger and no history (honest absence).
-// Source values: initial | update | admin | import (validated in
-// src/lib/price-history.ts; SQLite has no enum type here).
-model PropertyPriceHistory {
-  id          String   @id @default(cuid())
-  propertyId  String
-  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  oldPrice    Float?
-  newPrice    Float
-  currency    String   @default("EUR")
-  oldCurrency String?
-  changedAt   DateTime @default(now())
-  changedBy   String?
-  source      String   @default("update")
-
-  @@index([propertyId, changedAt])
+  analytics PropertyAnalytics[]
+  leads     Lead[]
+  offers    Offer[]
 }
 
 model PropertyAnalytics {
@@ -193,34 +130,6 @@ model PriceAlert {
   minRooms     Int?
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
-}
-
-// In-app alert notifications (Phase 5 slice 3). Same D1/SQLite store as
-// PriceAlert because the server has no Supabase service-role key: the
-// runner writes here, the account API reads by authenticated email.
-// dedupeKey is `${alertId}:${priceHistoryId}` — UNIQUE is the guarantee
-// that one recorded price change never notifies the same alert twice.
-model AlertNotification {
-  id            String    @id @default(cuid())
-  email         String
-  userId        String?
-  alertId       String
-  propertyId    String
-  propertySlug  String
-  kind          String // new_listing | new_match | price_drop
-  title         String
-  message       String
-  dedupeKey     String    @unique
-  // PENDING | SENT | SKIPPED_NOT_CONFIGURED | FAILED — SENT only after a
-  // provider success response, never assumed.
-  emailStatus   String    @default("PENDING")
-  emailError    String?
-  readAt        DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now())
-
-  @@index([email, createdAt])
-  @@index([alertId])
 }
 
 model Vizionare {
@@ -374,7 +283,6 @@ model NotificationLog {
   error     String?
   metadata  String   @default("{}")
   createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
   sentAt    DateTime?
 
   @@index([channel, status])

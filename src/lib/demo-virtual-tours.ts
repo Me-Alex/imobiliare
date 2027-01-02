@@ -33,15 +33,7 @@ const DEMO_VIRTUAL_TOUR_SLUGS = new Set([
 ])
 
 export function withDemoVirtualTour(property: Property): Property {
-  // Slice 8 guard: a synthetic tour may only ever decorate a listing
-  // that is itself demo. A real listing reusing one of these slugs must
-  // show honest absence, not a labelled-but-attached fake tour.
-  if (
-    property.virtualTour ||
-    !property.isDemo ||
-    property.status !== 'PUBLISHED' ||
-    !DEMO_VIRTUAL_TOUR_SLUGS.has(property.slug)
-  ) {
+  if (property.virtualTour || property.status !== 'PUBLISHED' || !DEMO_VIRTUAL_TOUR_SLUGS.has(property.slug)) {
     return property
   }
 

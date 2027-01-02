@@ -96,10 +96,7 @@ export function getAgentCrmWorkbench({
   const overdueFollowUps = openFollowUps.filter((followUp) => isPast(parseTime(followUp.due_at), now))
   const todayFollowUps = openFollowUps.filter((followUp) => parseTime(followUp.due_at) <= todayBoundary)
   const overdueLeads = activeLeads.filter((lead) => {
-    // Awaiting = still NEW with no recorded first response. An explicit
-    // "Am răspuns" stamps first_response_at without a stage change, so a
-    // responded NEW lead is not overdue.
-    if (stage(lead.status) !== 'NEW' || lead.first_response_at) return false
+    if (stage(lead.status) !== 'NEW') return false
     return isPast(parseTime(lead.response_due_at || lead.created_at), now)
   })
   const freshLeads = activeLeads.filter((lead) => stage(lead.status) === 'NEW')
@@ -177,8 +174,8 @@ export function getAgentCrmWorkbench({
       id: 'offerContract',
       title: 'Ofertă și contract',
       description: offerContractCount > 0
-        ? 'Mută oportunitatea în dosarul de tranzacție: ofertă, contraofertă, documente și semnături.'
-        : 'Nu există oferte sau contracte active pentru filtrele alese.',
+        ? 'Mută oportunitatea în Deal Room: ofertă, contraofertă, documente și semnături.'
+        : 'Nu există oferte sau contracte active în CRM-ul filtrat.',
       state: stateFor(offerContractCount, false),
       count: offerContractCount,
       actionLabel: offerContractCount > 0 ? 'Vezi ofertele' : 'Așteaptă ofertă',
@@ -199,12 +196,11 @@ export function getAgentCrmWorkbench({
   const primaryStage = stages.find((item) => item.state === 'urgent')
     ?? stages.find((item) => item.state === 'active')
     ?? stages[0]
-  if (!primaryStage) throw new Error('Agent CRM stages must not be empty')
 
   return {
     headline: activeCount > 0
       ? `Următorul pas: ${primaryStage.title.toLowerCase()}`
-      : 'Solicitările filtrate sunt la zi',
+      : 'CRM-ul filtrat este la zi',
     description: activeCount > 0
       ? primaryStage.description
       : 'Nu există întârzieri vizibile; menține pipeline-ul actualizat pe măsură ce apar lead-uri noi.',

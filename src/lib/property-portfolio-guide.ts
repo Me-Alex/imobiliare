@@ -220,7 +220,7 @@ export function getPropertyPortfolioGuide({
         title: draftRows.length > 0 ? 'Drafturi de închis' : 'Publicare stabilă',
         description: draftRows.length > 0
           ? `${plural(draftRows.length, 'draft trebuie finalizat', 'drafturi trebuie finalizate')} înainte de promovare.`
-          : `${plural(publishedRows.length, 'anunț publicat', 'anunțuri publicate')} pot trimite lead-uri spre vizionări și tranzacții.`,
+          : `${plural(publishedRows.length, 'anunț publicat', 'anunțuri publicate')} pot trimite lead-uri spre vizionări și Deal Room.`,
         badgeLabel: draftRows.length > 0 ? plural(draftRows.length, 'draft', 'drafturi') : plural(publishedRows.length, 'publicat', 'publicate'),
         tone: draftRows.length > 0 ? 'warning' : 'success',
         action: draftRows.length > 0
@@ -256,7 +256,7 @@ export function getPropertyPortfolioGuide({
         title: role === 'ADMIN' ? 'Audit operațional' : 'Traseu după publicare',
         description: role === 'ADMIN'
           ? 'Urmărește agentul responsabil, calitatea, documentele și blocajele din panoul administrativ.'
-          : 'După ce anunțul atrage interes, continuă în performanță, vizionări, tranzacții și documente.',
+          : 'După ce anunțul atrage interes, continuă în performanță, vizionări, Deal Room și documente.',
         badgeLabel: role === 'ADMIN' ? 'Admin' : 'Conectat',
         tone: 'neutral',
         action: { target: role === 'ADMIN' ? 'admin' : 'documents', label: role === 'ADMIN' ? 'Deschide admin' : 'Vezi documente' },

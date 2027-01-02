@@ -1,14 +1,15 @@
 import {
+  BadgeDollarSign,
   BarChart3,
   Building2,
   BriefcaseBusiness,
+  Calculator,
   CalendarCheck,
   CalendarPlus,
-  Bookmark,
   CircleDollarSign,
-  Heart,
   FileText,
   LayoutDashboard,
+  MapPin,
   Plus,
   Shield,
   User,
@@ -17,80 +18,248 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { AccountRole } from '@/lib/account-roles'
-import { t, type ChromeKey, type Locale } from '@/lib/i18n'
 import type { PageKey } from '@/store/slices/navigation'
 
 export interface NavigationItem {
   label: string
   page: PageKey
-  children?: readonly NavigationItem[]
 }
+
+export interface MarketToolNavigationItem extends NavigationItem {
+  shortLabel: string
+  description: string
+  badge?: string
+  icon: LucideIcon
+}
+
 export interface AccountNavigationItem extends NavigationItem {
   description: string
   icon: LucideIcon
-  /** Dictionary keys (Phase 59): label/description resolve per locale. */
-  labelKey: ChromeKey
-  descriptionKey: ChromeKey
 }
 
 export const PUBLIC_NAVIGATION: readonly NavigationItem[] = [
+  { label: 'Acasă', page: 'acasa' },
   { label: 'Proprietăți', page: 'proprietati' },
+  { label: 'Analiza pieței', page: 'analiza' },
+  { label: 'Zone București', page: 'zone' },
+  { label: 'Evaluare AI', page: 'evaluare' },
+  { label: 'Calculator credit', page: 'calculator' },
+  { label: 'Servicii', page: 'servicii' },
+  { label: 'Cum funcționează', page: 'de-ce-noi' },
+]
+
+export const MARKET_TOOLS_NAVIGATION: readonly MarketToolNavigationItem[] = [
   {
-    label: 'Zone & piață',
+    label: 'Analiza pieței București',
+    shortLabel: 'Analiză €/m²',
+    description: 'Evoluția prețurilor, cererea și randamentul din chirii',
+    page: 'analiza',
+    icon: BarChart3,
+  },
+  {
+    label: 'Ghidul zonelor și sectoarelor',
+    shortLabel: 'Zone & Sectoare',
+    description: 'Harta interactivă a celor 6 sectoare și prețuri pe cartiere',
     page: 'zone',
-    children: [
-      { label: 'Zone', page: 'zone' },
-      { label: 'Analiză piață', page: 'analiza' },
-    ],
+    icon: MapPin,
   },
   {
-    label: 'Vând',
+    label: 'Evaluare AI gratuită',
+    shortLabel: 'Evaluare AI',
+    description: 'Estimează valoarea oricărei locuințe în 30 de secunde',
+    badge: 'AI',
     page: 'evaluare',
-    children: [
-      { label: 'Evaluare proprietate', page: 'evaluare' },
-      { label: 'Adaugă proprietate', page: 'adauga-proprietate' },
-      { label: 'Servicii pentru proprietari', page: 'servicii' },
-    ],
+    icon: BadgeDollarSign,
   },
-  { label: 'Calculator', page: 'calculator' },
   {
-    label: 'Despre / Contact',
-    page: 'de-ce-noi',
-    children: [
-      { label: 'Despre noi', page: 'de-ce-noi' },
-      { label: 'Contact', page: 'contact' },
-    ],
+    label: 'Calculator credit ipotecar',
+    shortLabel: 'Calculator rată',
+    description: 'Simulează rata lunară, avansul și graficul de rambursare',
+    page: 'calculator',
+    icon: Calculator,
   },
 ]
 
+const MARKET_TOOL_PAGES = new Set<PageKey>(
+  MARKET_TOOLS_NAVIGATION.map((item) => item.page),
+)
+
+export function isMarketToolPage(page: PageKey): boolean {
+  return MARKET_TOOL_PAGES.has(page)
+}
+
 const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
-  dashboard: { label: 'Dosarele mele', page: 'dashboard', icon: LayoutDashboard, description: 'Rezumatul și prioritățile contului', labelKey: 'account.nav.dashboard.label', descriptionKey: 'account.nav.dashboard.description' },
-  admin: { label: 'Operațiuni și audit', page: 'admin', icon: Shield, description: 'Cozi de lucru, moderare și jurnal de audit', labelKey: 'account.nav.admin.label', descriptionKey: 'account.nav.admin.description' },
-  crm: { label: 'Clienți și solicitări', page: 'crm', icon: BriefcaseBusiness, description: 'Solicitări, contacte și următoarea acțiune', labelKey: 'account.nav.crm.label', descriptionKey: 'account.nav.crm.description' },
-  'owner-dashboard': { label: 'Performanță', page: 'owner-dashboard', icon: BarChart3, description: 'Interes, feedback și recomandări', labelKey: 'account.nav.ownerDashboard.label', descriptionKey: 'account.nav.ownerDashboard.description' },
-  'proprietatile-mele': { label: 'Proprietățile mele', page: 'proprietatile-mele', icon: Building2, description: 'Anunțuri, stare și administrare', labelKey: 'account.nav.myProperties.label', descriptionKey: 'account.nav.myProperties.description' },
-  'admin-property-portfolio': { label: 'Portofoliu', page: 'proprietatile-mele', icon: Building2, description: 'Audit proprietăți, status și calitate', labelKey: 'account.nav.adminPortfolio.label', descriptionKey: 'account.nav.adminPortfolio.description' },
-  'admin-owner-performance': { label: 'Performanță proprietari', page: 'owner-dashboard', icon: BarChart3, description: 'Interes, feedback și prețuri pe proprietăți', labelKey: 'account.nav.adminOwnerPerformance.label', descriptionKey: 'account.nav.adminOwnerPerformance.description' },
-  'adauga-proprietate': { label: 'Adaugă proprietate', page: 'adauga-proprietate', icon: Plus, description: 'Publică un anunț nou', labelKey: 'account.nav.addProperty.label', descriptionKey: 'account.nav.addProperty.description' },
-  'programare-vizionare': { label: 'Programează', page: 'programare-vizionare', icon: CalendarPlus, description: 'Alege proprietatea și intervalul', labelKey: 'account.nav.bookViewing.label', descriptionKey: 'account.nav.bookViewing.description' },
-  'vizionarile-mele': { label: 'Vizionări', page: 'vizionarile-mele', icon: CalendarCheck, description: 'Programări, prezență și feedback', labelKey: 'account.nav.myViewings.label', descriptionKey: 'account.nav.myViewings.description' },
-  'disponibilitate-staff': { label: 'Disponibilitatea echipei', page: 'disponibilitate-staff', icon: Users, description: 'Agenda echipei și intervalele libere', labelKey: 'account.nav.teamAvailability.label', descriptionKey: 'account.nav.teamAvailability.description' },
-  'deal-room': { label: 'Tranzacții', page: 'deal-room', icon: WalletCards, description: 'Oferte, documente și pașii următori', labelKey: 'account.nav.dealRoom.label', descriptionKey: 'account.nav.dealRoom.description' },
-  documente: { label: 'Documente', page: 'documente', icon: FileText, description: 'Documente, versiuni și semnături', labelKey: 'account.nav.documents.label', descriptionKey: 'account.nav.documents.description' },
-  monede: { label: 'Recompense', page: 'monede', icon: CircleDollarSign, description: 'Monede HQS: sold, activitate și recompense', labelKey: 'account.nav.rewards.label', descriptionKey: 'account.nav.rewards.description' },
-  favorite: { label: 'Favorite', page: 'favorite', icon: Heart, description: 'Proprietăți salvate pentru comparație', labelKey: 'account.nav.favorites.label', descriptionKey: 'account.nav.favorites.description' },
-  'cautari-salvate': { label: 'Căutări salvate', page: 'cautari-salvate', icon: Bookmark, description: 'Criterii salvate, verificate la vizită', labelKey: 'account.nav.savedSearches.label', descriptionKey: 'account.nav.savedSearches.description' },
-  profil: { label: 'Profil', page: 'profil', icon: User, description: 'Datele și preferințele contului', labelKey: 'account.nav.profile.label', descriptionKey: 'account.nav.profile.description' },
+  dashboard: {
+    label: 'Parcursul meu',
+    page: 'dashboard',
+    icon: LayoutDashboard,
+    description: 'Pașii tăi în ordine, recomandări și dosare active',
+  },
+  admin: {
+    label: 'Administrare',
+    page: 'admin',
+    icon: Shield,
+    description: 'Utilizatori, moderare anunțuri și operațiuni',
+  },
+  crm: {
+    label: 'Clienți & Solicitări',
+    page: 'crm',
+    icon: BriefcaseBusiness,
+    description: 'Cereri noi, contacte și următoarea acțiune',
+  },
+  'owner-dashboard': {
+    label: 'Statistici anunțuri',
+    page: 'owner-dashboard',
+    icon: BarChart3,
+    description: 'Vizualizări, impresii după vizită și recomandări',
+  },
+  'proprietatile-mele': {
+    label: 'Anunțurile mele',
+    page: 'proprietatile-mele',
+    icon: Building2,
+    description: 'Proprietățile publicate, stare și editare',
+  },
+  'admin-property-portfolio': {
+    label: 'Portofoliu anunțuri',
+    page: 'proprietatile-mele',
+    icon: Building2,
+    description: 'Verificare proprietăți, status și calitate',
+  },
+  'admin-owner-performance': {
+    label: 'Statistici proprietari',
+    page: 'owner-dashboard',
+    icon: BarChart3,
+    description: 'Interes, feedback și prețuri pe proprietăți',
+  },
+  'adauga-proprietate': {
+    label: 'Publică anunț',
+    page: 'adauga-proprietate',
+    icon: Plus,
+    description: 'Adaugă o proprietate nouă pas cu pas',
+  },
+  'programare-vizionare': {
+    label: 'Programează vizionare',
+    page: 'programare-vizionare',
+    icon: CalendarPlus,
+    description: 'Alege proprietatea, ziua și intervalul orar',
+  },
+  'vizionarile-mele': {
+    label: 'Vizionările mele',
+    page: 'vizionarile-mele',
+    icon: CalendarCheck,
+    description: 'Programări confirmate, prezență și feedback',
+  },
+  'disponibilitate-staff': {
+    label: 'Program echipă',
+    page: 'disponibilitate-staff',
+    icon: Users,
+    description: 'Agenda echipei și intervalele disponibile',
+  },
+  'deal-room': {
+    label: 'Oferte & Negociere',
+    page: 'deal-room',
+    icon: WalletCards,
+    description: 'Propuneri de preț, contraoferte și stadiul tranzacției',
+  },
+  documente: {
+    label: 'Acte & Semnare',
+    page: 'documente',
+    icon: FileText,
+    description: 'Documentele tranzacției și semnătura electronică',
+  },
+  monede: {
+    label: 'HQS Monede',
+    page: 'monede',
+    icon: CircleDollarSign,
+    description: 'Soldul tău, activitate și beneficii deblocate',
+  },
+  profil: {
+    label: 'Profil & Setări',
+    page: 'profil',
+    icon: User,
+    description: 'Datele personale, notificări și preferințe',
+  },
 }
 
 const ACCOUNT_MENU_ORDER: Record<AccountRole, readonly string[]> = {
-  CLIENT: ['dashboard', 'vizionarile-mele', 'favorite', 'cautari-salvate', 'deal-room', 'profil'],
-  OWNER: ['dashboard', 'proprietatile-mele', 'vizionarile-mele', 'deal-room', 'owner-dashboard', 'profil'],
-  AGENT: ['dashboard', 'crm', 'vizionarile-mele', 'deal-room', 'disponibilitate-staff', 'profil'],
-  ADMIN: ['admin', 'crm', 'admin-property-portfolio', 'vizionarile-mele', 'deal-room', 'profil'],
+  CLIENT: [
+    'dashboard',
+    'programare-vizionare',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'monede',
+    'profil',
+  ],
+  OWNER: [
+    'dashboard',
+    'proprietatile-mele',
+    'owner-dashboard',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'monede',
+    'profil',
+  ],
+  AGENT: [
+    'dashboard',
+    'crm',
+    'adauga-proprietate',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'disponibilitate-staff',
+    'monede',
+    'profil',
+  ],
+  ADMIN: [
+    'admin',
+    'dashboard',
+    'crm',
+    'admin-property-portfolio',
+    'admin-owner-performance',
+    'adauga-proprietate',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'disponibilitate-staff',
+    'monede',
+    'profil',
+  ],
 }
 
-const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = ACCOUNT_MENU_ORDER
+const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = {
+  CLIENT: ['dashboard', 'vizionarile-mele', 'deal-room', 'documente', 'monede'],
+  OWNER: [
+    'dashboard',
+    'proprietatile-mele',
+    'owner-dashboard',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'monede',
+  ],
+  AGENT: [
+    'dashboard',
+    'crm',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'disponibilitate-staff',
+    'monede',
+  ],
+  ADMIN: [
+    'admin',
+    'crm',
+    'admin-property-portfolio',
+    'admin-owner-performance',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+    'disponibilitate-staff',
+    'monede',
+  ],
+}
 
 const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
   'admin',
@@ -106,43 +275,46 @@ const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
   'crm',
   'owner-dashboard',
   'proprietatile-mele',
-  'favorite',
-  'cautari-salvate',
 ])
 
-function resolveItems(order: readonly string[], locale: Locale): AccountNavigationItem[] {
-  return order
-    .map((key) => ACCOUNT_ITEMS[key])
-    .filter((item): item is AccountNavigationItem => Boolean(item))
-    .map((item) => ({
-      ...item,
-      label: t(locale, item.labelKey),
-      description: t(locale, item.descriptionKey),
-    }))
+function resolveItems(order: readonly string[]): AccountNavigationItem[] {
+  return order.map((key) => ACCOUNT_ITEMS[key]).filter(Boolean)
 }
 
-/**
- * Account chrome locale (Phase 59): callers pass the account-stored
- * locale; the default keeps every existing Romanian surface unchanged.
- */
-export function getAccountMenuItems(role: AccountRole, locale: Locale = 'ro'): AccountNavigationItem[] {
-  return resolveItems(ACCOUNT_MENU_ORDER[role], locale)
+export function getAccountMenuItems(role: AccountRole): AccountNavigationItem[] {
+  return resolveItems(ACCOUNT_MENU_ORDER[role])
 }
 
-export function getAccountNavigationGroups(role: AccountRole, locale: Locale = 'ro') {
-  const items = getAccountMenuItems(role, locale)
-  const workflow: PageKey[] = ['dashboard', 'programare-vizionare', 'vizionarile-mele', 'favorite', 'cautari-salvate', 'deal-room', 'documente']
-  const account: PageKey[] = ['profil']
+export function getAccountNavigationGroups(role: AccountRole) {
+  const items = getAccountMenuItems(role)
+  const workflow: PageKey[] = [
+    'dashboard',
+    'programare-vizionare',
+    'vizionarile-mele',
+    'deal-room',
+    'documente',
+  ]
+  const account: PageKey[] = ['profil', 'monede']
   return [
-    { label: t(locale, 'account.group.workflow'), items: items.filter(item => workflow.includes(item.page)) },
-    { label: t(locale, 'account.group.propertiesTeam'), items: items.filter(item => !workflow.includes(item.page) && !account.includes(item.page)) },
-    { label: t(locale, 'account.group.myAccount'), items: items.filter(item => account.includes(item.page)) },
-  ].filter(group => group.items.length > 0)
-
+    {
+      label: '1. Parcursul tranzacției',
+      items: items.filter((item) => workflow.includes(item.page)),
+    },
+    {
+      label: '2. Proprietăți și administrare',
+      items: items.filter(
+        (item) => !workflow.includes(item.page) && !account.includes(item.page),
+      ),
+    },
+    {
+      label: '3. Cont și recompense',
+      items: items.filter((item) => account.includes(item.page)),
+    },
+  ].filter((group) => group.items.length > 0)
 }
 
-export function getWorkspaceNavigation(role: AccountRole, locale: Locale = 'ro'): AccountNavigationItem[] {
-  return resolveItems(WORKSPACE_NAV_ORDER[role], locale)
+export function getWorkspaceNavigation(role: AccountRole): AccountNavigationItem[] {
+  return resolveItems(WORKSPACE_NAV_ORDER[role])
 }
 
 export function isAccountWorkspacePage(page: PageKey): boolean {

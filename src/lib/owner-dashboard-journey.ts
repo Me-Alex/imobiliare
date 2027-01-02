@@ -38,13 +38,11 @@ function interestLabel(inquiries: number, viewings: number) {
   return `${total} interacțiuni`
 }
 
-function primaryStage(stages: readonly OwnerDashboardJourneyStage[]): OwnerDashboardJourneyStage {
-  const primary = stages.find((stage) => stage.state === 'attention')
+function primaryStage(stages: readonly OwnerDashboardJourneyStage[]) {
+  return stages.find((stage) => stage.state === 'attention')
     ?? stages.find((stage) => stage.state === 'active')
     ?? stages.find((stage) => stage.state === 'waiting')
     ?? stages[stages.length - 1]
-  if (!primary) throw new Error('Owner dashboard stages must not be empty')
-  return primary
 }
 
 export function getOwnerDashboardJourney(input: OwnerDashboardJourneyInput): OwnerDashboardJourney {
@@ -96,7 +94,7 @@ export function getOwnerDashboardJourney(input: OwnerDashboardJourneyInput): Own
       description: hasDocumentBlocker
         ? 'Rezolvă documentele lipsă ca vizionarea sau tranzacția să nu rămână blocată.'
         : hasInterest
-          ? 'Documentele și dosarul de tranzacție sunt pregătite pentru ofertă, contract și semnături.'
+          ? 'Documentele și Deal Room-ul sunt pregătite pentru ofertă, contract și semnături.'
           : 'Dosarul se activează când există o vizionare sau o tranzacție reală.',
       state: hasDocumentBlocker ? 'attention' : hasInterest ? 'active' : 'waiting',
       value: hasDocumentBlocker ? `${input.missingDocuments} lipsă` : hasInterest ? 'pregătit' : 'în așteptare',

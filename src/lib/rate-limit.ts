@@ -1,10 +1,11 @@
 /**
  * IP-based rate limiter shared by API routes.
  *
- * Intentionally simple: an in-memory sliding window. This is NOT a global
- * counter — routes use `global-rate-limit.ts` (D1 fixed-window counters)
- * as the primary store; this limiter is its local-dev / D1-outage fallback
- * for cheap routes.
+ * Intentionally simple: an in-memory sliding window. This protects against
+ * single-isolate abuse but is NOT a global counter. On Cloudflare Workers
+ * each isolate keeps its own bucket, so a determined attacker can multiply
+ * the effective limit by the number of isolates. Use a Durable Object or
+ * Workers KV if you need a true global rate limit.
  *
  * The store is bounded: when more than `maxKeys` distinct IPs are tracked,
  * stale (empty / expired) entries are pruned. This keeps memory pressure

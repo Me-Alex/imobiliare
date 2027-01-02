@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ElementType, type ReactNode } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -11,10 +11,10 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Coins,
-  Copy,
   ExternalLink,
   FileCheck2,
   FileWarning,
+  GitBranch,
   Handshake,
   ImageOff,
   Inbox,
@@ -44,13 +44,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
 
 import { RoleAccessDenied } from '@/components/account/role-access-denied'
-import { buildDataQualityReport } from '@/lib/data-quality'
+import { VirtualTourReviewPanel } from '@/components/admin/virtual-tour-review-panel'
+import { LegalCompliancePanel } from '@/components/features/documents/legal-compliance-panel'
+import { PlatformFlowTree } from '@/components/marketing/platform-flow-tree'
 import { useAuth } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { selectDealRoom } from '@/lib/document-navigation'
-import { isSuspectedDemo } from '@/lib/demo-detection'
 import { ACCOUNT_ROLES, ACCOUNT_ROLE_DEFINITIONS, type AccountRole } from '@/lib/account-roles'
 import {
   ADMIN_PROPERTY_STATUSES,
@@ -59,58 +61,226 @@ import {
 } from '@/lib/admin-dashboard'
 import {
   getAdminOperationsFlow,
+  type AdminOperationsDestination,
   type AdminOperationsFlow,
+  type AdminOperationsStage,
+  type AdminOperationsStageState,
 } from '@/lib/admin-operations-flow'
-import { leadSlaStats, validateLeadSlaMinutes } from '@/lib/lead-sla'
-import { LeadWeeklyReportPanel } from '@/components/lead-weekly-report'
 import { getPublishedPropertyQuality } from '@/lib/property-publication-readiness'
-import { formatWaiting } from '@/lib/workbench'
 import {
-  declaredTrustSummaryLines,
-  hasDeclaredTrustFields,
-  TRUST_VERIFICATION_LABELS,
-  trustFieldsFromSupabaseRow,
-  type TrustVerificationStatus,
-} from '@/lib/trust-fields'
+  CLOSED_PROPERTY_STATUSES,
+  formatAdminDateTime as formatDate,
+  formatAdminPrice as formatPrice,
+  PROPERTY_STATUS_LABELS,
+  ROLE_TONES,
+  STATUS_LABELS,
+} from '@/lib/admin-labels'
+import {
+  AdminEmptyState as EmptyState,
+  AdminMetricCard as MetricCard,
+  AdminSectionHeader as SectionHeader,
+  AdminStatusBadge as StatusBadge,
+} from '@/components/admin/admin-shared'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
-import {
-  ROLE_TONES,
-  PROPERTY_STATUS_LABELS,
-  STATUS_LABELS,
-  CLOSED_PROPERTY_STATUSES,
-  Confirmation,
-  AdminTab,
-  ADMIN_SECTION_GROUPS,
-  ADMIN_SECTIONS,
-  AdminSectionContent,
-  WorkDestination,
-  PropertyQualityFilter,
-  WorkItem,
-  GlobalSearchResult,
-  formatDate,
-  formatPrice,
-  StatusBadge,
-  MetricCard,
-  SectionHeader,
-  EmptyState,
-  AdminOperationsCockpit,
-} from './admin/admin-shared'
-import dynamic from 'next/dynamic'
 
-// Phase 68: admin section panels load only when their tab opens
-// (AdminSectionContent unmounts inactive tabs), so the default admin
-// view does not download every panel up front.
-const panelLoading = () => <p role="status" className="text-sm text-muted-foreground">Se încarcă secțiunea…</p>
-const VirtualTourReviewPanel = dynamic(() => import('@/components/admin/virtual-tour-review-panel').then((mod) => mod.VirtualTourReviewPanel), { loading: panelLoading })
-const AgentReviewModerationPanel = dynamic(() => import('@/components/admin/agent-review-moderation-panel').then((mod) => mod.AgentReviewModerationPanel), { loading: panelLoading })
-const ListingModerationPanel = dynamic(() => import('@/components/admin/listing-moderation-panel').then((mod) => mod.ListingModerationPanel), { loading: panelLoading })
-const AuditLogPanel = dynamic(() => import('@/components/admin/audit-log-panel').then((mod) => mod.AuditLogPanel), { loading: panelLoading })
-const DataQualityPanel = dynamic(() => import('@/components/admin/data-quality-panel').then((mod) => mod.DataQualityPanel), { loading: panelLoading })
-const LeadRoutingPanel = dynamic(() => import('@/components/admin/lead-routing-panel').then((mod) => mod.LeadRoutingPanel), { loading: panelLoading })
-const AgentActivationPanel = dynamic(() => import('@/components/admin/agent-activation-panel').then((mod) => mod.AgentActivationPanel), { loading: panelLoading })
-const FunnelPanel = dynamic(() => import('@/components/admin/funnel-panel').then((mod) => mod.FunnelPanel), { loading: panelLoading })
-const LegalCompliancePanel = dynamic(() => import('@/components/features/documents/legal-compliance-panel').then((mod) => mod.LegalCompliancePanel), { loading: panelLoading })
+type Confirmation = {
+  title: string
+  description: string
+  confirmLabel: string
+  destructive?: boolean
+  run: () => Promise<void>
+}
+
+type AdminTab =
+  | 'home'
+  | 'tasks'
+  | 'people'
+  | 'properties'
+  | 'transactions'
+  | 'platform-map'
+  | 'settings'
+  | 'inbox'
+  | 'compliance'
+  | 'virtual-tours'
+  | 'audit'
+
+const ADMIN_SECTION_GROUPS = ['Activitate zilnică', 'Verificări', 'Organizare'] as const
+const ADMIN_SECTIONS: { value: AdminTab; label: string; group: typeof ADMIN_SECTION_GROUPS[number]; description: string }[] = [
+  { value: 'home', label: 'Prezentare', group: 'Activitate zilnică', description: 'Prioritățile și situația curentă a agenției.' },
+  { value: 'tasks', label: 'De rezolvat', group: 'Activitate zilnică', description: 'Acțiunile care necesită atenția ta, în ordinea priorității.' },
+  { value: 'properties', label: 'Proprietăți', group: 'Activitate zilnică', description: 'Anunțuri, publicare și repartizarea către agenți.' },
+  { value: 'people', label: 'Clienți și agenți', group: 'Activitate zilnică', description: 'Conturile utilizatorilor și drepturile lor de acces.' },
+  { value: 'transactions', label: 'Tranzacții', group: 'Activitate zilnică', description: 'Solicitări, vizionări, tranzacții și documentele aferente.' },
+  { value: 'platform-map', label: 'Harta platformei', group: 'Organizare', description: 'Arborele vizual complet al funcționalităților și fluxurilor HQS.' },
+  { value: 'settings', label: 'Setări', group: 'Organizare', description: 'Configurările și instrumentele agenției.' },
+  { value: 'inbox', label: 'Mesaje și abonamente', group: 'Organizare', description: 'Mesajele primite, abonamentele și alertele de preț.' },
+  { value: 'compliance', label: 'Conformitate juridică', group: 'Verificări', description: 'Datele agenției, informarea GDPR și avizele documentelor.' },
+  { value: 'virtual-tours', label: 'Tururi virtuale', group: 'Verificări', description: 'Verificarea tururilor virtuale asociate proprietăților.' },
+  { value: 'audit', label: 'Jurnal administrativ', group: 'Organizare', description: 'Istoricul acțiunilor administrative sensibile.' },
+]
+
+function AdminSectionContent({ value, activeTab, className, children }: { value: AdminTab; activeTab: AdminTab; className?: string; children: ReactNode }) {
+  if (value !== activeTab) return null
+  return <section id="admin-section-panel" aria-label={ADMIN_SECTIONS.find(section => section.value === value)?.label} className={className}>{children}</section>
+}
+
+
+type WorkDestination = AdminOperationsDestination
+type PropertyQualityFilter = 'ALL' | 'NEEDS_OPTIMIZATION' | 'UNASSIGNED' | 'READY_TO_PUBLISH'
+
+type WorkItem = {
+  id: string
+  title: string
+  description: string
+  count: number
+  priority: 'urgent' | 'normal'
+  destination: WorkDestination
+  actionLabel: string
+  icon: ElementType
+}
+
+type GlobalSearchResult = {
+  id: string
+  label: string
+  meta: string
+  kind: string
+  tab: AdminTab
+  localSearch?: string
+  icon: ElementType
+}
+
+const OPERATIONS_STAGE_ICONS: Record<AdminOperationsStage['id'], ElementType> = {
+  compliance: ShieldAlert,
+  portfolio: Building2,
+  transactions: Handshake,
+  closing: FileCheck2,
+}
+
+const OPERATIONS_STAGE_STATE_META: Record<AdminOperationsStageState, {
+  label: string
+  icon: ElementType
+  className: string
+  markerClassName: string
+  badgeClassName: string
+}> = {
+  blocked: {
+    label: 'Blocat',
+    icon: AlertTriangle,
+    className: 'border-rose-300 bg-rose-50/80 dark:border-rose-900/70 dark:bg-rose-950/25',
+    markerClassName: 'bg-rose-600 text-white',
+    badgeClassName: 'bg-rose-600 text-white hover:bg-rose-600',
+  },
+  urgent: {
+    label: 'Urgent',
+    icon: Bell,
+    className: 'border-amber-300 bg-amber-50/80 dark:border-amber-900/70 dark:bg-amber-950/25',
+    markerClassName: 'bg-amber-500 text-white',
+    badgeClassName: 'bg-amber-500 text-white hover:bg-amber-500',
+  },
+  active: {
+    label: 'În lucru',
+    icon: Activity,
+    className: 'border-primary/25 bg-primary/[0.05]',
+    markerClassName: 'bg-primary text-primary-foreground',
+    badgeClassName: 'bg-primary text-primary-foreground',
+  },
+  healthy: {
+    label: 'La zi',
+    icon: CheckCircle2,
+    className: 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/70 dark:bg-emerald-950/25',
+    markerClassName: 'bg-emerald-600 text-white',
+    badgeClassName: 'bg-emerald-600 text-white hover:bg-emerald-600',
+  },
+}
+
+function AdminOperationsCockpit({
+  flow,
+  onOpenDestination,
+}: {
+  flow: AdminOperationsFlow
+  onOpenDestination: (destination: WorkDestination) => void
+}) {
+  const PrimaryIcon = OPERATIONS_STAGE_ICONS[flow.primaryStage.id]
+
+  return (
+    <Card className="overflow-hidden border-primary/10">
+      <CardHeader className="border-b bg-muted/15">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <Badge className="mb-2 w-fit bg-primary/10 text-primary hover:bg-primary/10">
+              Cockpit operațional
+            </Badge>
+            <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+              <PrimaryIcon className="h-5 w-5 text-primary" />
+              {flow.headline}
+            </CardTitle>
+            <CardDescription className="mt-1 max-w-3xl leading-6">
+              {flow.description}
+            </CardDescription>
+          </div>
+          <div className="min-w-[210px] rounded-2xl border bg-background p-4 shadow-sm">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  sănătate operațională
+                </p>
+                <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{flow.healthPercent}%</p>
+              </div>
+              <Badge variant={flow.activeCount > 0 ? 'secondary' : 'default'}>
+                {flow.activeCount > 0 ? `${flow.activeCount} acțiuni` : 'la zi'}
+              </Badge>
+            </div>
+            <Progress value={flow.healthPercent} className="mt-3 h-2" />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
+        {flow.stages.map((stage) => {
+          const StageIcon = OPERATIONS_STAGE_ICONS[stage.id]
+          const meta = OPERATIONS_STAGE_STATE_META[stage.state]
+          const StatusIcon = meta.icon
+
+          return (
+            <button
+              key={stage.id}
+              type="button"
+              onClick={() => onOpenDestination(stage.destination)}
+              className={cn(
+                'group rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                meta.className,
+              )}
+            >
+              <div className="mb-3 flex items-start justify-between gap-3">
+                <span className={cn('flex h-10 w-10 items-center justify-center rounded-xl', meta.markerClassName)}>
+                  <StageIcon className="h-5 w-5" />
+                </span>
+                <Badge className={cn('gap-1.5 text-[10px]', meta.badgeClassName)}>
+                  <StatusIcon className="h-3 w-3" />
+                  {meta.label}
+                </Badge>
+              </div>
+              <p className="text-sm font-semibold">{stage.title}</p>
+              <p className="mt-1 line-clamp-3 text-xs leading-5 text-muted-foreground">{stage.description}</p>
+              <div className="mt-3 space-y-1.5 border-t border-border/50 pt-3">
+                {stage.signals.slice(0, 3).map((signal) => (
+                  <p key={signal} className="flex items-start gap-1.5 text-[11px] leading-4 text-muted-foreground">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-60" />
+                    {signal}
+                  </p>
+                ))}
+              </div>
+              <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                {stage.actionLabel}
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              </span>
+            </button>
+          )
+        })}
+      </CardContent>
+    </Card>
+  )
+}
 
 export function AdminPage() {
   const { user, session, profile, loading: authLoading } = useAuth()
@@ -118,11 +288,7 @@ export function AdminPage() {
   const [data, setData] = useState<AdminDashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
-    if (typeof window === 'undefined') return 'home'
-    const section = new URLSearchParams(window.location.search).get('sectiune')
-    return ADMIN_SECTIONS.some((item) => item.value === section) ? (section as AdminTab) : 'home'
-  })
+  const [activeTab, setActiveTab] = useState<AdminTab>('home')
   const [globalSearch, setGlobalSearch] = useState('')
   const [focusedRecordId, setFocusedRecordId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -132,7 +298,6 @@ export function AdminPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [redemptionNotes, setRedemptionNotes] = useState<Record<string, string>>({})
-  const [trustNotes, setTrustNotes] = useState<Record<string, string>>({})
 
   const fetchDashboard = useCallback(async () => {
     if (!session?.access_token) return
@@ -193,34 +358,6 @@ export function AdminPage() {
     }
   }, [fetchDashboard, session?.access_token])
 
-  const [alertRunResult, setAlertRunResult] = useState<string | null>(null)
-  const [leadSlaMinutesInput, setLeadSlaMinutesInput] = useState<string | null>(null)
-  const runAlertsNow = useCallback(async () => {
-    if (!session?.access_token) return
-    setBusyKey('alerts-run')
-    setAlertRunResult(null)
-    try {
-      const response = await fetch('/api/alerts/run', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      })
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Verificarea a eșuat.')
-      setAlertRunResult(
-        payload.status === 'price_history_unavailable'
-          ? 'Istoricul de prețuri nu este încă activ (migrarea Supabase neaplicată) — nicio notificare creată.'
-          : `${payload.notificationsCreated} notificări noi, ${payload.emailsSent} emailuri trimise` +
-              (payload.emailConfigured ? '.' : ' (email neconfigurat — doar notificări în cont).'),
-      )
-    } catch (error) {
-      toast.error('Verificarea alertelor a eșuat', {
-        description: error instanceof Error ? error.message : undefined,
-      })
-    } finally {
-      setBusyKey(null)
-    }
-  }, [session?.access_token])
-
   const filteredUsers = useMemo(() => {
     if (!data) return []
     const query = search.trim().toLocaleLowerCase('ro-RO')
@@ -252,26 +389,6 @@ export function AdminPage() {
       : 0
 
     return { rows, operationalRows, needsOptimization, unassigned, readyToPublish, missingVirtualTour, averageScore }
-  }, [data])
-
-  const trustReviewQueue = useMemo(() => {
-    return (data?.properties || [])
-      .filter((property) => !CLOSED_PROPERTY_STATUSES.has(property.status))
-      .map((property) => ({
-        property,
-        trust: trustFieldsFromSupabaseRow(property as unknown as Record<string, unknown>),
-      }))
-      .filter(({ trust }) => hasDeclaredTrustFields(trust) && trust.trustVerificationStatus !== 'VERIFIED')
-  }, [data])
-
-  const dataQualityReport = useMemo(() => {
-    if (!data) return null
-    return buildDataQualityReport(
-      data.properties,
-      data.leads,
-      data.appointments,
-      new Date(data.generatedAt),
-    )
   }, [data])
 
   const filteredProperties = useMemo(() => {
@@ -319,7 +436,6 @@ export function AdminPage() {
     () => data?.redemptions.filter((item) => item.status === 'REQUESTED') || [],
     [data],
   )
-  const leadSla = useMemo(() => leadSlaStats(data?.leads ?? []), [data])
   const adminOperationsFlow = useMemo<AdminOperationsFlow | null>(() => {
     if (!data) return null
 
@@ -391,31 +507,6 @@ export function AdminPage() {
         icon: Building2,
       })
     }
-    const suspectedDemoCount = data.properties.filter(isSuspectedDemo).length
-    if (suspectedDemoCount > 0) {
-      items.push({
-        id: 'suspected-demo-properties',
-        title: 'Anunțuri suspecte demo/seed',
-        description: 'Marcaje demo (slug din catalog, text demonstrativ, foto Unsplash sau rânduri vechi). Verifică manual înainte de lansare; curățarea se face cu supabase/manual/demo-cleanup.sql.',
-        count: suspectedDemoCount,
-        priority: 'urgent',
-        destination: 'properties',
-        actionLabel: 'Verifică proprietățile',
-        icon: ShieldAlert,
-      })
-    }
-    if (dataQualityReport && (dataQualityReport.counts.duplicatePairs > 0 || dataQualityReport.counts.stale > 0)) {
-      items.push({
-        id: 'data-quality',
-        title: 'Posibile duplicate și anunțuri fără cerere',
-        description: `${dataQualityReport.counts.duplicatePairs} perechi posibile duplicate (${dataQualityReport.counts.strongDuplicatePairs} probabile) și ${dataQualityReport.counts.stale} anunțuri publicate vechi fără solicitări sau vizionări recente, în scanarea încărcată. Verificare manuală, fără fuziune automată.`,
-        count: dataQualityReport.counts.duplicatePairs + dataQualityReport.counts.stale,
-        priority: dataQualityReport.counts.strongDuplicatePairs > 0 ? 'urgent' : 'normal',
-        destination: 'data_quality',
-        actionLabel: 'Verifică datele',
-        icon: Copy,
-      })
-    }
     if (propertyQualitySummary.needsOptimization.length > 0) {
       items.push({
         id: 'listing-quality',
@@ -456,7 +547,7 @@ export function AdminPage() {
       items.push({
         id: 'pending-documents',
         title: 'Documente solicitate sau restante',
-        description: 'Verifică responsabilul și următorul termen în dosarul de tranzacție.',
+        description: 'Verifică responsabilul și următorul termen în Deal Room.',
         count: data.stats.pendingDocuments,
         priority: 'normal',
         destination: 'documents',
@@ -478,7 +569,7 @@ export function AdminPage() {
     }
 
     return items
-  }, [data, dataQualityReport, pendingAppointmentsCount, propertyQualitySummary.needsOptimization.length, propertyQualitySummary.unassigned.length])
+  }, [data, pendingAppointmentsCount, propertyQualitySummary.needsOptimization.length, propertyQualitySummary.unassigned.length])
 
   const globalSearchResults = useMemo<GlobalSearchResult[]>(() => {
     if (!data || globalSearch.trim().length < 2) return []
@@ -520,12 +611,6 @@ export function AdminPage() {
     setActiveTab(tab)
     setSearch('')
     setFocusedRecordId(null)
-    if (typeof window !== 'undefined' && window.location.pathname === '/admin') {
-      const next = tab === 'home' ? '/admin' : `/admin?sectiune=${tab}`
-      if (`${window.location.pathname}${window.location.search}` !== next) {
-        window.history.pushState(window.history.state, '', next)
-      }
-    }
   }
 
   const openWorkItem = (destination: WorkDestination) => {
@@ -553,10 +638,6 @@ export function AdminPage() {
       setPropertyFilter('DRAFT')
       setPropertyQualityFilter('ALL')
       openTab('properties')
-      return
-    }
-    if (destination === 'data_quality') {
-      openTab('data-quality')
       return
     }
     if (destination === 'compliance') {
@@ -610,14 +691,24 @@ export function AdminPage() {
 
   return (
     <div className="min-h-screen">
-      <header aria-label="Antet operațiuni și audit" className="border-b bg-background">
+      <header aria-label="Antet administrare" className="border-b bg-background">
         <div className="mx-auto max-w-[1500px] px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="text-xl font-semibold sm:text-2xl">Operațiuni și audit</h1>
-            <Button variant="outline" className="min-h-11 shrink-0" onClick={() => void fetchDashboard()} disabled={loading}>
-              <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
-              {loading ? 'Actualizare…' : 'Actualizează'}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold sm:text-2xl">Administrare</h1>
+            <div className="flex items-center gap-2">
+              <Button
+                variant={activeTab === 'platform-map' ? 'default' : 'outline'}
+                className="min-h-11 shrink-0 gap-1.5"
+                onClick={() => openTab('platform-map')}
+              >
+                <GitBranch className="size-4" aria-hidden="true" />
+                <span>Harta platformei</span>
+              </Button>
+              <Button variant="outline" className="min-h-11 shrink-0" onClick={() => void fetchDashboard()} disabled={loading}>
+                <RefreshCw className={cn('size-4', loading && 'animate-spin')} aria-hidden="true" />
+                {loading ? 'Actualizare…' : 'Actualizează'}
+              </Button>
+            </div>
           </div>
           <p role="status" className="mt-2 text-xs leading-5 text-muted-foreground">
             {loading ? 'Se preiau datele…' : <>Date din <time dateTime={data.generatedAt}>{formatDate(data.generatedAt)}</time></>}
@@ -635,7 +726,7 @@ export function AdminPage() {
             value={globalSearch}
             onChange={(event) => setGlobalSearch(event.target.value)}
             placeholder="Caută un client, agent, proprietate sau tranzacție..."
-            aria-label="Căutare globală în operațiuni"
+            aria-label="Căutare globală în administrare"
             className="h-12 rounded-xl bg-card pl-12 text-base shadow-sm"
           />
           {globalSearch.trim().length >= 2 ? (
@@ -661,7 +752,7 @@ export function AdminPage() {
           <nav aria-label="Secțiunile administrării" className="grid gap-3 border-b pb-5 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-end md:gap-6">
             <div className="min-w-0">
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <label htmlFor="admin-section" className="text-sm font-medium">Coada sau secțiunea</label>
+                <label htmlFor="admin-section" className="text-sm font-medium">Secțiunea administrativă</label>
                 <span className="shrink-0 text-xs text-muted-foreground">{ADMIN_SECTIONS.length} secțiuni</span>
               </div>
               <select id="admin-section" value={activeTab} onChange={event => openTab(event.target.value as AdminTab)} aria-controls="admin-section-panel" aria-describedby="admin-section-description" className="h-12 w-full min-w-0 rounded-lg border bg-background px-3 text-base text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -683,7 +774,7 @@ export function AdminPage() {
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><PrimaryWorkIcon className="h-5 w-5" /></div>
                       <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{workItems[0].title}</p><Badge variant={workItems[0].priority === 'urgent' ? 'destructive' : 'secondary'}>{workItems[0].count}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{workItems[0].description}</p></div>
-                      <Button onClick={() => { const destination = workItems[0]?.destination; if (destination) openWorkItem(destination) }}>{workItems[0].actionLabel}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+                      <Button onClick={() => openWorkItem(workItems[0].destination)}>{workItems[0].actionLabel}<ArrowRight className="ml-2 h-4 w-4" /></Button>
                     </div>
                   ) : (
                     <div className="flex items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50/50 p-4 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200"><CheckCircle2 className="h-5 w-5" /><p className="text-sm font-medium">Nu există sarcini administrative restante.</p></div>
@@ -709,15 +800,10 @@ export function AdminPage() {
             <details className="border-t pt-4">
               <summary className="cursor-pointer rounded text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Situația activității și fluxul operațional</summary>
               <div className="mt-5 space-y-6">
-            {data.statsBasis && data.statsBasis.truncated.length > 0 && (
-              <p className="rounded-lg border border-amber-300/70 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                Cifrele de mai jos sunt calculate din cele mai recente înregistrări (limite: {data.statsBasis.truncated.map((key) => `${key} ${data.statsBasis.limits[key]}`).join(', ')}), deci sunt valori minime, nu totaluri complete.
-              </p>
-            )}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard icon={ListTodo} label="De rezolvat" value={pendingWorkCount} note={`${workItems.length} categorii de lucru`} tone="bg-rose-500/10 text-rose-600" />
-              <MetricCard icon={Handshake} label="Solicitări deschise" value={stats.openLeads} note={`${stats.overdueLeads} necesită răspuns`} tone="bg-amber-500/10 text-amber-700" />
-              <MetricCard icon={Building2} label="Proprietăți active" value={stats.publishedProperties} note={`${stats.draftProperties} așteaptă verificarea`} tone="bg-emerald-500/10 text-emerald-700" />
+              <MetricCard icon={Handshake} label="Solicitări deschise" value={stats.openLeads} note={`${stats.overdueLeads} necesită răspuns`} tone="bg-amber-500/10 text-amber-600" />
+              <MetricCard icon={Building2} label="Proprietăți active" value={stats.publishedProperties} note={`${stats.draftProperties} așteaptă verificarea`} tone="bg-emerald-500/10 text-emerald-600" />
               <MetricCard icon={CalendarDays} label="Tranzacții" value={stats.activeDeals} note={`${stats.upcomingViewings} vizionări viitoare`} tone="bg-violet-500/10 text-violet-600" />
             </div>
 
@@ -845,111 +931,9 @@ export function AdminPage() {
             />
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard icon={Sparkles} label="Calitate medie" value={`${propertyQualitySummary.averageScore}%`} note={`${propertyQualitySummary.operationalRows.length} anunțuri operaționale`} tone="bg-primary/10 text-primary" />
-              <MetricCard icon={AlertTriangle} label="De optimizat" value={propertyQualitySummary.needsOptimization.length} note={`${propertyQualitySummary.missingVirtualTour.length} fără tur virtual`} tone="bg-amber-500/10 text-amber-700" />
+              <MetricCard icon={AlertTriangle} label="De optimizat" value={propertyQualitySummary.needsOptimization.length} note={`${propertyQualitySummary.missingVirtualTour.length} fără tur virtual`} tone="bg-amber-500/10 text-amber-600" />
               <MetricCard icon={UserCheck} label="Fără agent" value={propertyQualitySummary.unassigned.length} note="necesită responsabil" tone="bg-rose-500/10 text-rose-600" />
-              <MetricCard icon={CheckCircle2} label="Gata de publicat" value={propertyQualitySummary.readyToPublish.length} note="drafturi cu scor bun și agent" tone="bg-emerald-500/10 text-emerald-700" />
-            </div>
-            <div className="rounded-xl border p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h3 className="flex items-center gap-2 text-sm font-semibold">
-                    <ShieldAlert className="h-4 w-4 text-primary" />
-                    Verificarea datelor de transparență
-                  </h3>
-                  <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-                    Comisionul, costurile, clasa energetică și cadastrul declarate de proprietar sau
-                    agent apar public ca „Declarat”. Marchează „Verificat” doar după documente;
-                    respingerea cere un motiv, ca anunțul să poată fi corectat.
-                  </p>
-                </div>
-                <Badge variant="outline">{trustReviewQueue.length} de verificat</Badge>
-              </div>
-              {data?.trustSchemaAvailable === false ? (
-                <p className="mt-4 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-                  Câmpurile de transparență nu sunt încă disponibile: migrarea Phase 5
-                  (20261228120000_property_trust_fields.sql) nu este aplicată în Supabase.
-                  Până atunci anunțurile afișează onest „Necompletat”.
-                </p>
-              ) : trustReviewQueue.length === 0 ? (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  Niciun anunț cu date declarate neverificate. Anunțurile fără date declarate nu
-                  intră în coadă — nu este nimic de verificat.
-                </p>
-              ) : (
-                <ul className="mt-4 divide-y">
-                  {trustReviewQueue.map(({ property, trust }) => {
-                    const key = `trust:${property.id}`
-                    const status = (trust.trustVerificationStatus ?? 'UNVERIFIED') as TrustVerificationStatus
-                    return (
-                      <li key={property.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold">{property.title}</p>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {[property.city, property.zone].filter(Boolean).join(' · ')}
-                              {' · '}{TRUST_VERIFICATION_LABELS[status]}
-                              {trust.trustReviewedAt ? ` · revizuit ${formatDate(trust.trustReviewedAt)}` : ''}
-                            </p>
-                          </div>
-                          <a href={`/proprietati/${property.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline">
-                            Vezi anunțul <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
-                        <ul className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-2">
-                          {declaredTrustSummaryLines(trust).map((line) => (
-                            <li key={line}>{line}</li>
-                          ))}
-                        </ul>
-                        {property.trust_verification_note ? (
-                          <p className="text-xs leading-5 text-muted-foreground">
-                            Notă anterioară: {property.trust_verification_note}
-                          </p>
-                        ) : null}
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Input
-                            aria-label={`Notă de verificare pentru ${property.title}`}
-                            placeholder="Notă (obligatorie la respingere)"
-                            value={trustNotes[property.id] ?? ''}
-                            onChange={(event) => setTrustNotes((prev) => ({ ...prev, [property.id]: event.target.value }))}
-                            className="min-w-0 flex-1"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={busyKey === key}
-                              onClick={() => setConfirmation({
-                                title: 'Marchezi datele ca verificate?',
-                                description: 'Anunțul va afișa „Verificat” cu data de azi pentru datele declarate. Dacă proprietarul le modifică, verificarea se resetează automat.',
-                                confirmLabel: 'Verifică',
-                                run: () => runAction(key, { action: 'REVIEW_TRUST', propertyId: property.id, decision: 'VERIFIED', note: trustNotes[property.id] ?? '' }, 'Datele de transparență au fost marcate ca verificate.'),
-                              })}
-                            >
-                              {busyKey === key ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-2 h-4 w-4" />}
-                              Verifică
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={busyKey === key || !(trustNotes[property.id] ?? '').trim()}
-                              onClick={() => setConfirmation({
-                                title: 'Respingi verificarea?',
-                                description: 'Datele rămân afișate ca declarate, cu mențiunea respingerii. Motivul din notă ajunge în audit.',
-                                confirmLabel: 'Respinge',
-                                destructive: true,
-                                run: () => runAction(key, { action: 'REVIEW_TRUST', propertyId: property.id, decision: 'REJECTED', note: trustNotes[property.id] ?? '' }, 'Verificarea a fost respinsă.'),
-                              })}
-                            >
-                              Respinge
-                            </Button>
-                          </div>
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
+              <MetricCard icon={CheckCircle2} label="Gata de publicat" value={propertyQualitySummary.readyToPublish.length} note="drafturi cu scor bun și agent" tone="bg-emerald-500/10 text-emerald-600" />
             </div>
             <div className="flex flex-wrap gap-3">
               <div className="relative min-w-64 flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Caută proprietăți în administrare" placeholder="Caută după titlu, oraș, zonă sau tip..." className="pl-9" /></div>
@@ -1055,20 +1039,6 @@ export function AdminPage() {
               {(!focusedRecordId || focusedRecordId.startsWith('lead-')) && <Card className="min-w-0">
                 <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-base"><Handshake className="h-5 w-5 text-primary" /> {focusedRecordId ? 'Solicitarea găsită' : 'Solicitări active'}</CardTitle><CardDescription>{focusedRecordId ? 'Detalii pentru solicitarea selectată, inclusiv dacă este încheiată.' : `${stats.overdueLeads} depășesc timpul de răspuns.`}</CardDescription></div><Button variant="outline" size="sm" onClick={() => navigateTo('crm')}>Lista clienților</Button></div></CardHeader>
                 <CardContent className="space-y-2">
-                  {!focusedRecordId && <p className="rounded-xl border border-dashed p-3 text-xs leading-5 text-muted-foreground tabular-nums">
-                    Prim răspuns (30 zile, n={leadSla.responded}): median {leadSla.medianResponseMs === null ? '—' : formatWaiting(leadSla.medianResponseMs)} · p90 {leadSla.p90ResponseMs === null ? '—' : formatWaiting(leadSla.p90ResponseMs)} · în termen {leadSla.withinTargetShare === null ? '—' : `${Math.round(leadSla.withinTargetShare * 100)}%`}
-                    {leadSla.responded === 0 ? ' — niciun răspuns înregistrat încă în fereastră.' : ''}
-                    {leadSla.unrecorded > 0 ? ` ${leadSla.unrecorded} solicitări lucrate înainte de activarea înregistrării nu intră în calcul.` : ''}
-                  </p>}
-                  {!focusedRecordId && (
-                    <div className="rounded-xl border p-3">
-                      <LeadWeeklyReportPanel
-                        leads={data.leads}
-                        boundNote="Din fereastra administrativă mărginită de solicitări (cele mai recente 200)."
-                        inputMayBeTruncated={data.leads.length >= 200}
-                      />
-                    </div>
-                  )}
                   {activeLeads.map((lead) => <div key={lead.id} data-testid={`admin-lead-${lead.id}`} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="break-words text-sm font-medium">{lead.name}</p><p className="break-all text-xs text-muted-foreground">{lead.email} · scor {lead.score}</p>{focusedRecordId && <div className="mt-3 space-y-1 text-sm text-muted-foreground">{lead.phone && <p>Telefon: {lead.phone}</p>}<p>Următoarea contactare: {formatDate(lead.next_follow_up_at)}</p></div>}</div><StatusBadge status={lead.status} /></div>)}
                   {activeLeads.length === 0 ? <EmptyState icon={Handshake} title="Nicio solicitare activă" description="Nu există solicitări active." /> : null}
                 </CardContent>
@@ -1112,7 +1082,7 @@ export function AdminPage() {
                 { id: 'inbox' as const, icon: Inbox, title: 'Mesaje și abonamente', description: 'Contacte, newsletter și alerte de preț.', badge: `${stats.totalContacts} contacte` },
                 { id: 'compliance' as const, icon: FileCheck2, title: 'Juridic și GDPR', description: 'Profilul firmei și avizele șabloanelor.', badge: stats.templatesPendingReview ? `${stats.templatesPendingReview} de verificat` : 'La zi' },
                 { id: 'virtual-tours' as const, icon: Rotate3D, title: 'Tururi virtuale', description: 'Moderarea tururilor 360° încărcate.', badge: 'Moderare' },
-                { id: 'audit' as const, icon: Activity, title: 'Jurnal de audit', description: 'Istoricul operațiunilor sensibile.', badge: `ultimele ${data.audit.length} în panou` },
+                { id: 'audit' as const, icon: Activity, title: 'Jurnal administrativ', description: 'Istoricul operațiunilor sensibile.', badge: `${data.audit.length} evenimente` },
               ].map((item) => (
                 <button key={item.id} type="button" onClick={() => openTab(item.id)} className="group rounded-2xl border bg-card p-5 text-left shadow-sm transition-all hover:border-primary/50 hover:shadow-md">
                   <div className="flex items-start justify-between gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><item.icon className="h-5 w-5" /></div><Badge variant="secondary">{item.badge}</Badge></div>
@@ -1122,175 +1092,12 @@ export function AdminPage() {
               ))}
             </div>
             <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Termen de prim răspuns (SLA)</CardTitle>
-                <CardDescription>
-                  Termenul se aplică solicitărilor noi, de la primire, și este stocat pe fiecare
-                  solicitare la creare. Schimbarea lui nu rescrie termenele existente.
-                  Repartizarea automată nu contează ca răspuns.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {data.leadSlaSchemaAvailable === false ? (
-                  <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-                    Setarea nu este încă disponibilă: migrarea Phase 5 slice 6
-                    (20261228160000_lead_sla.sql) nu este aplicată în Supabase.
-                    Până atunci termenul rămâne valoarea implicită de 30 de minute.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap items-end gap-3">
-                    <label className="grid gap-1.5 text-sm font-medium">
-                      Minute până la primul răspuns
-                      <Input
-                        type="number"
-                        min={5}
-                        max={1440}
-                        step={1}
-                        className="h-11 w-36 tabular-nums"
-                        value={leadSlaMinutesInput ?? String(data.leadResponseTargetMinutes ?? 30)}
-                        onChange={(event) => setLeadSlaMinutesInput(event.target.value)}
-                      />
-                    </label>
-                    <Button
-                      disabled={busyKey === 'lead-sla' || validateLeadSlaMinutes(leadSlaMinutesInput ?? data.leadResponseTargetMinutes ?? 30) === null}
-                      onClick={() => {
-                        const minutes = validateLeadSlaMinutes(leadSlaMinutesInput ?? data.leadResponseTargetMinutes ?? 30)
-                        if (minutes === null) return
-                        setLeadSlaMinutesInput(null)
-                        void runAction('lead-sla', { action: 'SET_LEAD_SLA', minutes }, `Termenul de prim răspuns pentru solicitările noi este acum ${minutes} de minute.`)
-                      }}
-                    >
-                      Salvează termenul
-                    </Button>
-                    <p className="text-xs text-muted-foreground">Între 5 și 1440 de minute. Actual: {data.leadResponseTargetMinutes ?? 30} de minute.</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-            {data.leadRouting ? (
-              <LeadRoutingPanel
-                key={JSON.stringify(data.leadRouting.config)}
-                routing={data.leadRouting}
-                leads={data.leads}
-                users={data.users}
-                busy={busyKey === 'lead-routing'}
-                onSave={(config) => void runAction(
-                  'lead-routing',
-                  { action: 'SET_LEAD_ROUTING', config },
-                  'Regulile de rutare au fost salvate și se aplică solicitărilor evaluate de acum înainte.',
-                )}
-              />
-            ) : null}
-            {data.agentActivation ? (
-              <AgentActivationPanel report={data.agentActivation} />
-            ) : null}
-            <FunnelPanel accessToken={session?.access_token || ''} />
-            <Card>
               <CardHeader><CardTitle className="text-base">Starea platformei</CardTitle><CardDescription>Aceste informații sunt tehnice și nu necesită verificare în activitatea zilnică.</CardDescription></CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 <Badge variant="outline" className="gap-1.5 px-3 py-1.5"><span className={cn('h-2 w-2 rounded-full', data.health.supabase === 'online' ? 'bg-emerald-500' : 'bg-amber-500')} />Supabase {data.health.supabase === 'online' ? 'online' : 'degradat'}</Badge>
                 <Badge variant="outline" className="gap-1.5 px-3 py-1.5"><span className={cn('h-2 w-2 rounded-full', data.health.d1 === 'online' ? 'bg-emerald-500' : 'bg-amber-500')} />Mesaje D1 {data.health.d1 === 'online' ? 'online' : 'fallback'}</Badge>
                 <Badge variant="outline" className="gap-1.5 px-3 py-1.5"><span className={cn('h-2 w-2 rounded-full', data.health.legalProfileReady ? 'bg-emerald-500' : 'bg-rose-500')} />Profil juridic {data.health.legalProfileReady ? 'configurat' : 'incomplet'}</Badge>
                 {data.health.warnings.length > 0 ? <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-300"><AlertTriangle className="mr-1.5 h-3.5 w-3.5" />{data.health.warnings.length} avertismente</Badge> : null}
-                <div className="w-full space-y-3 pt-2 text-xs text-muted-foreground">
-                  <p>
-                    Erori client (30 de zile):{' '}
-                    {data.health.clientErrors?.totalReports === null || data.health.clientErrors?.totalReports === undefined
-                      ? data.health.clientErrors?.state === 'unavailable'
-                        ? 'agregatul nu a putut fi citit din D1 — nu înseamnă zero erori.'
-                        : 'doar în logurile Worker-ului (fără D1 nu se stochează agregat) — nu înseamnă zero erori.'
-                      : `n=${data.health.clientErrors.totalReports} raportări, ${data.health.clientErrors.distinctFingerprints ?? 0} tipuri distincte.`}
-                  </p>
-                  {(data.health.clientErrors?.recent ?? []).length > 0 ? (
-                    <ul className="space-y-1">
-                      {data.health.clientErrors.recent.map((item) => (
-                        <li key={`${item.kind}-${item.route}-${item.digest ?? ''}`} className="flex flex-wrap gap-x-2 tabular-nums">
-                          <span className="font-medium text-foreground">{item.errorName}</span>
-                          <span>{item.route}</span>
-                          <span>n={item.count}</span>
-                          <span>ultima: {formatDate(new Date(item.lastSeenAt).toISOString())}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <details>
-                    <summary className="cursor-pointer font-medium text-foreground">Configurare (doar nume și stare, fără valori)</summary>
-                    <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-                      {(data.health.config ?? []).map((check) => (
-                        <li key={check.name} className="flex items-center gap-2">
-                          <span className={cn('h-2 w-2 shrink-0 rounded-full', check.state === 'ok' ? 'bg-emerald-500' : check.required ? 'bg-rose-500' : 'bg-amber-500')} />
-                          <span className="font-mono text-[11px]">{check.name}</span>
-                          <span>{check.state}{check.required ? ' · obligatoriu' : ''}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  {data.health.probes ? <p>{data.health.probes.summary}</p> : null}
-                  {data.health.diagnosis ? (
-                    <details>
-                      <summary className="cursor-pointer font-medium text-foreground">
-                        Diagnostic deploy/configurare: {data.health.diagnosis.verdict}
-                      </summary>
-                      <div className="mt-2 space-y-3">
-                        <ul className="space-y-1.5">
-                          {data.health.diagnosis.findings.map((finding) => (
-                            <li key={finding.id} className="flex gap-2">
-                              <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full',
-                                finding.level === 'blocker' ? 'bg-rose-500'
-                                  : finding.level === 'warning' ? 'bg-amber-500'
-                                    : finding.level === 'ok' ? 'bg-emerald-500' : 'bg-sky-500')} />
-                              <span>
-                                <span className="font-medium text-foreground">
-                                  {finding.level === 'blocker' ? 'Blocant' : finding.level === 'warning' ? 'Avertisment' : finding.level === 'ok' ? 'În regulă' : 'Verificare manuală'}:
-                                </span>{' '}
-                                {finding.message}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                        <ul className="grid gap-1 sm:grid-cols-2">
-                          {data.health.diagnosis.featureGroups.map((group) => (
-                            <li key={group.id}>
-                              <span className="font-medium text-foreground">{group.label}:</span>{' '}
-                              {group.state === 'configured' ? 'configurat' : group.state === 'partial' ? 'parțial' : group.state === 'off' ? 'oprit' : 'necunoscut'}
-                              {' — '}{group.note}
-                            </li>
-                          ))}
-                        </ul>
-                        <p>{data.health.diagnosis.basis}</p>
-                      </div>
-                    </details>
-                  ) : null}
-                  {data.health.migrations ? (
-                    <details>
-                      <summary className="cursor-pointer font-medium text-foreground">
-                        Migrări în coadă: {data.health.migrations.counts.applied} aplicate la sondă,{' '}
-                        {data.health.migrations.counts.missing} lipsă,{' '}
-                        {data.health.migrations.counts.unknown} necunoscute
-                      </summary>
-                      <div className="mt-2 space-y-2">
-                        <p>{data.health.migrations.verdict}</p>
-                        <ul className="space-y-1">
-                          {data.health.migrations.items.map((migration) => (
-                            <li key={migration.file} className="flex gap-2">
-                              <span className={cn('mt-1 h-2 w-2 shrink-0 rounded-full',
-                                migration.state === 'applied' ? 'bg-emerald-500'
-                                  : migration.state === 'missing' ? 'bg-rose-500' : 'bg-amber-500')} />
-                              <span>
-                                <span className="font-mono text-[11px]">#{migration.position} {migration.file}</span>{' — '}
-                                {migration.state === 'applied' ? 'aplicată la sondă' : migration.state === 'missing' ? 'lipsă' : 'necunoscută'}
-                                {' · sondă: '}{migration.probe}
-                                {migration.detail ? <> · {migration.detail}</> : null}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                        <p>{data.health.migrations.basis}</p>
-                      </div>
-                    </details>
-                  ) : null}
-                  <p>Uptime-ul nu este măsurat în aplicație și niciun procent de uptime nu este afișat; necesită monitor extern pe <span className="font-mono">/api/health</span> (vezi docs/uptime-cost-monitoring.md).</p>
-                </div>
               </CardContent>
             </Card>
           </AdminSectionContent>
@@ -1300,10 +1107,8 @@ export function AdminPage() {
             <div className="grid gap-5 xl:grid-cols-3">
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><MessageSquare className="h-5 w-5 text-primary" /> Contacte <Badge variant="secondary">{data.contacts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-3">{data.contacts.slice(0, 30).map((contact) => <div key={contact.id} className="rounded-xl border p-3"><div className="flex justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-semibold">{contact.name}</p><a href={`mailto:${contact.email}`} className="truncate text-xs text-primary hover:underline">{contact.email}</a>{contact.propertyTitle ? <div className="mt-2"><Badge variant="outline" className="max-w-full truncate">{contact.propertyTitle}</Badge></div> : null}</div><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge mesajul', description: 'Mesajul va fi eliminat definitiv din D1.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`contact:${contact.id}`, { action: 'DELETE_LEGACY', entity: 'CONTACT', id: contact.id }, 'Mesajul a fost șters.') })}>Șterge</Button></div><p className="mt-2 line-clamp-3 text-xs text-muted-foreground">{contact.message}</p><p className="mt-2 text-[11px] text-muted-foreground">{formatDate(contact.createdAt)}</p></div>)}{data.contacts.length === 0 ? <EmptyState icon={MessageSquare} title="Fără mesaje" description="Cererile de contact vor apărea aici." /> : null}</CardContent></Card>
               <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Mail className="h-5 w-5 text-primary" /> Newsletter <Badge variant="secondary">{data.newsletters.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{data.newsletters.slice(0, 40).map((subscriber) => <div key={subscriber.id} className="flex items-center justify-between gap-3 rounded-xl border p-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{subscriber.email}</p><p className="text-[11px] text-muted-foreground">{formatDate(subscriber.createdAt)}</p></div><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Dezabonează adresa', description: 'Adresa va fi eliminată din lista newsletter.', confirmLabel: 'Dezabonează', destructive: true, run: () => runAction(`newsletter:${subscriber.id}`, { action: 'DELETE_LEGACY', entity: 'NEWSLETTER', id: subscriber.id }, 'Adresa a fost dezabonată.') })}>Elimină</Button></div>)}{data.newsletters.length === 0 ? <EmptyState icon={Mail} title="Fără abonați" description="Abonările noi vor apărea aici." /> : null}</CardContent></Card>
-              <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-5 w-5 text-primary" /> Alerte preț <Badge variant="secondary">{data.alerts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2"><div className="rounded-xl border border-dashed p-3"><p className="text-xs leading-5 text-muted-foreground">Verificarea potrivirilor rulează programat; o poți porni și manual. Notificările apar în contul clienților, emailul doar dacă furnizorul este configurat.</p><Button variant="outline" size="sm" className="mt-2" disabled={busyKey === 'alerts-run'} onClick={() => void runAlertsNow()}>{busyKey === 'alerts-run' ? 'Se verifică…' : 'Rulează verificarea acum'}</Button>{alertRunResult ? <p className="mt-2 text-xs font-medium">{alertRunResult}</p> : null}</div>{data.alerts.slice(0, 40).map((alert) => <div key={alert.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{alert.email}</p><p className="truncate text-xs text-muted-foreground">{[alert.zone, alert.propertyType].filter(Boolean).join(' · ') || 'Toate proprietățile'}</p></div><StatusBadge status={alert.active ? 'ACTIVE' : 'ARCHIVED'} /></div><div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void runAction(`alert:${alert.id}`, { action: 'TOGGLE_ALERT', id: alert.id, active: !alert.active }, alert.active ? 'Alerta a fost dezactivată.' : 'Alerta a fost activată.')}>{alert.active ? 'Dezactivează' : 'Activează'}</Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge alerta', description: 'Alerta va fi eliminată definitiv.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`alert:${alert.id}`, { action: 'DELETE_LEGACY', entity: 'ALERT', id: alert.id }, 'Alerta a fost ștearsă.') })}>Șterge</Button></div></div>)}{data.alerts.length === 0 ? <EmptyState icon={Bell} title="Fără alerte" description="Alertele active ale clienților vor apărea aici." /> : null}</CardContent></Card>
+              <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-5 w-5 text-primary" /> Alerte preț <Badge variant="secondary">{data.alerts.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{data.alerts.slice(0, 40).map((alert) => <div key={alert.id} className="rounded-xl border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium">{alert.email}</p><p className="truncate text-xs text-muted-foreground">{[alert.zone, alert.propertyType].filter(Boolean).join(' · ') || 'Toate proprietățile'}</p></div><StatusBadge status={alert.active ? 'ACTIVE' : 'ARCHIVED'} /></div><div className="mt-3 flex justify-end gap-2"><Button variant="outline" size="sm" onClick={() => void runAction(`alert:${alert.id}`, { action: 'TOGGLE_ALERT', id: alert.id, active: !alert.active }, alert.active ? 'Alerta a fost dezactivată.' : 'Alerta a fost activată.')}>{alert.active ? 'Dezactivează' : 'Activează'}</Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmation({ title: 'Șterge alerta', description: 'Alerta va fi eliminată definitiv.', confirmLabel: 'Șterge', destructive: true, run: () => runAction(`alert:${alert.id}`, { action: 'DELETE_LEGACY', entity: 'ALERT', id: alert.id }, 'Alerta a fost ștearsă.') })}>Șterge</Button></div></div>)}{data.alerts.length === 0 ? <EmptyState icon={Bell} title="Fără alerte" description="Alertele active ale clienților vor apărea aici." /> : null}</CardContent></Card>
             </div>
-            <AgentReviewModerationPanel accessToken={session?.access_token || ''} />
-            <ListingModerationPanel accessToken={session?.access_token || ''} />
           </AdminSectionContent>
 
           <AdminSectionContent activeTab={activeTab} value="compliance" className="space-y-6">
@@ -1316,35 +1121,37 @@ export function AdminPage() {
             {stats.templatesPendingReview > 0 ? <div className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50/50 p-4 text-rose-800 dark:bg-rose-950/20 dark:text-rose-200"><ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Generarea documentelor finale rămâne blocată</p><p className="mt-1 text-sm">Administratorul poate pregăti ciornele, însă numai un profesionist juridic identificat nominal poate acorda avizul șablonului.</p></div></div> : <div className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/50 p-4 text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">Șabloanele juridice sunt aprobate</p><p className="mt-1 text-sm">Verifică periodic termenele de valabilitate și versiunile informărilor.</p></div></div>}
           </AdminSectionContent>
 
-          <AdminSectionContent activeTab={activeTab} value="data-quality" className="space-y-5">
-            <SectionHeader icon={Copy} title="Calitatea datelor" description="Posibile duplicate, anunțuri publicate fără cerere recentă și date de transparență lipsă — verificare manuală, fără fuziune sau ștergere automată; fuziunea duplicatelor se execută explicit, cu previzualizare, și arhivează duplicatul." />
-            {dataQualityReport ? (
-              <DataQualityPanel
-                report={dataQualityReport}
-                properties={data.properties}
-                trustSchemaAvailable={data.trustSchemaAvailable !== false}
-                busyKey={busyKey}
-                accessToken={session?.access_token || ''}
-                onRefresh={() => void fetchDashboard()}
-                onUnpublish={(property) => setConfirmation({
-                  title: 'Retragi anunțul de pe site?',
-                  description: `„${property.title}” trece în ciornă și nu mai apare public. Îl poți republica din Moderare proprietăți.`,
-                  confirmLabel: 'Retrage de pe site',
-                  destructive: true,
-                  run: () => runAction(`property:${property.id}`, { action: 'UPDATE_PROPERTY', propertyId: property.id, status: 'DRAFT' }, 'Anunțul a fost retras de pe site (ciornă).'),
-                })}
-              />
-            ) : null}
-          </AdminSectionContent>
-
           <AdminSectionContent activeTab={activeTab} value="virtual-tours" className="space-y-5">
             <div><Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button></div>
             <VirtualTourReviewPanel accessToken={session?.access_token || ''} />
           </AdminSectionContent>
 
+          <AdminSectionContent activeTab={activeTab} value="platform-map" className="space-y-5">
+            <SectionHeader
+              icon={GitBranch}
+              title="Harta vizuală a platformei HQS"
+              description="Arborele complet al funcționalităților și fluxurilor pe roluri, disponibil exclusiv pentru administrare."
+              action={
+                <Button variant="outline" onClick={() => openTab('home')}>
+                  <ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la prezentare
+                </Button>
+              }
+            />
+            <Card>
+              <CardContent className="p-4 sm:p-6">
+                <PlatformFlowTree compact defaultShowFullTree />
+              </CardContent>
+            </Card>
+          </AdminSectionContent>
+
           <AdminSectionContent activeTab={activeTab} value="audit" className="space-y-5">
-            <SectionHeader icon={Activity} title="Jurnal de audit" description="Înregistrări reale din admin_audit_log și document_audit_log, cu filtre, paginare exactă și export CSV. Limitele de acoperire sunt afișate sub listă." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
-            <AuditLogPanel accessToken={session?.access_token || ''} />
+            <SectionHeader icon={Activity} title="Jurnal administrativ" description="Ultimele acțiuni sensibile realizate din centrul de administrare." action={<Button variant="outline" onClick={() => openTab('settings')}><ArrowRight className="mr-2 h-4 w-4 rotate-180" /> Înapoi la setări</Button>} />
+            <Card>
+              <CardContent className="space-y-2 p-4 sm:p-6">
+                {data.audit.slice(0, 50).map((event) => <div key={event.id} className="flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-start"><div className="flex min-w-0 flex-1 items-start gap-3"><div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Activity className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="text-sm font-medium">{event.action.replaceAll('_', ' ')}</p><p className="truncate text-xs text-muted-foreground">{event.entity} · {event.actor || 'sistem'}</p></div></div><span className="pl-11 text-[11px] text-muted-foreground sm:pl-0">{formatDate(event.created_at)}</span></div>)}
+                {data.audit.length === 0 ? <EmptyState icon={Activity} title="Jurnal gol" description="Prima acțiune administrativă va crea o înregistrare." /> : null}
+              </CardContent>
+            </Card>
           </AdminSectionContent>
         </div>
       </main>

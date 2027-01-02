@@ -69,19 +69,3 @@ export const supabase = new Proxy({} as SupabaseClient, {
     return value
   },
 })
-
-/**
- * Service-role client for server-only jobs (alert runner saved-search
- * matching, shared document downloads). Returns null when
- * SUPABASE_SERVICE_ROLE_KEY is not set — callers must report that state,
- * never fall back to anon reads of private tables.
- */
-export function createServiceRoleSupabaseClient(): SupabaseClient | null {
-  if (typeof window !== 'undefined') return null
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-  if (!serviceRoleKey) return null
-  return createClient(resolveSupabaseUrl(), serviceRoleKey, {
-    global: { fetch: supabaseFetch },
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  })
-}

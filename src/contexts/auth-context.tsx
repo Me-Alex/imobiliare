@@ -6,7 +6,6 @@ import { isSupabaseConfigured, supabase } from '@/lib/supabase'
 import { normalizeAccountRole, type AccountRole } from '@/lib/account-roles'
 import { getAuthCallbackUrl, ensureAuthReturnTarget } from '@/lib/auth-return'
 import { authErrorMessage, observeAuthSession } from '@/lib/auth-session'
-import { recoveryErrorMessage } from '@/lib/password-recovery'
 
 export interface GoogleAuthError {
   code: string
@@ -25,9 +24,6 @@ export interface AccountProfile {
   licenseNumber: string
   role: AccountRole
   isActive: boolean
-  /** Opt-in public agent page (Phase 10 slice 1); false pre-migration. */
-  publicProfile: boolean
-  publicSlug: string
   notificationPreferences: Record<string, boolean>
   displayPreferences: Record<string, string>
 }
@@ -40,8 +36,6 @@ export interface AccountProfileUpdate {
   companyName?: string
   licenseNumber?: string
   role?: 'CLIENT' | 'OWNER'
-  publicProfile?: boolean
-  publicSlug?: string
   notificationPreferences?: Record<string, boolean>
   displayPreferences?: Record<string, string>
 }
@@ -55,15 +49,6 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signUp: (email: string, password: string, fullName?: string, role?: 'CLIENT' | 'OWNER') => Promise<{ error: string | null; needsEmailConfirmation?: boolean }>
   signInWithGoogle: () => Promise<{ error: GoogleAuthError | null }>
-  /** Phase 101: request a Supabase password-reset email. `accepted`
-   * means Supabase accepted the request — not that an account exists
-   * or that an email was delivered. */
-  requestPasswordReset: (email: string) => Promise<{ error: string | null; accepted: boolean }>
-  /** Phase 101: set a new password inside a recovery session. */
-  updatePasswordAfterRecovery: (password: string) => Promise<{ error: string | null }>
-  /** True while the session came from a recovery link and the
-   * password has not been replaced yet. */
-  passwordRecovery: boolean
   signOut: () => Promise<{ error: string | null }>
   refreshProfile: () => Promise<void>
   updateProfile: (updates: AccountProfileUpdate) => Promise<{ error: string | null }>
@@ -72,14 +57,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 const PROFILE_FETCH_FALLBACK_MS = 8_000
-const PROFILE_SELECT =
-  'id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences'
-/** Extended with public-profile columns; absent pre-migration → retry. */
-const PROFILE_SELECT_EXTENDED = `${PROFILE_SELECT},public_profile,public_slug`
-
-function isPublicProfileSchemaMissing(error: { message?: string } | null): boolean {
-  return Boolean(error?.message && /public_profile|public_slug/.test(error.message))
-}
 
 function fallbackProfile(user: User): AccountProfile {
   return {
@@ -93,8 +70,6 @@ function fallbackProfile(user: User): AccountProfile {
     licenseNumber: '',
     role: 'CLIENT',
     isActive: true,
-    publicProfile: false,
-    publicSlug: '',
     notificationPreferences: {},
     displayPreferences: {},
   }
@@ -114,8 +89,6 @@ function mapProfile(user: User, row: Record<string, unknown>): AccountProfile {
     licenseNumber: String(row.license_number || ''),
     role: normalizeAccountRole(row.role),
     isActive: row.is_active !== false,
-    publicProfile: row.public_profile === true,
-    publicSlug: String(row.public_slug || ''),
     notificationPreferences: (row.notification_preferences as Record<string, boolean> | null) || {},
     displayPreferences: (row.display_preferences as Record<string, string> | null) || {},
   }
@@ -128,15 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
-  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const profileRequestRef = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     let mounted = true
-    const applySession = (currentSession: Session | null, event?: string) => {
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
-      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
+    const applySession = (currentSession: Session | null) => {
       if (!mounted) return
 
       const nextUser = currentSession?.user ?? null
@@ -186,12 +156,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, PROFILE_FETCH_FALLBACK_MS)
 
     try {
-      const query = (select: string) =>
-        supabase.from('profiles').select(select).eq('id', currentUser.id).maybeSingle()
-      let { data, error } = await query(PROFILE_SELECT_EXTENDED)
-      if (error && isPublicProfileSchemaMissing(error)) {
-        ;({ data, error } = await query(PROFILE_SELECT))
-      }
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences')
+        .eq('id', currentUser.id)
+        .maybeSingle()
 
       if (error || !data) {
         reportProfileFailure()
@@ -199,7 +168,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (isCurrentRequest()) {
-        setProfile(mapProfile(currentUser, data as unknown as Record<string, unknown>))
+        setProfile(mapProfile(currentUser, data as Record<string, unknown>))
         setProfileError(null)
       }
     } catch {
@@ -234,29 +203,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (updates.companyName !== undefined) payload.company_name = updates.companyName.trim() || null
     if (updates.licenseNumber !== undefined) payload.license_number = updates.licenseNumber.trim() || null
     if (updates.role !== undefined) payload.role = updates.role
-    if (updates.publicProfile !== undefined) payload.public_profile = updates.publicProfile
-    if (updates.publicSlug !== undefined) payload.public_slug = updates.publicSlug.trim() || null
     if (updates.notificationPreferences !== undefined) payload.notification_preferences = updates.notificationPreferences
     if (updates.displayPreferences !== undefined) payload.display_preferences = updates.displayPreferences
 
     try {
-      const query = (select: string) =>
-        supabase.from('profiles').update(payload).eq('id', user.id).select(select).single()
-      let { data, error } = await query(PROFILE_SELECT_EXTENDED)
-      if (error && isPublicProfileSchemaMissing(error)) {
-        if (updates.publicProfile !== undefined || updates.publicSlug !== undefined) {
-          return {
-            error:
-              'Profilul public nu este încă activat pe această instalare (migrarea nu a fost aplicată). Nimic nu a fost publicat.',
-          }
-        }
-        ;({ data, error } = await query(PROFILE_SELECT))
-      }
+      const { data, error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', user.id)
+        .select('id,email,name,full_name,phone,bio,avatar_url,company_name,license_number,role,is_active,notification_preferences,display_preferences')
+        .single()
 
       if (error) return { error: error.message }
       if (activeUserIdRef.current !== user.id) return { error: 'Sesiunea s-a schimbat. Încearcă din nou.' }
       profileRequestRef.current += 1
-      setProfile(mapProfile(user, data as unknown as Record<string, unknown>))
+      setProfile(mapProfile(user, data as Record<string, unknown>))
       return { error: null }
     } catch {
       return { error: 'Profilul nu a putut fi actualizat.' }
@@ -331,7 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Fall through to standard OAuth flow when running against an external provider or test mock
       }
 
-            ensureAuthReturnTarget('dashboard')
+      ensureAuthReturnTarget('dashboard')
       const callbackUrl = getAuthCallbackUrl('google', window.location.origin)
 
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -379,35 +340,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const requestPasswordReset = useCallback(async (email: string) => {
-    if (!isSupabaseConfigured || typeof window === 'undefined') {
-      return { error: 'Resetarea parolei nu este disponibilă momentan: autentificarea nu este configurată.', accepted: false }
-    }
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: getAuthCallbackUrl('recovery', window.location.origin),
-      })
-      return error
-        ? { error: recoveryErrorMessage(error), accepted: false }
-        : { error: null, accepted: true }
-    } catch {
-      return { error: 'Nu s-a putut contacta serviciul de autentificare. Încearcă din nou.', accepted: false }
-    }
-  }, [])
-
-  const updatePasswordAfterRecovery = useCallback(async (password: string) => {
-    if (!isSupabaseConfigured) return { error: 'Resetarea parolei nu este disponibilă momentan.' }
-    if (!user) return { error: 'Sesiunea de resetare a expirat sau linkul a fost deja folosit. Cere un link nou.' }
-    try {
-      const { error } = await supabase.auth.updateUser({ password })
-      if (error) return { error: recoveryErrorMessage(error) }
-      setPasswordRecovery(false)
-      return { error: null }
-    } catch {
-      return { error: 'Parola nu a putut fi actualizată. Încearcă din nou.' }
-    }
-  }, [user])
-
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
@@ -433,9 +365,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signInWithGoogle,
-      requestPasswordReset,
-      updatePasswordAfterRecovery,
-      passwordRecovery,
       signOut,
       refreshProfile,
       updateProfile,

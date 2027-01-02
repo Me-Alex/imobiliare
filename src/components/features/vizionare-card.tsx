@@ -1,8 +1,9 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
+import { motion } from 'framer-motion'
 import {
-  CalendarDays, Clock, CalendarClock, MessageSquarePlus,
+  CalendarDays, Clock, CalendarClock, CalendarPlus, Download, MessageSquarePlus,
   XCircle, CheckCircle2, UserCheck, UserX, WalletCards, FileSignature,
   MoreHorizontal, ArrowRight,
 } from 'lucide-react'
@@ -12,10 +13,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useAppStore } from '@/store/use-app-store'
 import type { Vizionare } from '@/lib/types'
 import { formatDateRO } from '@/lib/utils'
+import { buildGoogleCalendarUrl, downloadViewingICS } from '@/lib/calendar'
+import { computeViewingMilestones } from '@/lib/case-journey'
 import { openDealRoomForViewing, openViewingDocuments } from '@/lib/document-navigation'
 import type { TransactionProcess } from '@/lib/transaction-process'
 import { getViewingCheckInAvailability, getViewingGuidance, type ViewingPrimaryAction, type ViewingGuidance } from '@/lib/viewing-guidance'
-import { FEEDBACK_DIMENSIONS, feedbackTagLabel, hasStructuredFeedback } from '@/lib/viewing-feedback'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -80,9 +82,7 @@ export function VizionareCard({
   const isActive = ['pending', 'confirmed', 'checked_in'].includes(vizionare.status)
   const isCompleted = vizionare.status === 'completed'
   const hasRating = typeof vizionare.rating === 'number' && Number.isFinite(vizionare.rating) && vizionare.rating >= 1 && vizionare.rating <= 5
-  const structured = vizionare.structuredFeedback
-  const hasStructured = Boolean(structured && hasStructuredFeedback(structured))
-  const hasFeedback = hasRating || Boolean(vizionare.feedback?.trim()) || hasStructured
+  const hasFeedback = hasRating || Boolean(vizionare.feedback?.trim())
   const canClientManage = !canManage && vizionare.clientId === currentUserId
   const canClientCancel = canClientManage && ['pending', 'confirmed'].includes(vizionare.status)
   const audience = canManage ? 'staff' : canClientManage ? 'client' : 'observer'
@@ -105,7 +105,7 @@ export function VizionareCard({
   }
 
   const handleDocuments = () => {
-    openViewingDocuments(navigateTo, vizionare.id, null, { focus: 'primary' })
+    openViewingDocuments(navigateTo, vizionare.id, transaction?.id ?? null, { focus: 'primary' })
   }
 
   const handlePrimaryAction = (action: ViewingPrimaryAction) => {
@@ -150,7 +150,14 @@ export function VizionareCard({
             : CheckCircle2
 
   return (
-    <div id={`viewing-${vizionare.id}`} className="animate-rise-in">
+    <motion.div
+      id={`viewing-${vizionare.id}`}
+      layout
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -10 }}
+      transition={{ duration: 0.2 }}
+    >
       <Card className="gap-0 overflow-hidden border bg-card py-0 shadow-none">
         <CardContent className="p-4 sm:p-5">
           {/* Header row */}
@@ -167,19 +174,108 @@ export function VizionareCard({
             </div>
           </div>
 
-          {/* Date & Time */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-muted/40 p-3 text-sm mb-4">
-            <div className="flex items-center gap-1.5">
-              <CalendarDays className="h-3.5 w-3.5" />
-              <span>{formatDateRO(vizionare.date)}</span>
+          {/* Date & Time + Calendar Sync */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg bg-muted/40 p-3 text-sm mb-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex items-center gap-1.5">
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{formatDateRO(vizionare.date)}</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{vizionare.startTime} — {vizionare.endTime}</span>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5" />
-              <span>{vizionare.startTime} — {vizionare.endTime}</span>
-            </div>
+            {isActive && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  asChild
+                >
+                  <a
+                    href={buildGoogleCalendarUrl({
+                      id: vizionare.id,
+                      propertyTitle: vizionare.propertyTitle,
+                      agentName: vizionare.staffName || 'Agent HQS',
+                      date: vizionare.date,
+                      startTime: vizionare.startTime,
+                      endTime: vizionare.endTime,
+                      notes: vizionare.notes,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Adaugă vizionarea pentru ${vizionare.propertyTitle} în Google Calendar`}
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Google Calendar
+                  </a>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() =>
+                    downloadViewingICS({
+                      id: vizionare.id,
+                      propertyTitle: vizionare.propertyTitle,
+                      agentName: vizionare.staffName || 'Agent HQS',
+                      date: vizionare.date,
+                      startTime: vizionare.startTime,
+                      endTime: vizionare.endTime,
+                      notes: vizionare.notes,
+                    })
+                  }
+                  aria-label={`Descarcă fișier calendar ICS pentru ${vizionare.propertyTitle}`}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  .ics
+                </Button>
+              </div>
+            )}
           </div>
 
-          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">Feedbackul vizitei{hasRating ? ` · ${vizionare.rating}/5` : ''}</summary><p className="whitespace-pre-wrap break-words py-2">{vizionare.feedback || 'Fără comentarii.'}</p>{canClientManage && hasStructured && structured && <div className="space-y-1 pb-2 text-muted-foreground">{FEEDBACK_DIMENSIONS.filter(dimension => structured.dimensions[dimension.key]).map(dimension => <p key={dimension.key}>{dimension.label}: {structured.dimensions[dimension.key]}/5</p>)}{structured.tags.length > 0 && <p>Etichete: {structured.tags.map(feedbackTagLabel).join(', ')}</p>}</div>}</details>}
+          {/* 4-Step Viewing Milestone Strip */}
+          {(() => {
+            const { cancelled, milestones } = computeViewingMilestones(vizionare.status)
+            if (cancelled) return null
+            return (
+              <ol
+                aria-label="Jaloanele vizionării"
+                className="mb-4 grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+              >
+                {milestones.map((m) => (
+                  <li
+                    key={m.id}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      m.done
+                        ? m.active
+                          ? 'border-primary/45 bg-primary/10 font-semibold text-primary'
+                          : 'border-emerald-500/30 bg-emerald-500/[0.06] font-medium text-emerald-700 dark:text-emerald-300'
+                        : 'border-border/60 bg-muted/25 text-muted-foreground'
+                    }`}
+                  >
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        m.done
+                          ? m.active
+                            ? 'text-primary'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-muted-foreground/45'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{m.label}</span>
+                  </li>
+                ))}
+              </ol>
+            )
+          })()}
+
+          {isCompleted && hasFeedback && <details className="mb-3 text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">Feedbackul vizitei{hasRating ? ` · ${vizionare.rating}/5` : ''}</summary><p className="whitespace-pre-wrap break-words py-2">{vizionare.feedback || 'Fără comentarii.'}</p></details>}
 
           {/* Notes */}
           {vizionare.notes && !isCompleted && (
@@ -196,11 +292,11 @@ export function VizionareCard({
             </p>
           )}
 
-          {/* One clear next step, followed by optional secondary actions. */}
-          <div className="mt-3">
-            <p className="text-sm font-semibold text-foreground">{guidance.title}</p>
+          {/* One clear next step, followed by connected dossier bridges. */}
+          <div className="mt-3 rounded-xl border border-primary/20 bg-primary/[0.04] p-3.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">Pasul următor în acest dosar</p>
+            <p className="mt-0.5 text-sm font-semibold text-foreground">{guidance.title}</p>
             <p id={`viewing-guidance-${vizionare.id}`} className="mt-1 text-sm leading-relaxed text-muted-foreground">{checkInBlocked ? checkIn.description : guidance.description}</p>
-
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
@@ -216,6 +312,34 @@ export function VizionareCard({
                 <GuidanceIcon className="h-3.5 w-3.5" />
                 {busy ? 'Se actualizează…' : guidance.actionLabel}
                 <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            )}
+
+            {guidance.action !== 'documents' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 gap-1.5 text-sm"
+                onClick={handleDocuments}
+                disabled={busy}
+              >
+                <FileSignature className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Acte &amp; Semnare
+              </Button>
+            )}
+
+            {(isActive || isCompleted) && guidance.action !== 'deal_room' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11 gap-1.5 text-sm"
+                onClick={handleDealRoom}
+                disabled={busy}
+              >
+                <WalletCards className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                {transaction ? 'Ofertă & Tranzacție' : 'Trimite / Vezi Ofertă'}
               </Button>
             )}
 
@@ -284,6 +408,6 @@ export function VizionareCard({
           </div>
         </CardContent>
       </Card>
-    </div>
+    </motion.div>
   )
 }

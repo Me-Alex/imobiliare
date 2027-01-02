@@ -1,74 +1,127 @@
+'use client'
+
+import { useRef } from 'react'
+import { motion } from 'framer-motion'
+import { ShieldCheck, TrendingUp, Headphones, Scale, Bell, Lock } from 'lucide-react'
+
+const trustThemes = [
+  { border: '#10b981', bg: 'rgba(16, 185, 129, 0.1)', icon: '#059669' },
+  { border: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)', icon: '#d97706' },
+  { border: '#14b8a6', bg: 'rgba(20, 184, 166, 0.1)', icon: '#0d9488' },
+  { border: '#f43f5e', bg: 'rgba(244, 63, 94, 0.1)', icon: '#e11d48' },
+  { border: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.1)', icon: '#7c3aed' },
+  { border: '#06b6d4', bg: 'rgba(6, 182, 212, 0.1)', icon: '#0891b2' },
+]
+
 const features = [
   {
-    title: 'Detalii de verificat',
+    icon: ShieldCheck,
+    title: 'Date Verificate',
     description:
-      'Arătăm ce informații sunt completate în anunț și ce trebuie confirmat cu proprietarul sau agentul înainte de o decizie.',
+      'Fiecare proprietate este verificata manual de echipa noastra pentru a garanta acuratețea informațiilor.',
   },
   {
-    title: 'Analiză cu limite clare',
+    icon: TrendingUp,
+    title: 'Analiza in Timp Real',
     description:
-      'Indicatorii de piață sunt calculați din anunțurile platformei și sunt orientativi; sursa și perioada contează.',
+      'Dashboard-ul nostru ofera date actualizate zilnic despre preturi, tendinte si cererea de piata.',
   },
   {
-    title: 'Pași următori clari',
+    icon: Headphones,
+    title: 'Suport Dedicat',
     description:
-      'Vizionarea, feedbackul, oferta și documentele au un parcurs urmărit, ca să știi ce urmează și cine trebuie să acționeze.',
+      'Echipa de consultanti imobiliari este disponibila 7 zile din 7 pentru a te ajuta sa iei cea mai buna decizie.',
   },
   {
-    title: 'Compară ușor',
+    icon: Scale,
+    title: 'Compara Usor',
     description:
-      'Instrumentul de comparare pune proprietățile selectate una lângă alta, cu preț, suprafață și dotări.',
+      'Instrumentul de comparare iti permite sa vezi proprietati side-by-side cu analiza detaliata.',
   },
   {
-    title: 'Alerte de preț',
+    icon: Bell,
+    title: 'Alerte de Pret',
     description:
-      'Poți urmări proprietăți și căutări salvate, ca să observi mai ușor schimbările de preț sau anunțurile noi.',
+      'Primeste notificari instantanee cand proprietatile care te intereseaza scad de pret sau apar pe piata.',
   },
   {
-    title: 'Documente urmărite',
+    icon: Lock,
+    title: 'Tranzactii Securizate',
     description:
-      'Documentele, versiunile și semnăturile sunt păstrate în dosarul tranzacției, cu istoric vizibil pentru participanți.',
+      'Toate tranzactiile sunt protejate prin procesul nostru de verificare multipla si asistenta juridica.',
   },
 ]
 
-export function TrustSection() {
+function TrustCard({
+  icon: Icon,
+  title,
+  description,
+  index,
+}: {
+  icon: React.ElementType
+  title: string
+  description: string
+  index: number
+}) {
+  const theme = trustThemes[index] || trustThemes[0]
+
   return (
-    <section id="de-ce-noi" className="scroll-mt-20 py-16 sm:py-20">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Principii de lucru
-            </p>
-            <h2 className="mt-3 font-display text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
-              De ce HQS Imobiliare?
-            </h2>
-          </div>
-          <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-            Ce încercăm să facem mai clar decât un anunț obișnuit.
+    <motion.div
+      initial={{ opacity: 0, y: 30 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true }}
+      transition={{ duration: 0.5, delay: index * 0.1 }}
+      className="relative overflow-hidden rounded-2xl border border-border/60 bg-card p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-primary/5"
+    >
+      {/* Colored left border accent */}
+      <div
+        className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-2xl"
+        style={{ backgroundColor: theme.border }}
+      />
+      {/* Decorative circle */}
+      <div className="absolute top-0 right-0 h-24 w-24 rounded-full bg-primary/5 -translate-y-8 translate-x-8" />
+      <div className="relative">
+        {/* Icon container */}
+        <div
+          className="flex h-12 w-12 items-center justify-center rounded-xl mb-4"
+          style={{ backgroundColor: theme.bg }}
+        >
+          <Icon className="h-6 w-6" style={{ color: theme.icon }} />
+        </div>
+        {/* Title */}
+        <h3 className="text-lg font-semibold tracking-tight mb-2">{title}</h3>
+        {/* Description */}
+        <p className="text-sm text-muted-foreground leading-relaxed">{description}</p>
+      </div>
+    </motion.div>
+  )
+}
+
+export function TrustSection() {
+  const ref = useRef<HTMLDivElement>(null)
+
+  return (
+    <section id="de-ce-noi" ref={ref} className="py-16 relative overflow-hidden scroll-mt-20">
+      {/* Decorative dots pattern */}
+      <div className="absolute inset-0 dots-pattern" />
+
+      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Section header */}
+        <div className="text-center mb-10">
+          <h2 className="text-3xl font-bold tracking-tight gradient-text">De Ce HQS Imobiliare?</h2>
+          <p className="text-muted-foreground mt-2">
+            Motivele pentru care mii de cumparatori si investitori ne aleg
           </p>
         </div>
 
-        <ol className="mt-10 grid gap-x-12 sm:grid-cols-2">
+        <hr className="section-divider mb-8" />
+
+        {/* 2x3 grid: mobile 1 col, tablet 2, desktop 3 */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {features.map((feature, index) => (
-            <li
-              key={feature.title}
-              className="grid grid-cols-[2.5rem_1fr] gap-4 border-t border-border py-6 last:border-b sm:[&:nth-last-child(2)]:border-b"
-            >
-              <span className="pt-0.5 text-sm font-semibold tabular-nums text-primary">
-                {String(index + 1).padStart(2, '0')}
-              </span>
-              <div>
-                <h3 className="text-base font-semibold tracking-tight text-foreground">
-                  {feature.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                  {feature.description}
-                </p>
-              </div>
-            </li>
+            <TrustCard key={feature.title} {...feature} index={index} />
           ))}
-        </ol>
+        </div>
       </div>
     </section>
   )

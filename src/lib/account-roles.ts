@@ -49,9 +49,6 @@ const RESTRICTED_PAGE_ROLES: Partial<Record<string, readonly AccountRole[]>> = {
   'proprietatile-mele': ['OWNER', 'ADMIN'],
   dashboard: ACCOUNT_ROLES,
   profil: ACCOUNT_ROLES,
-  monede: ACCOUNT_ROLES,
-  favorite: ACCOUNT_ROLES,
-  'cautari-salvate': ACCOUNT_ROLES,
 }
 
 export function normalizeAccountRole(value: unknown): AccountRole {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { motion } from 'framer-motion'
 import { Calculator, Euro, Percent, Clock, TrendingUp } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Slider } from '@/components/ui/slider'
@@ -68,19 +69,24 @@ function calculateMortgage(
   }
 }
 
-function initialFromUrl(param: string, fallback: number, min: number, max: number): number {
-  if (typeof window === 'undefined') return fallback
-  const raw = new URLSearchParams(window.location.search).get(param)
-  const value = raw === null ? Number.NaN : Number(raw)
-  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.1 },
+  },
+}
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: { opacity: 1, y: 0 },
 }
 
 export function MortgageCalculator() {
-  // Prefill from listing links: ?pret=&avans=&ani=&dobanda=
-  const [propertyPrice, setPropertyPrice] = useState(() => initialFromUrl('pret', 150000, 1000, 10000000))
-  const [downPaymentPercent, setDownPaymentPercent] = useState(() => initialFromUrl('avans', 20, 0, 90))
-  const [loanYears, setLoanYears] = useState(() => initialFromUrl('ani', 25, 1, 35))
-  const [annualRate, setAnnualRate] = useState(() => initialFromUrl('dobanda', 5.5, 0, 30))
+  const [propertyPrice, setPropertyPrice] = useState(150000)
+  const [downPaymentPercent, setDownPaymentPercent] = useState(20)
+  const [loanYears, setLoanYears] = useState(25)
+  const [annualRate, setAnnualRate] = useState(5.5)
 
   const results = useMemo(
     () => calculateMortgage(propertyPrice, downPaymentPercent, loanYears, annualRate),
@@ -103,7 +109,13 @@ export function MortgageCalculator() {
     <section id="calculator" className="scroll-mt-20 py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="animate-rise-in mb-8 flex items-center gap-3">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="mb-8 flex items-center gap-3"
+        >
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
             <Calculator className="h-5 w-5 text-primary" />
           </div>
@@ -112,14 +124,20 @@ export function MortgageCalculator() {
               Calculator Ipotecar
             </h2>
             <p className="text-muted-foreground mt-1">
-              Estimează rata lunară și costul total al creditului tău imobiliar.
+              Estimeaza rata lunara si costul total al creditului tau imobiliar.
             </p>
           </div>
-        </div>
+        </motion.div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <motion.div
+          variants={containerVariants}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true }}
+          className="grid gap-6 lg:grid-cols-2"
+        >
           {/* LEFT COLUMN — Inputs */}
-          <div className="animate-rise-in">
+          <motion.div variants={itemVariants}>
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
@@ -156,7 +174,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[propertyPrice]}
-                    onValueChange={([v]) => { if (v !== undefined) setPropertyPrice(v) }}
+                    onValueChange={([v]) => setPropertyPrice(v)}
                     min={50000}
                     max={1000000}
                     step={5000}
@@ -192,7 +210,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[downPaymentPercent]}
-                    onValueChange={([v]) => { if (v !== undefined) setDownPaymentPercent(v) }}
+                    onValueChange={([v]) => setDownPaymentPercent(v)}
                     min={5}
                     max={50}
                     step={5}
@@ -228,7 +246,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[loanYears]}
-                    onValueChange={([v]) => { if (v !== undefined) setLoanYears(v) }}
+                    onValueChange={([v]) => setLoanYears(v)}
                     min={5}
                     max={35}
                     step={1}
@@ -244,7 +262,7 @@ export function MortgageCalculator() {
                   <div className="flex items-center justify-between">
                     <Label className="flex items-center gap-2" htmlFor="interest-rate">
                       <TrendingUp className="h-4 w-4 text-primary" />
-                      Dobândă anuală (exemplu)
+                      Dobanda anuala
                     </Label>
                     <div className="relative w-20">
                       <Input
@@ -265,7 +283,7 @@ export function MortgageCalculator() {
                   </div>
                   <Slider
                     value={[annualRate]}
-                    onValueChange={([v]) => { if (v !== undefined) setAnnualRate(v) }}
+                    onValueChange={([v]) => setAnnualRate(v)}
                     min={2}
                     max={10}
                     step={0.1}
@@ -274,14 +292,13 @@ export function MortgageCalculator() {
                     <span>2%</span>
                     <span>10%</span>
                   </div>
-                  <p className="text-xs text-muted-foreground">Valoare de pornire pentru estimare. Înlocuiește-o cu dobânda din oferta băncii tale.</p>
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </motion.div>
 
           {/* RIGHT COLUMN — Results */}
-          <div className="animate-rise-in space-y-6" style={{ animationDelay: '0.1s' }}>
+          <motion.div variants={itemVariants} className="space-y-6">
             {/* Key Metrics */}
             <Card>
               <CardHeader>
@@ -289,27 +306,33 @@ export function MortgageCalculator() {
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-4">
-                  <div
+                  <motion.div
                     key={`dp-${downPaymentPercent}`}
-                    className="animate-scale-in rounded-lg bg-primary/10 p-3"
+                    initial={{ scale: 0.95 }}
+                    animate={{ scale: 1 }}
+                    className="rounded-lg bg-primary/10 p-3"
                   >
                     <p className="text-xs text-muted-foreground">Avansul</p>
                     <p className="text-lg font-bold text-primary">
                       {formatPrice(results.downPayment)}
                     </p>
-                  </div>
-                  <div
+                  </motion.div>
+                  <motion.div
                     key={`loan-${propertyPrice}-${downPaymentPercent}`}
-                    className="animate-scale-in rounded-lg bg-primary/10 p-3"
+                    initial={{ scale: 0.95 }}
+                    animate={{ scale: 1 }}
+                    className="rounded-lg bg-primary/10 p-3"
                   >
                     <p className="text-xs text-muted-foreground">Suma imprumutata</p>
                     <p className="text-lg font-bold text-primary">
                       {formatPrice(results.loanAmount)}
                     </p>
-                  </div>
-                  <div
+                  </motion.div>
+                  <motion.div
                     key={`monthly-${propertyPrice}-${downPaymentPercent}-${loanYears}-${annualRate}`}
-                    className="animate-scale-in col-span-2 rounded-lg border-2 border-primary/20 bg-primary/5 p-4 text-center"
+                    initial={{ scale: 0.95 }}
+                    animate={{ scale: 1 }}
+                    className="col-span-2 rounded-lg border-2 border-primary/20 bg-primary/5 p-4 text-center"
                   >
                     <p className="text-sm text-muted-foreground">Rata lunara</p>
                     <p className="text-3xl font-bold text-primary">
@@ -318,9 +341,9 @@ export function MortgageCalculator() {
                     <Badge variant="secondary" className="mt-1 text-xs">
                       / luna
                     </Badge>
-                  </div>
+                  </motion.div>
                   <div className="rounded-lg bg-muted/50 p-3">
-                    <p className="text-xs text-muted-foreground">Dobândă totală estimată</p>
+                    <p className="text-xs text-muted-foreground">Dobanda totala</p>
                     <p className="text-base font-semibold">
                       {formatPrice(results.totalInterest)}
                     </p>
@@ -401,7 +424,7 @@ export function MortgageCalculator() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="inline-block h-3 w-3 rounded-sm bg-muted-foreground/40" />
-                          <span className="text-muted-foreground">Dobândă</span>
+                          <span className="text-muted-foreground">Dobanda</span>
                           <span className="ml-auto font-semibold">
                             {formatPrice(results.totalInterest)}
                           </span>
@@ -466,8 +489,8 @@ export function MortgageCalculator() {
                 </Tabs>
               </CardContent>
             </Card>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </div>
     </section>
   )

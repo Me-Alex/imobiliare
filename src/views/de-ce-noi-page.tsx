@@ -1,63 +1,110 @@
 'use client'
 
-import { Shield, Users, Award, CheckCircle2 } from 'lucide-react'
+import { useState } from 'react'
+import { Building2, HelpCircle, MessageSquareQuote, Shield, ShieldCheck } from 'lucide-react'
 import { TrustSection } from '@/components/marketing/trust-section'
 import { HowItWorks } from '@/components/marketing/how-it-works'
+import { TestimonialsSection } from '@/components/marketing/testimonials-section'
 import { AboutUsSection } from '@/components/marketing/about-us-section'
 import { FaqSection } from '@/components/marketing/faq-section'
 import { PageHero } from '@/components/layout/page-hero'
+import { PageContainer } from '@/components/layout/page-shell'
+
+type GuideTab = 'advantages' | 'about' | 'reviews' | 'faq'
 
 export function DeCeNoiPage() {
+  const [activeTab, setActiveTab] = useState<GuideTab>('advantages')
+
   return (
     <>
       <PageHero
+        variant="border"
         icon={Shield}
-        title="De ce HQS Imobiliare?"
-        description="Cum lucrăm: informații clare, pași previzibili și documente urmărite într-un singur loc"
-        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Despre noi' }]}
-      >
-        {/* Trust badges */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
-          {[
-            { icon: CheckCircle2, label: 'Anunțuri', value: 'Detalii de verificat' },
-            { icon: Users, label: 'Vizionări', value: 'Programări urmărite' },
-            { icon: Award, label: 'Proces', value: 'Pași explicați' },
-            { icon: Shield, label: 'Documente', value: 'Versiuni și semnături' },
-          ].map((stat, i) => (
-            <div
-              key={stat.label}
-              style={{ animationDelay: `${0.1 * i}s` }}
-              className="animate-rise-in flex items-center gap-3 rounded-xl border border-border/60 bg-card p-3"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <stat.icon className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-sm font-medium">{stat.value}</div>
-                <div className="text-xs text-muted-foreground">{stat.label}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </PageHero>
+        title="Cum funcționează HQS Imobiliare"
+        description="Pașii clari de la căutarea proprietății până la vizionare, ofertă și semnarea electronică a actelor."
+        breadcrumb={[{ label: 'Acasă', page: 'acasa' }, { label: 'Cum funcționează' }]}
+      />
 
-      {/* About Us */}
-      <AboutUsSection />
-
-      <hr className="section-divider" />
-
-      {/* Trust Section */}
-      <TrustSection />
-
-      <hr className="section-divider" />
-
-      {/* How It Works */}
+      {/* Primary 4-step workflow */}
       <HowItWorks />
 
-      <hr className="section-divider" />
+      {/* Consolidated single-source information hub */}
+      <div className="border-t bg-muted/15 pt-6">
+        <PageContainer>
+          <div
+            role="tablist"
+            aria-label="Informații despre platforma HQS"
+            className="inline-flex max-w-full gap-1 overflow-x-auto rounded-full border bg-card p-1 shadow-2xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'advantages'}
+              onClick={() => setActiveTab('advantages')}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-sm ${
+                activeTab === 'advantages'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>De ce HQS</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'about'}
+              onClick={() => setActiveTab('about')}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-sm ${
+                activeTab === 'about'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Despre noi</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'reviews'}
+              onClick={() => setActiveTab('reviews')}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-sm ${
+                activeTab === 'reviews'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <MessageSquareQuote className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Experiențe clienți</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'faq'}
+              onClick={() => setActiveTab('faq')}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors sm:text-sm ${
+                activeTab === 'faq'
+                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Întrebări frecvente</span>
+            </button>
+          </div>
+        </PageContainer>
 
-      {/* FAQ */}
-      <FaqSection />
+        {activeTab === 'advantages' ? (
+          <TrustSection />
+        ) : activeTab === 'about' ? (
+          <AboutUsSection />
+        ) : activeTab === 'reviews' ? (
+          <TestimonialsSection />
+        ) : (
+          <FaqSection />
+        )}
+      </div>
     </>
   )
 }

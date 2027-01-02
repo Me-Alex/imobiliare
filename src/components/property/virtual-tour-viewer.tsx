@@ -46,7 +46,7 @@ function loadPannellumRuntime(): Promise<PannellumRuntime> {
     if (!document.querySelector('link[data-hqs-pannellum]')) {
       const stylesheet = document.createElement('link')
       stylesheet.rel = 'stylesheet'
-      stylesheet.href = 'https://cdn.pannellum.org/2.5/pannellum.css'
+      stylesheet.href = '/vendor/pannellum/pannellum.css'
       stylesheet.dataset.hqsPannellum = 'true'
       document.head.appendChild(stylesheet)
     }
@@ -64,7 +64,7 @@ function loadPannellumRuntime(): Promise<PannellumRuntime> {
     }
 
     const script = document.createElement('script')
-    script.src = 'https://cdn.pannellum.org/2.5/pannellum.js'
+    script.src = '/vendor/pannellum/pannellum.js'
     script.async = true
     script.dataset.hqsPannellum = 'true'
     script.addEventListener('load', finish, { once: true })
@@ -183,7 +183,7 @@ export const VirtualTourViewer = forwardRef<VirtualTourViewerHandle, VirtualTour
             ? requestedSceneId
             : tour.entrySceneId && validSceneIds.has(tour.entrySceneId)
               ? tour.entrySceneId
-              : orderedScenes[0]?.id ?? ''
+              : orderedScenes[0].id
           setCurrentSceneId(firstSceneId)
 
           const scenes = Object.fromEntries(orderedScenes.map((scene) => [
@@ -322,7 +322,7 @@ export const VirtualTourViewer = forwardRef<VirtualTourViewerHandle, VirtualTour
       <div className={cn('relative min-h-[360px] overflow-hidden bg-slate-950', className)}>
         <div ref={containerRef} className="absolute inset-0" aria-label={title} />
         {tour.isDemo ? (
-          <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-amber-300/40 bg-slate-950/85 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-200 shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute left-11 top-3 z-20 rounded-full border border-amber-300/40 bg-slate-950/85 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-200 shadow-lg backdrop-blur">
             Demo · imagine sintetică
           </div>
         ) : null}

@@ -1,11 +1,10 @@
 'use client'
 
 import { useState, useCallback, useEffect } from 'react'
-import { FEATURED_DISCLOSURE, FEATURED_LABEL } from '@/lib/featured-disclosure'
 import {
   Heart, Scale, MapPin, BedDouble, Maximize2, Bath, Building,
   Calendar, Phone, ChevronLeft, ChevronRight,
-  Home, CalendarCheck,
+  Home, CalendarCheck, ArrowUpRight, Images, Rotate3D,
 } from 'lucide-react'
 import {
   Dialog,
@@ -15,19 +14,21 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { FallbackImage } from '@/components/property/fallback-image'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAppStore } from '@/store/use-app-store'
 import { useProperty } from '@/hooks/use-properties'
 import { useCoinActions } from '@/hooks/use-coin-actions'
-import { recordFavoriteSnapshot } from '@/lib/shortlist'
 import { useQuery } from '@tanstack/react-query'
 import { getProperties } from '@/lib/api'
-import { formatBucharestLocation, formatPrice, formatPricePerSqm } from '@/lib/utils'
+import { formatBucharestLocation, formatPrice } from '@/lib/utils'
+import { formatFloorLabel, formatListingPricePerSqm, isRentalProperty } from '@/lib/property-insights'
 import { PropertyCard } from '@/components/property/property-card'
 import { PropertyShareButtons } from '@/components/property/property-share-buttons'
+import { VirtualTourViewer } from '@/components/property/virtual-tour-viewer'
+import type { VirtualTour } from '@/lib/virtual-tours'
+import type { LightboxMediaMode } from '@/store/slices/ui'
 import { AuthRequiredDialog } from '@/components/dialogs/auth-required-dialog'
 import { useAuth } from '@/contexts/auth-context'
 
@@ -75,7 +76,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
   }
 
   const gallery: string[] = property.galleryUrls ? JSON.parse(property.galleryUrls) : []
-  const coverImage = property.coverUrl || gallery[0] || '/property-placeholder.svg'
+  const coverImage = property.coverUrl || gallery[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80'
   const images = [coverImage, ...gallery.filter((u) => u !== coverImage)]
   const isFav = favorites.includes(property.id)
   const isCompare = compareList.includes(property.id)
@@ -84,7 +85,20 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-0 sm:p-0 gap-0">
         {/* Image Gallery - key resets state on property change */}
-        <ImageGallery key={property.id} images={images} title={property.title} onExpand={(idx) => setLightbox(images, idx)} />
+        <ImageGallery
+          key={property.id}
+          images={images}
+          title={property.title}
+          virtualTour={property.virtualTour ?? null}
+          onExpand={(idx, mode = 'photos', sceneId = null) =>
+            setLightbox(images, idx, {
+              virtualTour: property.virtualTour ?? null,
+              mode,
+              sceneId,
+              title: property.title,
+            })
+          }
+        />
 
         {/* Content */}
         <div className="p-6 space-y-6 section-dark-overlay relative">
@@ -92,7 +106,7 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">{typeLabels[property.type] || property.type}</Badge>
               <Badge variant="secondary">{property.transaction === 'SALE' ? 'Vânzare' : 'Închiriere'}</Badge>
-              {property.featured && <Badge className="bg-amber-700 text-white border-0" title={FEATURED_DISCLOSURE}>{FEATURED_LABEL}</Badge>}
+              {property.featured && <Badge className="bg-amber-500 text-white border-0">Popular</Badge>}
             </div>
             <DialogTitle className="text-2xl">{property.title}</DialogTitle>
             <DialogDescription className="flex items-center gap-1.5 text-base">
@@ -102,23 +116,28 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
           </DialogHeader>
 
           <div className="flex flex-wrap items-center gap-4">
-            <div className="text-3xl font-bold text-primary">{formatPrice(property.price)}</div>
-            {property.pricePerSqm && (
-              <div className="text-muted-foreground">{formatPricePerSqm(property.pricePerSqm)}</div>
+            <div className="text-3xl font-bold text-primary">
+              {formatPrice(property.price, property.currency)}
+              {isRentalProperty(property) ? (
+                <span className="ml-1 text-sm font-normal text-muted-foreground">/ lună</span>
+              ) : null}
+            </div>
+            {formatListingPricePerSqm(property) && (
+              <div className="text-muted-foreground">{formatListingPricePerSqm(property)}</div>
             )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <MetricCard icon={BedDouble} label="Camere" value={String(property.rooms)} />
-            <MetricCard icon={Maximize2} label="Suprafata" value={`${property.areaSqm} m²`} />
-            <MetricCard icon={Bath} label="Bai" value={String(property.bathrooms)} />
-            <MetricCard icon={Building} label="Etaj" value={property.floor ? `Etaj ${property.floor}` : '-'} />
+            <MetricCard icon={BedDouble} label="Camere" value={property.rooms > 0 ? String(property.rooms) : '—'} />
+            <MetricCard icon={Maximize2} label="Suprafață" value={`${property.areaSqm} m²`} />
+            <MetricCard icon={Bath} label="Băi" value={property.bathrooms > 0 ? String(property.bathrooms) : '—'} />
+            <MetricCard icon={Building} label="Nivel" value={formatFloorLabel(property.floor, property.type)} />
           </div>
 
           {property.yearBuilt && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Calendar className="h-4 w-4" />
-              An constructie: {property.yearBuilt}
+              An construcție: {property.yearBuilt}
             </div>
           )}
 
@@ -141,13 +160,13 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
               onClick={() => {
                 const wasFav = favorites.includes(property.id)
                 toggleFavorite(property.id)
-                if (!wasFav) { recordFavoriteSnapshot(property); void onFavorite(property.id) }
+                if (!wasFav) void onFavorite(property.id)
                 else void onUnfavorite(property.id)
               }}
               className="gap-2"
             >
               <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-              {isFav ? 'Salvat la favorite' : 'Salvează'}
+              {isFav ? 'Salvat la favorite' : 'Salveaza'}
             </Button>
             <Button
               variant={isCompare ? 'default' : 'outline'}
@@ -174,11 +193,21 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
             </Button>
             <Button
               variant="outline"
+              className="gap-2"
+              asChild
+            >
+              <a href={`/proprietati/${encodeURIComponent(property.slug)}`}>
+                <ArrowUpRight className="h-4 w-4" />
+                Pagina completă
+              </a>
+            </Button>
+            <Button
+              variant="outline"
               className="gap-2 ml-auto"
               onClick={() => onContact?.(property.title)}
             >
               <Phone className="h-4 w-4" />
-              Contacteaza
+              Contactează
             </Button>
           </div>
 
@@ -206,9 +235,24 @@ export function PropertyDetailDialog({ onContact }: PropertyDetailDialogProps) {
   )
 }
 
-function ImageGallery({ images, title, onExpand }: { images: string[]; title: string; onExpand: (index: number) => void }) {
+function ImageGallery({
+  images,
+  title,
+  virtualTour = null,
+  onExpand,
+}: {
+  images: string[]
+  title: string
+  virtualTour?: VirtualTour | null
+  onExpand: (index: number, mode?: LightboxMediaMode, sceneId?: string | null) => void
+}) {
   const [currentImage, setCurrentImage] = useState(0)
-  const coverImage = images[0] || '/property-placeholder.svg'
+  const [mode, setMode] = useState<LightboxMediaMode>('photos')
+  const [activeSceneId, setActiveSceneId] = useState<string | null>(
+    virtualTour?.entrySceneId || virtualTour?.scenes[0]?.id || null,
+  )
+  const hasTour = Boolean(virtualTour)
+  const coverImage = images[0] || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80'
 
   const nextImage = () => {
     setCurrentImage((p) => (p + 1) % Math.max(images.length, 1))
@@ -220,62 +264,110 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
 
   return (
     <div className="relative bg-muted">
-      {/* Pointer-only expand affordance: keyboard users use the
-          expand button below (a focusable role=button wrapper here
-          nested interactive elements inside each other). */}
-      <div
-        className="aspect-video sm:aspect-[16/9] relative overflow-hidden cursor-zoom-in"
-        onClick={() => onExpand(currentImage)}
-      >
-        <FallbackImage loading="eager" decoding="async" variant="hero"
-          src={images[currentImage] || coverImage}
-          alt={`${title} - Imaginea ${currentImage + 1}`}
-          className="w-full h-full object-cover transition-opacity duration-300"
-        />
-        {/* Expand button */}
-        <button
-          className="absolute bottom-3 left-3 flex h-11 w-11 items-center justify-center rounded-full bg-white/80 dark:bg-black/60 backdrop-blur-sm border-0 hover:bg-white dark:hover:bg-black/80 transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={(e) => { e.stopPropagation(); onExpand(currentImage) }}
-          aria-label="Extinde galeria"
-        >
-          <Maximize2 className="h-4 w-4" />
-        </button>
-        {images.length > 1 && (
-          <>
-            <Button
-              variant="secondary"
-              size="icon"
-              className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
-              onClick={prevImage}
-              aria-label="Imaginea anterioară"
+      {mode === 'tour' && virtualTour ? (
+        <div className="relative aspect-video overflow-hidden bg-slate-950 sm:aspect-[16/9]">
+          <VirtualTourViewer
+            tour={virtualTour}
+            activeSceneId={activeSceneId ?? undefined}
+            onSceneChange={(sceneId) => setActiveSceneId(sceneId)}
+            showSceneSelector
+            title={`Tur virtual pentru ${title}`}
+            className="h-full min-h-0 w-full"
+          />
+          <div className="pointer-events-none absolute left-3 bottom-3 z-30 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMode('photos')}
+              className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/85 px-3 text-xs font-semibold text-white shadow-md backdrop-blur-sm transition-colors hover:bg-slate-900"
             >
-              <ChevronLeft className="h-5 w-5" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="icon"
-              className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
-              onClick={nextImage}
-              aria-label="Imaginea următoare"
+              <Images className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Foto ({images.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onExpand(currentImage, 'tour', activeSceneId)}
+              aria-label="Expandează turul 360°"
+              className="pointer-events-auto inline-flex h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-xs font-semibold text-slate-950 shadow-md transition-colors hover:bg-white"
             >
-              <ChevronRight className="h-5 w-5" />
-            </Button>
-          </>
-        )}
-        {images.length > 1 && (
-          <div className="absolute bottom-3 right-3 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full backdrop-blur-sm">
-            {currentImage + 1} / {images.length}
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Mărește</span>
+            </button>
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div
+          className="aspect-video sm:aspect-[16/9] relative overflow-hidden cursor-zoom-in"
+          onClick={() => onExpand(currentImage, 'photos', activeSceneId)}
+          role="button"
+          tabIndex={0}
+          aria-label="Expandeaza galeria"
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(currentImage, 'photos', activeSceneId) } }}
+        >
+          <img
+            src={images[currentImage] || coverImage}
+            alt={`${title} - Imaginea ${currentImage + 1}`}
+            className="w-full h-full object-cover transition-opacity duration-300"
+          />
+          <div className="absolute bottom-3 left-3 flex items-center gap-2">
+            <button
+              type="button"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 dark:bg-black/60 backdrop-blur-sm border-0 hover:bg-white dark:hover:bg-black/80 transition-colors shadow-sm"
+              onClick={(e) => { e.stopPropagation(); onExpand(currentImage, 'photos', activeSceneId) }}
+              aria-label="Expandeaza"
+            >
+              <Maximize2 className="h-4 w-4" />
+            </button>
+            {hasTour ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setMode('tour')
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95"
+              >
+                <Rotate3D className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{virtualTour?.isDemo ? 'Tur 360° demo' : 'Tur 360°'}</span>
+              </button>
+            ) : null}
+          </div>
+          {images.length > 1 && (
+            <>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="absolute left-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
+                onClick={(e) => { e.stopPropagation(); prevImage() }}
+                aria-label="Imaginea anterioara"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Button>
+              <Button
+                variant="secondary"
+                size="icon"
+                className="absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 bg-white/80 dark:bg-black/60 backdrop-blur-sm rounded-full border-0 hover:bg-white dark:hover:bg-black/80 transition-colors"
+                onClick={(e) => { e.stopPropagation(); nextImage() }}
+                aria-label="Imaginea urmatoare"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </Button>
+            </>
+          )}
+          {images.length > 1 && (
+            <div className="absolute bottom-3 right-3 bg-black/60 text-white text-xs px-2.5 py-1 rounded-full backdrop-blur-sm">
+              {currentImage + 1} / {images.length}
+            </div>
+          )}
+        </div>
+      )}
       {/* Gallery dot indicators */}
-      {images.length > 1 && (
+      {mode === 'photos' && images.length > 1 && (
         <div className="flex items-center justify-center gap-1.5 py-3">
           {images.map((_, i) => (
             <button
               key={i}
               onClick={() => setCurrentImage(i)}
-              className={`transition-all duration-300 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+              className={`transition-all duration-300 rounded-full ${
                 i === currentImage
                   ? 'w-6 h-2 bg-primary'
                   : 'w-2 h-2 bg-muted-foreground/30 hover:bg-muted-foreground/50'
@@ -285,17 +377,31 @@ function ImageGallery({ images, title, onExpand }: { images: string[]; title: st
           ))}
         </div>
       )}
-      {images.length > 1 && (
-        <div className="flex gap-2 px-3 pb-3 overflow-x-auto scrollbar-thin">
+      {(images.length > 1 || hasTour) && (
+        <div className="flex gap-2 px-3 pb-3 pt-2 overflow-x-auto scrollbar-thin">
+          {hasTour ? (
+            <button
+              type="button"
+              onClick={() => setMode('tour')}
+              aria-label="Tur virtual 360°"
+              className={`flex h-12 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border-2 bg-slate-950 text-[10px] font-semibold text-white transition-all duration-200 ${
+                mode === 'tour' ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-85 hover:opacity-100'
+              }`}
+            >
+              <Rotate3D className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>360°</span>
+            </button>
+          ) : null}
           {images.map((img, i) => (
             <button
               key={i}
-              onClick={() => setCurrentImage(i)}
-              aria-label={`Afișează fotografia ${i + 1}`}
-              aria-current={i === currentImage}
-              className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
+              onClick={() => {
+                setCurrentImage(i)
+                setMode('photos')
+              }}
+              className={`shrink-0 w-16 h-12 rounded-md overflow-hidden border-2 transition-all duration-200 ${mode === 'photos' && i === currentImage ? 'border-primary ring-2 ring-primary/20' : 'border-transparent opacity-70 hover:opacity-100'}`}
             >
-              <FallbackImage loading="lazy" decoding="async" variant="thumb" src={img} alt="" className="w-full h-full object-cover" />
+              <img src={img} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>
