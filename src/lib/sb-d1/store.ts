@@ -22,6 +22,18 @@ export interface AuthSessionRecord {
   created_at: string
 }
 
+export interface AuthTokenRecord {
+  id: string
+  user_id: string | null
+  email: string
+  type: 'recovery' | 'signup' | 'oauth_state'
+  token_hash: string
+  redirect_to: string | null
+  expires_at: string
+  used_at: string | null
+  created_at: string
+}
+
 export interface StoredObjectRecord {
   bucket: string
   path: string
@@ -37,11 +49,16 @@ export interface SbStore {
   findUserByEmail(email: string): Promise<AuthUserRecord | null>
   findUserById(id: string): Promise<AuthUserRecord | null>
   createUser(user: AuthUserRecord): Promise<void>
-  updateUser(id: string, patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'updated_at'>>): Promise<AuthUserRecord | null>
+  updateUser(id: string, patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'app_metadata' | 'email_confirmed_at' | 'updated_at'>>): Promise<AuthUserRecord | null>
   createSession(session: AuthSessionRecord): Promise<void>
+  findSessionById(id: string): Promise<AuthSessionRecord | null>
   findSessionByTokenHash(tokenHash: string): Promise<AuthSessionRecord | null>
+  revokeSessionById(id: string): Promise<void>
   revokeSessionByTokenHash(tokenHash: string): Promise<void>
   revokeSessionsForUser(userId: string): Promise<void>
+  createAuthToken(token: AuthTokenRecord): Promise<void>
+  findAuthTokenByHash(tokenHash: string): Promise<AuthTokenRecord | null>
+  consumeAuthToken(tokenHash: string): Promise<void>
   listTableRecords(table: string): Promise<Record<string, unknown>[]>
   upsertTableRecord(table: string, id: string, record: Record<string, unknown>): Promise<Record<string, unknown>>
   deleteTableRecord(table: string, id: string): Promise<void>
@@ -391,6 +408,18 @@ export class D1SbStore implements SbStore {
         PRIMARY KEY (table_name, id)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_sb_records_table_updated ON sb_records (table_name, updated_at)`,
+      `CREATE TABLE IF NOT EXISTS sb_auth_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT,
+        email TEXT NOT NULL,
+        type TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        redirect_to TEXT,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_sb_auth_tokens_hash ON sb_auth_tokens (token_hash)`,
       `CREATE TABLE IF NOT EXISTS sb_storage_objects (
         bucket TEXT NOT NULL,
         path TEXT NOT NULL,
@@ -487,7 +516,7 @@ export class D1SbStore implements SbStore {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'updated_at'>>,
+    patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'app_metadata' | 'email_confirmed_at' | 'updated_at'>>,
   ): Promise<AuthUserRecord | null> {
     const existing = await this.findUserById(id)
     if (!existing) return null
@@ -496,18 +525,22 @@ export class D1SbStore implements SbStore {
       email: patch.email ? patch.email.trim().toLowerCase() : existing.email,
       password_hash: patch.password_hash ?? existing.password_hash,
       user_metadata: patch.user_metadata ?? existing.user_metadata,
+      app_metadata: patch.app_metadata ?? existing.app_metadata,
+      email_confirmed_at: patch.email_confirmed_at !== undefined ? patch.email_confirmed_at : existing.email_confirmed_at,
       updated_at: patch.updated_at ?? new Date().toISOString(),
     }
     await this.d1
       .prepare(
         `UPDATE sb_auth_users
-         SET email = ?1, password_hash = ?2, user_metadata = ?3, updated_at = ?4
-         WHERE id = ?5`,
+         SET email = ?1, password_hash = ?2, user_metadata = ?3, app_metadata = ?4, email_confirmed_at = ?5, updated_at = ?6
+         WHERE id = ?7`,
       )
       .bind(
         updated.email,
         updated.password_hash,
         JSON.stringify(updated.user_metadata),
+        JSON.stringify(updated.app_metadata),
+        updated.email_confirmed_at,
         updated.updated_at,
         id,
       )
@@ -533,6 +566,23 @@ export class D1SbStore implements SbStore {
       .run()
   }
 
+  async findSessionById(id: string): Promise<AuthSessionRecord | null> {
+    await this.ensureInitialized()
+    const row = await this.d1
+      .prepare('SELECT * FROM sb_auth_sessions WHERE id = ?1 LIMIT 1')
+      .bind(id)
+      .first<Record<string, unknown>>()
+    if (!row) return null
+    return {
+      id: String(row.id),
+      user_id: String(row.user_id),
+      token_hash: String(row.token_hash),
+      expires_at: String(row.expires_at),
+      revoked_at: row.revoked_at ? String(row.revoked_at) : null,
+      created_at: String(row.created_at),
+    }
+  }
+
   async findSessionByTokenHash(tokenHash: string): Promise<AuthSessionRecord | null> {
     await this.ensureInitialized()
     const row = await this.d1
@@ -550,6 +600,14 @@ export class D1SbStore implements SbStore {
     }
   }
 
+  async revokeSessionById(id: string): Promise<void> {
+    await this.ensureInitialized()
+    await this.d1
+      .prepare('UPDATE sb_auth_sessions SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL')
+      .bind(new Date().toISOString(), id)
+      .run()
+  }
+
   async revokeSessionByTokenHash(tokenHash: string): Promise<void> {
     await this.ensureInitialized()
     await this.d1
@@ -563,6 +621,55 @@ export class D1SbStore implements SbStore {
     await this.d1
       .prepare('UPDATE sb_auth_sessions SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL')
       .bind(new Date().toISOString(), userId)
+      .run()
+  }
+
+  async createAuthToken(token: AuthTokenRecord): Promise<void> {
+    await this.ensureInitialized()
+    await this.d1
+      .prepare(
+        `INSERT INTO sb_auth_tokens (id, user_id, email, type, token_hash, redirect_to, expires_at, used_at, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      )
+      .bind(
+        token.id,
+        token.user_id,
+        token.email,
+        token.type,
+        token.token_hash,
+        token.redirect_to,
+        token.expires_at,
+        token.used_at,
+        token.created_at,
+      )
+      .run()
+  }
+
+  async findAuthTokenByHash(tokenHash: string): Promise<AuthTokenRecord | null> {
+    await this.ensureInitialized()
+    const row = await this.d1
+      .prepare('SELECT * FROM sb_auth_tokens WHERE token_hash = ?1 LIMIT 1')
+      .bind(tokenHash)
+      .first<Record<string, unknown>>()
+    if (!row) return null
+    return {
+      id: String(row.id),
+      user_id: row.user_id ? String(row.user_id) : null,
+      email: String(row.email),
+      type: String(row.type) as AuthTokenRecord['type'],
+      token_hash: String(row.token_hash),
+      redirect_to: row.redirect_to ? String(row.redirect_to) : null,
+      expires_at: String(row.expires_at),
+      used_at: row.used_at ? String(row.used_at) : null,
+      created_at: String(row.created_at),
+    }
+  }
+
+  async consumeAuthToken(tokenHash: string): Promise<void> {
+    await this.ensureInitialized()
+    await this.d1
+      .prepare('UPDATE sb_auth_tokens SET used_at = ?1 WHERE token_hash = ?2 AND used_at IS NULL')
+      .bind(new Date().toISOString(), tokenHash)
       .run()
   }
 
@@ -673,6 +780,7 @@ export class MemorySbStore implements SbStore {
   private readonly jwtSecret = randomHex(32)
   private readonly usersById = new Map<string, AuthUserRecord>()
   private readonly sessionsByHash = new Map<string, AuthSessionRecord>()
+  private readonly tokensByHash = new Map<string, AuthTokenRecord>()
   private readonly tables = new Map<string, Map<string, Record<string, unknown>>>()
   private readonly storage = new Map<string, StoredObjectRecord>()
 
@@ -718,7 +826,7 @@ export class MemorySbStore implements SbStore {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'updated_at'>>,
+    patch: Partial<Pick<AuthUserRecord, 'email' | 'password_hash' | 'user_metadata' | 'app_metadata' | 'email_confirmed_at' | 'updated_at'>>,
   ): Promise<AuthUserRecord | null> {
     const existing = this.usersById.get(id)
     if (!existing) return null
@@ -727,6 +835,8 @@ export class MemorySbStore implements SbStore {
       email: patch.email ? patch.email.trim().toLowerCase() : existing.email,
       password_hash: patch.password_hash ?? existing.password_hash,
       user_metadata: patch.user_metadata ?? existing.user_metadata,
+      app_metadata: patch.app_metadata ?? existing.app_metadata,
+      email_confirmed_at: patch.email_confirmed_at !== undefined ? patch.email_confirmed_at : existing.email_confirmed_at,
       updated_at: patch.updated_at ?? new Date().toISOString(),
     }
     this.usersById.set(id, updated)
@@ -737,9 +847,25 @@ export class MemorySbStore implements SbStore {
     this.sessionsByHash.set(session.token_hash, { ...session })
   }
 
+  async findSessionById(id: string): Promise<AuthSessionRecord | null> {
+    for (const s of this.sessionsByHash.values()) {
+      if (s.id === id) return { ...s }
+    }
+    return null
+  }
+
   async findSessionByTokenHash(tokenHash: string): Promise<AuthSessionRecord | null> {
     const s = this.sessionsByHash.get(tokenHash)
     return s ? { ...s } : null
+  }
+
+  async revokeSessionById(id: string): Promise<void> {
+    const nowIso = new Date().toISOString()
+    for (const s of this.sessionsByHash.values()) {
+      if (s.id === id && !s.revoked_at) {
+        s.revoked_at = nowIso
+      }
+    }
   }
 
   async revokeSessionByTokenHash(tokenHash: string): Promise<void> {
@@ -755,6 +881,22 @@ export class MemorySbStore implements SbStore {
       if (s.user_id === userId && !s.revoked_at) {
         s.revoked_at = nowIso
       }
+    }
+  }
+
+  async createAuthToken(token: AuthTokenRecord): Promise<void> {
+    this.tokensByHash.set(token.token_hash, { ...token })
+  }
+
+  async findAuthTokenByHash(tokenHash: string): Promise<AuthTokenRecord | null> {
+    const t = this.tokensByHash.get(tokenHash)
+    return t ? { ...t } : null
+  }
+
+  async consumeAuthToken(tokenHash: string): Promise<void> {
+    const t = this.tokensByHash.get(tokenHash)
+    if (t && !t.used_at) {
+      t.used_at = new Date().toISOString()
     }
   }
 

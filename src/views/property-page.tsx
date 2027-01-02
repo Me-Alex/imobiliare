@@ -123,7 +123,6 @@ export function PropertyPage({
   const [financeTab, setFinanceTab] = useState<PropertyFinanceTab>('market')
   const [discoveryTab, setDiscoveryTab] = useState<PropertyDiscoveryTab>('similar')
   const [descriptionExpanded, setDescriptionExpanded] = useState(false)
-  const [hasRecentHistory, setHasRecentHistory] = useState(false)
 
   const slug = initialSlug || selectedPropertySlug
   const { data: property, isLoading, isError } = useProperty(slug, initialProperty)
@@ -134,8 +133,9 @@ export function PropertyPage({
     if (propertyId) void recordPropertyView(propertyId)
   }, [propertyId])
 
-  useEffect(() => {
-    setHasRecentHistory(getRecentlyViewedSlugs().length > 0)
+  const hasRecentHistory = useMemo(() => {
+    void slug
+    return typeof window !== 'undefined' && getRecentlyViewedSlugs().length > 0
   }, [slug])
 
   const relatedProperties = useMemo(

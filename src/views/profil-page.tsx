@@ -51,7 +51,7 @@ export function ProfilPage({ active = true, profileSnapshot }: { active?: boolea
 }
 
 function ProfileSettings({ profile, active }: { profile: AccountProfile; active: boolean }) {
-  const { updateProfile } = useAuth()
+  const { updateProfile, updatePassword } = useAuth()
   const navigateTo = useAppStore(state => state.navigateTo)
   const { theme, setTheme } = useTheme()
   const [form, setForm] = useState(() => ({ source: profile, draft: profileDraft(profile), saved: profileDraft(profile) }))
@@ -67,6 +67,12 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const [savedMessage, setSavedMessage] = useState('')
   const [roleDialog, setRoleDialog] = useState(false)
   const [roleError, setRoleError] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [nextPassword, setNextPassword] = useState('')
+  const [confirmNextPassword, setConfirmNextPassword] = useState('')
+  const [changingPassword, setChangingPassword] = useState(false)
+  const [passwordError, setPasswordError] = useState('')
+  const [passwordSuccess, setPasswordSuccess] = useState('')
   const [changingRole, setChangingRole] = useState(false)
   const savingRef = useRef(false)
   const changingRoleRef = useRef(false)
@@ -127,6 +133,39 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
     } catch { setRoleError('Verifică conexiunea și încearcă din nou.') }
     finally { changingRoleRef.current = false; setChangingRole(false) }
   }
+  const handleChangePassword = async () => {
+    setPasswordError('')
+    setPasswordSuccess('')
+    if (!currentPassword) {
+      setPasswordError('Introdu parola curentă.')
+      return
+    }
+    if (nextPassword.length < 6) {
+      setPasswordError('Parola nouă trebuie să aibă cel puțin 6 caractere.')
+      return
+    }
+    if (nextPassword !== confirmNextPassword) {
+      setPasswordError('Parolele noi nu coincid.')
+      return
+    }
+    setChangingPassword(true)
+    try {
+      const { error } = await updatePassword(nextPassword, currentPassword)
+      if (error) {
+        setPasswordError(error)
+      } else {
+        setCurrentPassword('')
+        setNextPassword('')
+        setConfirmNextPassword('')
+        setPasswordSuccess('Parola a fost actualizată.')
+      }
+    } catch {
+      setPasswordError('Nu am putut actualiza parola. Încearcă din nou.')
+    } finally {
+      setChangingPassword(false)
+    }
+  }
+
   const exportProfile = () => {
     const blob = new Blob([JSON.stringify({ profile, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
@@ -214,6 +253,29 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
                     <Button type="button" variant="outline" className="mt-4 min-h-11" disabled={dirty || saving} onClick={() => { setRoleError(''); setRoleDialog(true) }}>Schimbă în {nextRoleLabel}</Button>
                     {dirty && <p className="mt-2 text-xs text-muted-foreground">Salvează sau anulează modificările înainte de a schimba tipul contului.</p>}
                   </> : <p className="mt-3 text-sm text-muted-foreground">Rolul {roleDefinition.label} este gestionat de administratorul platformei.</p>}
+                </div>
+                <div className="mt-8 border-t pt-6">
+                  <h3 className="font-medium">Schimbă parola</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Actualizează parola contului tău. Folosește cel puțin 6 caractere.</p>
+                  <div className="mt-4 max-w-md space-y-3">
+                    <div>
+                      <label htmlFor="profile-current-password" className="text-sm font-medium">Parola curentă</label>
+                      <Input id="profile-current-password" type="password" value={currentPassword} onChange={e => { setCurrentPassword(e.target.value); setPasswordError(''); setPasswordSuccess('') }} autoComplete="current-password" className="mt-1" disabled={changingPassword} />
+                    </div>
+                    <div>
+                      <label htmlFor="profile-new-password" className="text-sm font-medium">Parola nouă</label>
+                      <Input id="profile-new-password" type="password" value={nextPassword} onChange={e => { setNextPassword(e.target.value); setPasswordError(''); setPasswordSuccess('') }} autoComplete="new-password" className="mt-1" disabled={changingPassword} />
+                    </div>
+                    <div>
+                      <label htmlFor="profile-confirm-password" className="text-sm font-medium">Confirmă parola nouă</label>
+                      <Input id="profile-confirm-password" type="password" value={confirmNextPassword} onChange={e => { setConfirmNextPassword(e.target.value); setPasswordError(''); setPasswordSuccess('') }} autoComplete="new-password" className="mt-1" disabled={changingPassword} />
+                    </div>
+                    {passwordError && <p role="alert" className="text-sm text-destructive">{passwordError}</p>}
+                    {passwordSuccess && <p role="status" className="text-sm text-primary">{passwordSuccess}</p>}
+                    <Button type="button" variant="outline" className="min-h-11" disabled={changingPassword} onClick={handleChangePassword}>
+                      {changingPassword ? 'Se actualizează…' : 'Actualizează parola'}
+                    </Button>
+                  </div>
                 </div>
                 <div className="mt-8 border-t pt-6"><h3 className="font-medium">O copie a profilului tău</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Descarcă datele de contact și preferințele salvate, într-un fișier JSON. Documentele și anunțurile nu sunt incluse.</p>

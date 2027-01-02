@@ -226,4 +226,395 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     expect(deals?.length).toBe(1)
     expect(deals?.[0]?.title).toContain('Penthouse Panoramic Floreasca')
   })
+
+  it('revokes both access and refresh tokens on local logout and global logout', async () => {
+    const anon = makeTestSupabaseClient(store)
+    const { data: s1 } = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    const { data: s2 } = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    expect(s1.session?.access_token).toBeTruthy()
+    expect(s2.session?.access_token).toBeTruthy()
+
+    // Local logout revokes s1 only
+    const logout1 = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/logout?scope=local', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${s1.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(logout1.status).toBe(204)
+
+    // s1 access token is now rejected
+    const userAfterLogout1 = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        headers: { Authorization: `Bearer ${s1.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(userAfterLogout1.status).toBe(401)
+
+    // s1 refresh token is also rejected
+    const refresh1 = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: s1.session!.refresh_token }),
+      }),
+      store,
+    )
+    expect(refresh1.status).toBe(400)
+
+    // s2 still works until global logout
+    const userS2 = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        headers: { Authorization: `Bearer ${s2.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(userS2.status).toBe(200)
+
+    const logoutGlobal = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/logout?scope=global', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${s2.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(logoutGlobal.status).toBe(204)
+
+    const userS2AfterGlobal = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        headers: { Authorization: `Bearer ${s2.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(userS2AfterGlobal.status).toBe(401)
+  })
+
+  it('blocks suspended accounts (is_active=false) from login, refresh, user endpoints, and writes', async () => {
+    const anon = makeTestSupabaseClient(store)
+    const { data: login } = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    const { data: adminLogin } = await anon.auth.signInWithPassword({
+      email: 'admin@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+
+    // Admin suspends client
+    const adminClient = makeTestSupabaseClient(store, adminLogin.session!.access_token)
+    await adminClient
+      .from('profiles')
+      .update({ is_active: false })
+      .eq('id', login.user!.id)
+
+    // Existing token blocked on /user
+    const userRes = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        headers: { Authorization: `Bearer ${login.session!.access_token}` },
+      }),
+      store,
+    )
+    expect(userRes.status).toBe(403)
+
+    // Password login blocked
+    const reLogin = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    expect(reLogin.error).not.toBeNull()
+
+    // REST write blocked (403) for suspended account
+    const writeRes = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/rest/v1/favorites', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${login.session!.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ property_id: 'prop-1' }),
+      }),
+      store,
+    )
+    expect(writeRes.status).toBe(403)
+
+    // Refresh blocked (403) and revokes the suspended session
+    const refreshRes = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: login.session!.refresh_token }),
+      }),
+      store,
+    )
+    expect(refreshRes.status).toBe(403)
+  })
+
+  it('prevents privilege escalation via POST /rest/v1/profiles and allows only CLIENT/OWNER self-updates', async () => {
+    const anon = makeTestSupabaseClient(store)
+    const { data: login } = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+
+    // Attempt to upsert own profile as ADMIN via POST
+    const upsertRes = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/rest/v1/profiles', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${login.session!.access_token}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body: JSON.stringify({
+          id: login.user!.id,
+          role: 'ADMIN',
+          is_active: false,
+          full_name: 'Escalation Test',
+        }),
+      }),
+      store,
+    )
+    expect(upsertRes.status).toBe(201)
+    const rows = (await upsertRes.json()) as Array<{ role: string; is_active: boolean }>
+    expect(rows[0].role).toBe('CLIENT')
+    expect(rows[0].is_active).toBe(true)
+  })
+
+  it('supports change password with current_password verification', async () => {
+    const anon = makeTestSupabaseClient(store)
+    const { data: created } = await anon.auth.signUp({
+      email: 'pwchange@exemplu.ro',
+      password: 'OldPassword123!',
+    })
+    const token = created.session!.access_token
+
+    // Wrong current_password rejected
+    const bad = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: 'WrongPassword!', password: 'NewPassword456!' }),
+      }),
+      store,
+    )
+    expect(bad.status).toBe(400)
+
+    // Correct current_password updates password
+    const ok = await handleD1SupabaseRequest(
+      new Request('https://hqsimobiliare.ro/api/sb/auth/v1/user', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: 'OldPassword123!', password: 'NewPassword456!' }),
+      }),
+      store,
+    )
+    expect(ok.status).toBe(200)
+
+    const loginNew = await anon.auth.signInWithPassword({
+      email: 'pwchange@exemplu.ro',
+      password: 'NewPassword456!',
+    })
+    expect(loginNew.error).toBeNull()
+  })
+
+  it('handles password recovery: 503 when Resend is unset, and full email+verify+reset flow when configured', async () => {
+    const prevKey = process.env.RESEND_API_KEY
+    const prevFrom = process.env.NOTIFICATION_FROM_EMAIL
+    const origFetch = globalThis.fetch
+
+    try {
+      delete process.env.RESEND_API_KEY
+      delete process.env.NOTIFICATION_FROM_EMAIL
+
+      const noResend = await handleD1SupabaseRequest(
+        new Request('https://hqsimobiliare.ro/api/sb/auth/v1/recover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'client@hqsimobiliare.ro' }),
+        }),
+        store,
+      )
+      expect(noResend.status).toBe(503)
+
+      // Configure Resend + mock fetch
+      process.env.RESEND_API_KEY = 're_test_123'
+      process.env.NOTIFICATION_FROM_EMAIL = 'HQS <noreply@hqsimobiliare.ro>'
+      let sentText = ''
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).startsWith('https://api.resend.com/emails')) {
+          const parsed = JSON.parse(String(init?.body || '{}')) as { text?: string }
+          sentText = parsed.text || ''
+          return new Response(JSON.stringify({ id: 'email_1' }), { status: 200 })
+        }
+        return origFetch(input, init)
+      }) as typeof fetch
+
+      const okRes = await handleD1SupabaseRequest(
+        new Request('https://hqsimobiliare.ro/api/sb/auth/v1/recover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'client@hqsimobiliare.ro' }),
+        }),
+        store,
+      )
+      expect(okRes.status).toBe(200)
+      const match = sentText.match(/https:\/\/hqsimobiliare\.ro\/api\/sb\/auth\/v1\/verify\?[^\s]+/)
+      expect(match?.[0]).toBeTruthy()
+
+      // Verify link issues session and redirects with recovery tokens in hash
+      const verifyRes = await handleD1SupabaseRequest(new Request(match![0]), store)
+      expect(verifyRes.status).toBe(302)
+      const loc = verifyRes.headers.get('Location') || ''
+      expect(loc).toContain('access_token=')
+      expect(loc).toContain('type=recovery')
+
+      // Token is single-use
+      const replayRes = await handleD1SupabaseRequest(new Request(match![0]), store)
+      expect(replayRes.status).toBe(302)
+      expect(replayRes.headers.get('Location')).toContain('error=otp_expired')
+    } finally {
+      globalThis.fetch = origFetch
+      if (prevKey === undefined) delete process.env.RESEND_API_KEY
+      else process.env.RESEND_API_KEY = prevKey
+      if (prevFrom === undefined) delete process.env.NOTIFICATION_FROM_EMAIL
+      else process.env.NOTIFICATION_FROM_EMAIL = prevFrom
+    }
+  })
+
+  it('handles Google OAuth: unsupported_provider when unset, and full authorize+callback flow when configured', async () => {
+    const prevId = process.env.GOOGLE_CLIENT_ID
+    const prevSecret = process.env.GOOGLE_CLIENT_SECRET
+    const origFetch = globalThis.fetch
+
+    try {
+      delete process.env.GOOGLE_CLIENT_ID
+      delete process.env.GOOGLE_CLIENT_SECRET
+
+      const unsetAuth = await handleD1SupabaseRequest(
+        new Request('https://hqsimobiliare.ro/api/sb/auth/v1/authorize?provider=google'),
+        store,
+      )
+      expect(unsetAuth.status).toBe(302)
+      expect(unsetAuth.headers.get('Location')).toContain('error=unsupported_provider')
+
+      process.env.GOOGLE_CLIENT_ID = 'google-client-id'
+      process.env.GOOGLE_CLIENT_SECRET = 'google-client-secret'
+
+      const settingsRes = await handleD1SupabaseRequest(
+        new Request('https://hqsimobiliare.ro/api/sb/auth/v1/settings'),
+        store,
+      )
+      const settings = (await settingsRes.json()) as { external: { google: boolean } }
+      expect(settings.external.google).toBe(true)
+
+      const authRes = await handleD1SupabaseRequest(
+        new Request('https://hqsimobiliare.ro/api/sb/auth/v1/authorize?provider=google&redirect_to=https://hqsimobiliare.ro/?page=login'),
+        store,
+      )
+      expect(authRes.status).toBe(302)
+      const googleUrl = new URL(authRes.headers.get('Location')!)
+      expect(googleUrl.hostname).toBe('accounts.google.com')
+      const state = googleUrl.searchParams.get('state')!
+      expect(state).toBeTruthy()
+
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input)
+        if (u.startsWith('https://oauth2.googleapis.com/token')) {
+          return new Response(JSON.stringify({ access_token: 'google_at_123' }), { status: 200 })
+        }
+        if (u.startsWith('https://openidconnect.googleapis.com/v1/userinfo')) {
+          return new Response(
+            JSON.stringify({ email: 'google.user@exemplu.ro', email_verified: true, name: 'Ana Google' }),
+            { status: 200 },
+          )
+        }
+        return origFetch(input)
+      }) as typeof fetch
+
+      const cbRes = await handleD1SupabaseRequest(
+        new Request(`https://hqsimobiliare.ro/api/sb/auth/v1/callback?code=auth_code_1&state=${encodeURIComponent(state)}`),
+        store,
+      )
+      expect(cbRes.status).toBe(302)
+      const cbLoc = cbRes.headers.get('Location') || ''
+      expect(cbLoc).toContain('access_token=')
+      expect(cbLoc).toContain('type=oauth')
+    } finally {
+      globalThis.fetch = origFetch
+      if (prevId === undefined) delete process.env.GOOGLE_CLIENT_ID
+      else process.env.GOOGLE_CLIENT_ID = prevId
+      if (prevSecret === undefined) delete process.env.GOOGLE_CLIENT_SECRET
+      else process.env.GOOGLE_CLIENT_SECRET = prevSecret
+    }
+  })
+
+  it('protects private storage buckets with auth/signed URLs while keeping public photo buckets accessible', async () => {
+    const anon = makeTestSupabaseClient(store)
+    const { data: clientLogin } = await anon.auth.signInWithPassword({
+      email: 'client@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    const { data: ownerLogin } = await anon.auth.signInWithPassword({
+      email: 'proprietar@hqsimobiliare.ro',
+      password: HQS_DEMO_PASSWORD,
+    })
+    const clientToken = clientLogin.session!.access_token
+    const ownerToken = ownerLogin.session!.access_token
+    const privatePath = `${clientLogin.user!.id}/doc.pdf`
+
+    // Upload private document as client
+    const up = await handleD1SupabaseRequest(
+      new Request(`https://hqsimobiliare.ro/api/sb/storage/v1/object/client-documents/${privatePath}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${clientToken}`, 'Content-Type': 'application/pdf' },
+        body: new Uint8Array([37, 80, 68, 70]),
+      }),
+      store,
+    )
+    expect(up.status).toBe(200)
+
+    // Unauthenticated GET to private bucket is blocked (401)
+    const anonGet = await handleD1SupabaseRequest(
+      new Request(`https://hqsimobiliare.ro/api/sb/storage/v1/object/public/client-documents/${privatePath}`),
+      store,
+    )
+    expect(anonGet.status).toBe(401)
+
+    // Another non-staff user is blocked (403)
+    const otherGet = await handleD1SupabaseRequest(
+      new Request(`https://hqsimobiliare.ro/api/sb/storage/v1/object/client-documents/${privatePath}`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      }),
+      store,
+    )
+    expect(otherGet.status).toBe(403)
+
+    // Owner can generate a signed URL and fetch with it
+    const signRes = await handleD1SupabaseRequest(
+      new Request(`https://hqsimobiliare.ro/api/sb/storage/v1/object/sign/client-documents/${privatePath}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${clientToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 120 }),
+      }),
+      store,
+    )
+    expect(signRes.status).toBe(200)
+    const { signedURL } = (await signRes.json()) as { signedURL: string }
+    expect(signedURL).toContain('?token=')
+
+    const signedGet = await handleD1SupabaseRequest(
+      new Request(`https://hqsimobiliare.ro/api/sb/storage/v1${signedURL}`),
+      store,
+    )
+    expect(signedGet.status).toBe(200)
+    expect(signedGet.headers.get('Cache-Control')).toContain('private')
+  })
 })

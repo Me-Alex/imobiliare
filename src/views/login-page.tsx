@@ -27,7 +27,24 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [googleError, setGoogleError] = useState<GoogleAuthError | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState('')
-  const { signIn, signUp, signInWithGoogle, user, loading, profileError, refreshProfile, signOut } = useAuth()
+  const [forgotMode, setForgotMode] = useState(false)
+  const [resetSentEmail, setResetSentEmail] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const {
+    signIn,
+    signUp,
+    signInWithGoogle,
+    resetPassword,
+    updatePassword,
+    passwordRecoveryMode,
+    clearPasswordRecoveryMode,
+    user,
+    loading,
+    profileError,
+    refreshProfile,
+    signOut,
+  } = useAuth()
 
   useEffect(() => {
     // Read the OAuth return from browser storage after hydration.
@@ -41,6 +58,59 @@ export function LoginPage() {
     })
     return () => cancelAnimationFrame(frame)
   }, [])
+
+  if (user && passwordRecoveryMode) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border bg-card p-6 sm:p-8 shadow-sm">
+          <div className="text-center mb-6">
+            <h1 className="text-2xl font-semibold tracking-tight">Setează o parolă nouă</h1>
+            <p className="text-sm text-muted-foreground mt-1.5">
+              Alege o parolă nouă de cel puțin 6 caractere pentru contul tău HQS.
+            </p>
+          </div>
+          <form onSubmit={handleRecoveryUpdate} className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="recovery-new-password" className="text-sm font-medium">Parola nouă</label>
+              <Input
+                id="recovery-new-password"
+                type="password"
+                placeholder="Minim 6 caractere"
+                value={newPassword}
+                onChange={(e) => { setNewPassword(e.target.value); if (error) setError('') }}
+                minLength={6}
+                required
+                disabled={isLoading}
+                autoComplete="new-password"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="recovery-confirm-password" className="text-sm font-medium">Confirmă parola nouă</label>
+              <Input
+                id="recovery-confirm-password"
+                type="password"
+                placeholder="Repetă parola nouă"
+                value={confirmNewPassword}
+                onChange={(e) => { setConfirmNewPassword(e.target.value); if (error) setError('') }}
+                minLength={6}
+                required
+                disabled={isLoading}
+                autoComplete="new-password"
+              />
+            </div>
+            {error && (
+              <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                {error}
+              </div>
+            )}
+            <Button type="submit" className="w-full h-11" disabled={isLoading}>
+              {isLoading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Se salvează…</> : 'Salvează parola nouă'}
+            </Button>
+          </form>
+        </div>
+      </div>
+    )
+  }
 
   if (user && profileError) {
     return <PageShell><PageContainer width="narrow" className="py-10">
@@ -97,6 +167,55 @@ export function LoginPage() {
       } else toast.success('Cont creat. Bine ai venit!')
     } catch {
       setError('A apărut o eroare. Te rugăm să încerci din nou.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleForgotSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setResetSentEmail('')
+    setIsLoading(true)
+    try {
+      const { error: resetError } = await resetPassword(email)
+      if (resetError) {
+        setError(resetError)
+      } else {
+        setResetSentEmail(email.trim())
+        toast.success('Dacă există un cont asociat, am trimis linkul de resetare pe e-mail.')
+      }
+    } catch {
+      setError('Nu am putut trimite cererea de resetare. Încearcă din nou.')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  async function handleRecoveryUpdate(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    if (newPassword.length < 6) {
+      setError('Parola nouă trebuie să aibă cel puțin 6 caractere.')
+      return
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('Parolele introduse nu coincid.')
+      return
+    }
+    setIsLoading(true)
+    try {
+      const { error: updErr } = await updatePassword(newPassword)
+      if (updErr) {
+        setError(updErr)
+      } else {
+        toast.success('Parola a fost actualizată cu succes!')
+        setNewPassword('')
+        setConfirmNewPassword('')
+        clearPasswordRecoveryMode()
+      }
+    } catch {
+      setError('Nu am putut actualiza parola. Încearcă din nou.')
     } finally {
       setIsLoading(false)
     }
@@ -247,6 +366,53 @@ export function LoginPage() {
               Verifică mesajul trimis la <strong>{confirmationEmail}</strong> pentru a confirma contul. Dacă nu îl găsești, verifică și folderul Spam.
             </div>
           )}
+          {forgotMode ? (
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div className="space-y-1">
+                <h2 className="text-base font-semibold">Resetare parolă</h2>
+                <p className="text-xs text-muted-foreground">
+                  Introdu adresa de e-mail a contului tău și îți trimitem un link de resetare.
+                </p>
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="reset-email" className="text-sm font-medium">Email</label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                  <Input
+                    id="reset-email"
+                    type="email"
+                    placeholder="email@exemplu.ro"
+                    value={email}
+                    onChange={(e) => { setEmail(e.target.value); if (error) setError('') }}
+                    className="pl-10 h-11"
+                    required
+                    disabled={isLoading}
+                    autoComplete="email"
+                  />
+                </div>
+              </div>
+              {resetSentEmail && (
+                <div role="status" className="rounded-lg border border-primary/25 bg-primary/5 px-4 py-3 text-sm">
+                  Dacă adresa <span className="font-medium">{resetSentEmail}</span> are un cont activ, verifică inbox-ul pentru linkul de resetare.
+                </div>
+              )}
+              {error && (
+                <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                  {error}
+                </div>
+              )}
+              <Button type="submit" className="w-full h-11" disabled={isLoading}>
+                {isLoading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Se trimite…</> : 'Trimite linkul de resetare'}
+              </Button>
+              <button
+                type="button"
+                onClick={() => { setForgotMode(false); setError(''); setResetSentEmail('') }}
+                className="w-full text-center text-xs font-medium text-muted-foreground hover:text-foreground"
+              >
+                Înapoi la autentificare
+              </button>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {!isLogin && (
               <>
@@ -318,9 +484,21 @@ export function LoginPage() {
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">
-                Parola
-              </label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="password" className="text-sm font-medium">
+                  Parola
+                </label>
+                {isLogin && (
+                  <button
+                    type="button"
+                    disabled={isLoading || googleLoading}
+                    onClick={() => { setForgotMode(true); setError(''); setResetSentEmail('') }}
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Ai uitat parola?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                 <Input
@@ -377,6 +555,7 @@ export function LoginPage() {
               )}
             </Button>
           </form>
+          )}
 
           {/* Toggle login/signup */}
           <p className="text-center text-sm text-muted-foreground mt-6">
