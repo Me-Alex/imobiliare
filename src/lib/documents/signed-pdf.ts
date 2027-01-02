@@ -104,8 +104,12 @@ function drawLetterhead(
     color: BRAND_TEAL,
   })
   page.drawText(
-    safe(`CUI: ${HQS_LETTERHEAD_DEFAULTS.cui}  |  ${HQS_LETTERHEAD_DEFAULTS.website}`),
+    safe(`CUI: ${HQS_LETTERHEAD_DEFAULTS.cui}  |  Reg. Com.: ${HQS_LETTERHEAD_DEFAULTS.tradeRegistry}`),
     { x: MARGIN_X, y: A4_HEIGHT - 59, size: 8.5, font: regular, color: INK_MUTED },
+  )
+  page.drawText(
+    safe(`${HQS_LETTERHEAD_DEFAULTS.registeredOffice}  |  ${HQS_LETTERHEAD_DEFAULTS.email}  |  ${HQS_LETTERHEAD_DEFAULTS.website}`),
+    { x: MARGIN_X, y: A4_HEIGHT - 73, size: 8, font: regular, color: INK_MUTED },
   )
   const refText = safe(`Nr. ${documentNumber}`)
   const refWidth = bold.widthOfTextAtSize(refText, 9.5)
@@ -126,12 +130,12 @@ function drawLetterhead(
     color: INK_MUTED,
   })
   page.drawLine({
-    start: { x: MARGIN_X, y: A4_HEIGHT - 70 },
-    end: { x: A4_WIDTH - MARGIN_X, y: A4_HEIGHT - 70 },
+    start: { x: MARGIN_X, y: A4_HEIGHT - 82 },
+    end: { x: A4_WIDTH - MARGIN_X, y: A4_HEIGHT - 82 },
     thickness: 1,
     color: RULE_GRAY,
   })
-  return A4_HEIGHT - 96
+  return A4_HEIGHT - 106
 }
 
 export async function generateSignedDocumentPdf(input: SignedPdfInput): Promise<Uint8Array> {

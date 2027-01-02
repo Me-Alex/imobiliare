@@ -409,6 +409,7 @@ export function InteractiveDocumentStudio({
     const isFilledValid = Boolean(val.trim() && !err)
 
     if (readOnly) {
+      if (!val.trim() && !spec.required) return <span key={idx}>—</span>
       return (
         <span
           key={idx}
@@ -685,7 +686,7 @@ export function InteractiveDocumentStudio({
                   </div>
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-500">
-                  {HQS_LETTERHEAD_DEFAULTS.registeredOffice} · {HQS_LETTERHEAD_DEFAULTS.email}
+                  {HQS_LETTERHEAD_DEFAULTS.registeredOffice} · {HQS_LETTERHEAD_DEFAULTS.email} · {HQS_LETTERHEAD_DEFAULTS.website.replace(/^https?:\/\//, '')}
                 </p>
               </div>
               <div className="text-right">
@@ -734,7 +735,13 @@ export function InteractiveDocumentStudio({
                   <h4 className="font-sans text-xs font-bold uppercase tracking-wider text-teal-900">
                     {art.number}. {art.title}
                   </h4>
-                  {art.paragraphs.map((para, pIdx) => (
+                  {art.paragraphs.filter((para) => {
+                    if (step === 'fill') return true
+                    const fields = para.filter((seg): seg is Extract<ParagraphSegment, { type: 'field' }> => seg.type === 'field')
+                    if (fields.length !== 1 || para[para.length - 1]?.type !== 'field') return true
+                    const spec = fieldMap[fields[0].key]
+                    return !spec || spec.required || Boolean((values[spec.key] ?? '').trim())
+                  }).map((para, pIdx) => (
                     <p key={`${art.number}-${pIdx}`}>
                       {para.map((seg, sIdx) => renderInlineSegment(seg, sIdx, step !== 'fill'))}
                     </p>

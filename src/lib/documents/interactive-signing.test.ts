@@ -262,4 +262,53 @@ describe('Interactive Romanian Legal Documents — Validation, Hashing, Locking,
     expect(header).toBe('%PDF-')
     expect(pdfBytes.byteLength).toBeGreaterThan(2000)
   })
+
+  it('uses the official company details and renders empty optional fields cleanly in every template', async () => {
+    const { HQS_LETTERHEAD_DEFAULTS, INTERACTIVE_DOCUMENT_LIST } = await import('./interactive-templates')
+    expect(HQS_LETTERHEAD_DEFAULTS).toMatchObject({
+      companyName: 'HQS IMOBILIARE S.R.L.',
+      cui: '52014343',
+      tradeRegistry: 'J2025044682007',
+      registeredOffice: 'București, Sector 6, Str. Sg. Constantin Moise nr. 5D',
+      email: 'contact@hqsimobiliare.ro',
+      website: 'https://hqsimobiliare.ro',
+    })
+    expect('phone' in HQS_LETTERHEAD_DEFAULTS).toBe(false)
+
+    for (const template of INTERACTIVE_DOCUMENT_LIST) {
+      const values = Object.fromEntries(
+        template.fields.filter((f) => f.required).map((f) => [f.key, f.defaultValue || 'Valoare test']),
+      )
+      const rendered = renderCanonicalDocumentText(template, 'HQS-2027-HEADER', values)
+      expect(rendered).toContain('CUI: 52014343 | Reg. Com.: J2025044682007')
+      expect(rendered).toContain('București, Sector 6, Str. Sg. Constantin Moise nr. 5D')
+      expect(rendered.toLowerCase()).not.toContain('de confirmat')
+      expect(rendered).not.toContain('[____________]')
+      expect(JSON.stringify(template).toLowerCase()).not.toContain('de confirmat')
+    }
+
+    const tpl = INTERACTIVE_DOCUMENT_TEMPLATES.viewing_report
+    const withoutNotes = renderCanonicalDocumentText(tpl, 'HQS-2027-HEADER', { ...VALID_VIEWING_VALUES, client_notes: '' })
+    expect(withoutNotes).not.toContain('Observații consemnate cu ocazia vizionării:')
+    const withNotes = renderCanonicalDocumentText(tpl, 'HQS-2027-HEADER', VALID_VIEWING_VALUES)
+    expect(withNotes).toContain('Observații consemnate cu ocazia vizionării: Fără observații.')
+
+    const handover = INTERACTIVE_DOCUMENT_TEMPLATES.handover_protocol
+    const handoverText = renderCanonicalDocumentText(handover, 'HQS-2027-HEADER', {
+      keys_count: '2',
+      meter_electric: '14250 kWh',
+    })
+    expect(handoverText).toContain('energie electrică 14250 kWh, gaz —, apă —.')
+
+    const pdfBytes = await generateSignedDocumentPdf({
+      documentNumber: 'HQS-2027-HEADER',
+      title: tpl.title,
+      status: 'SIGNED',
+      template: tpl,
+      fieldValues: { ...VALID_VIEWING_VALUES, client_notes: '' },
+      contentSha256: 'a'.repeat(64),
+      signatures: [],
+    })
+    expect(new TextDecoder().decode(pdfBytes.slice(0, 5))).toBe('%PDF-')
+  })
 })

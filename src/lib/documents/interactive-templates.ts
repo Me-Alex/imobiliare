@@ -42,11 +42,10 @@ export interface InteractiveDocumentTemplate {
 
 export const HQS_LETTERHEAD_DEFAULTS = {
   companyName: 'HQS IMOBILIARE S.R.L.',
-  cui: 'RO [de confirmat CUI]',
-  tradeRegistry: 'J40/[de confirmat]/2024',
-  registeredOffice: 'București, Sector 1, România [de confirmat sediul social]',
+  cui: '52014343',
+  tradeRegistry: 'J2025044682007',
+  registeredOffice: 'București, Sector 6, Str. Sg. Constantin Moise nr. 5D',
   email: 'contact@hqsimobiliare.ro',
-  phone: '+40 700 000 000',
   website: 'https://hqsimobiliare.ro',
 } as const
 
@@ -486,12 +485,27 @@ export function getInteractiveTemplate(kind: string): InteractiveDocumentTemplat
   return (INTERACTIVE_DOCUMENT_TEMPLATES as Record<string, InteractiveDocumentTemplate>)[kind] ?? null
 }
 
-function renderSegmentsToPlainText(segments: ParagraphSegment[], values: Record<string, string>): string {
+function renderSegmentsToPlainText(
+  template: InteractiveDocumentTemplate,
+  segments: ParagraphSegment[],
+  values: Record<string, string>,
+): string {
+  const fields = segments.filter((seg): seg is Extract<ParagraphSegment, { type: 'field' }> => seg.type === 'field')
+  // Omit standalone optional clauses (such as "Observații: ...") when left empty.
+  if (
+    fields.length === 1 &&
+    segments[segments.length - 1]?.type === 'field' &&
+    !(values[fields[0].key] ?? '').trim() &&
+    template.fields.some((f) => f.key === fields[0].key && !f.required)
+  ) {
+    return ''
+  }
   return segments
     .map((seg) => {
       if (seg.type === 'text') return seg.text
       const val = (values[seg.key] ?? '').trim()
-      return val || '[____________]'
+      if (val) return val
+      return template.fields.some((f) => f.key === seg.key && !f.required) ? '—' : '[____________]'
     })
     .join('')
 }
@@ -513,20 +527,20 @@ export function renderCanonicalDocumentText(
   ]
 
   for (const para of template.preamble) {
-    lines.push(renderSegmentsToPlainText(para, values))
+    lines.push(...[renderSegmentsToPlainText(template, para, values)].filter(Boolean))
   }
   lines.push('')
 
   for (const article of template.articles) {
     lines.push(`${article.number}. ${article.title}`)
     for (const para of article.paragraphs) {
-      lines.push(renderSegmentsToPlainText(para, values))
+      lines.push(...[renderSegmentsToPlainText(template, para, values)].filter(Boolean))
     }
     lines.push('')
   }
 
   for (const para of template.closingClause) {
-    lines.push(renderSegmentsToPlainText(para, values))
+    lines.push(...[renderSegmentsToPlainText(template, para, values)].filter(Boolean))
   }
 
   return lines.join('\n').trim()
