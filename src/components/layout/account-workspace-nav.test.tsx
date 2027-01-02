@@ -42,6 +42,8 @@ describe('AccountWorkspaceNavContent', () => {
     expect(container.textContent).not.toContain('Monede')
     expect(container.textContent).not.toContain('Toate secțiunile')
     expect(container.textContent).toContain('Programează vizionare')
+    const nav = container.querySelector('nav[aria-label="Acces rapid în cont"]')
+    expect(nav?.className).toContain('flex-wrap')
 
     const activeBtn = container.querySelector('button[aria-current="page"]')
     expect(activeBtn?.textContent).toContain('Vizionări')

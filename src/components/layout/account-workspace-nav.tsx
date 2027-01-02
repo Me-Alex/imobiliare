@@ -48,8 +48,8 @@ export function AccountWorkspaceNavContent({
 
   return (
     <div className="sticky top-16 z-30 border-b border-border/80 bg-card/85 backdrop-blur-md">
-      <div className="mx-auto flex min-h-[3.25rem] max-w-7xl items-center justify-between gap-2.5 px-4 py-1.5 sm:px-6 lg:px-8">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="mx-auto flex min-h-[3.25rem] max-w-7xl flex-col gap-1.5 px-3 py-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
           <div className="hidden shrink-0 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/[0.08] px-2.5 py-1 text-[11px] font-semibold tracking-tight text-primary md:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
             <span>Spațiu {roleLabel}</span>
@@ -57,7 +57,7 @@ export function AccountWorkspaceNavContent({
 
           <nav
             aria-label="Acces rapid în cont"
-            className="scroll-horizontal flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-border/70 bg-muted/45 p-1"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-1 rounded-xl border border-border/70 bg-muted/45 p-1 sm:scroll-horizontal sm:flex-nowrap sm:overflow-x-auto"
           >
             {items.map((item) => {
               const active = currentPage === item.page
@@ -109,7 +109,7 @@ export function AccountWorkspaceNavContent({
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2">
           {currentPage !== quickCta.page ? (
             <button
               type="button"
