@@ -46,6 +46,9 @@ export async function POST(request: NextRequest) {
     propertyId?: string | null
     fieldValues?: Record<string, string>
     status?: 'DRAFT' | 'AWAITING_SIGNATURE'
+    recipientEmail?: string | null
+    recipientName?: string | null
+    recipientRole?: 'CLIENT' | 'OWNER' | null
   }
 
   const template = getInteractiveTemplate(body.kind || '')
@@ -61,7 +64,11 @@ export async function POST(request: NextRequest) {
   }
 
   const progress = computeDocumentProgress(template.fields, fieldValues)
-  const requestedStatus = body.status === 'AWAITING_SIGNATURE' && progress.isValid ? 'AWAITING_SIGNATURE' : 'DRAFT'
+  const isStaffSend = (actor.role === 'AGENT' || actor.role === 'ADMIN') && Boolean(body.recipientEmail?.trim())
+  const requestedStatus =
+    body.status === 'AWAITING_SIGNATURE' && (progress.isValid || isStaffSend)
+      ? 'AWAITING_SIGNATURE'
+      : 'DRAFT'
   const nowIso = new Date().toISOString()
   const docNumber = generateDocumentNumber()
 
@@ -76,17 +83,17 @@ export async function POST(request: NextRequest) {
       userId: isCreatorRole ? actor.user.id : null,
       email:
         p.role === 'CLIENT'
-          ? (fieldValues.client_email || (isCreatorRole ? actor.user.email : null))
+          ? ((body.recipientRole !== 'OWNER' && body.recipientEmail?.trim()) || fieldValues.client_email || (isCreatorRole ? actor.user.email : null))
           : p.role === 'OWNER'
-            ? (fieldValues.owner_email || (isCreatorRole ? actor.user.email : null))
+            ? ((body.recipientRole === 'OWNER' && body.recipientEmail?.trim()) || fieldValues.owner_email || (isCreatorRole ? actor.user.email : null))
             : isCreatorRole
               ? actor.user.email
               : null,
       name:
         p.role === 'CLIENT'
-          ? (fieldValues.client_name || null)
+          ? ((body.recipientRole !== 'OWNER' && body.recipientName?.trim()) || fieldValues.client_name || null)
           : p.role === 'OWNER'
-            ? (fieldValues.owner_name || null)
+            ? ((body.recipientRole === 'OWNER' && body.recipientName?.trim()) || fieldValues.owner_name || null)
             : (fieldValues.agent_name || null),
     }
   })
