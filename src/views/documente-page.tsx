@@ -40,6 +40,7 @@ import { DocumentTableRow, DocumentMobileCard } from '@/components/features/docu
 import { DocumentSearchBar, filterDocuments, type DocumentFilterState } from '@/components/features/documents/document-search-bar'
 import { DocumentPreviewModal } from '@/components/features/documents/document-preview-modal'
 import { SignatureCapture, type SignatureCaptureResult } from '@/components/features/documents/signature-capture'
+import { InteractiveDocumentStudio } from '@/components/features/documents/interactive-document-studio'
 import { DocumentActionCenter } from '@/components/features/documents/document-action-center'
 import { CaseJourneyBar } from '@/components/features/case-journey-bar'
 import { Badge } from '@/components/ui/badge'
@@ -98,7 +99,7 @@ interface SigningState {
 export function DocumentePage() {
   const [requestedAppointment, setRequestedAppointment] = useState(() => readAppointmentContext())
   const [choosingDossier, setChoosingDossier] = useState(() => !readAppointmentContext())
-  const { user, profile, loading: authLoading } = useAuth()
+  const { user, session, profile, loading: authLoading } = useAuth()
   const navigateTo = useAppStore((state) => state.navigateTo)
   const uploadAreaRef = useRef<DocumentUploadAreaRef>(null)
   const [viewings, setViewings] = useState<Vizionare[]>([])
@@ -626,6 +627,12 @@ export function DocumentePage() {
           showBackButton
           onBack={() => choosingDossier || !selectedViewing ? returnToWorkflow(navigateTo, 'dashboard') : chooseDossier(null)}
           backLabel={choosingDossier || !selectedViewing ? 'Înapoi la cont' : 'Toate dosarele'}
+        />
+
+        <InteractiveDocumentStudio
+          accessToken={session?.access_token ?? null}
+          profile={profile}
+          selectedViewing={selectedViewing}
         />
 
         {loading ? (
