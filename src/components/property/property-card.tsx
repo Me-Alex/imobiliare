@@ -119,7 +119,7 @@ export function PropertyCard({ property, viewMode = 'grid', eagerImage = false }
         </Button>
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-2 text-sm font-medium text-white">
           <span>{typeLabels[property.type] || property.type}</span>
-          {property.virtualTour && <Badge className="gap-1 border-white/30 bg-black/40 text-white"><Rotate3D className="h-3.5 w-3.5" aria-hidden="true" />{property.virtualTour.isDemo ? 'Tur demo' : 'Tur 360°'}</Badge>}
+          {property.virtualTour && <Badge className="gap-1 border-white/30 bg-black/40 text-white"><Rotate3D className="h-3.5 w-3.5" aria-hidden="true" />{'Tur 360°'}</Badge>}
         </div>
       </div>
       <CardContent className="flex min-w-0 flex-1 flex-col p-5">

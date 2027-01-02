@@ -1,7 +1,49 @@
 import { createClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { handleD1SupabaseRequest } from './handler'
-import { HQS_DEMO_ACCOUNTS, HQS_DEMO_PASSWORD, MemorySbStore } from './store'
+import { HQS_DEMO_ACCOUNTS, MemorySbStore } from './store'
+import { hashPassword } from './crypto'
+
+// Test fixture only: the app no longer seeds demo accounts or ships a default password.
+const TEST_ACCOUNT_PASSWORD = 'Fixture-' + 'Passw0rd!'
+
+async function seedTestRoleAccounts(store: MemorySbStore) {
+  const nowIso = new Date().toISOString()
+  const password_hash = await hashPassword(TEST_ACCOUNT_PASSWORD, 1_000)
+  for (const demo of HQS_DEMO_ACCOUNTS) {
+    await store.createUser({
+      id: demo.id,
+      email: demo.email,
+      password_hash,
+      user_metadata: { full_name: demo.fullName, name: demo.fullName, account_type: demo.role },
+      app_metadata: { provider: 'email', providers: ['email'] },
+      email_confirmed_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    await store.upsertTableRecord('profiles', demo.id, {
+      id: demo.id,
+      email: demo.email,
+      name: demo.fullName,
+      full_name: demo.fullName,
+      role: demo.role,
+      is_active: true,
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    await store.upsertTableRecord('coin_wallets', demo.id, {
+      id: demo.id,
+      user_id: demo.id,
+      balance: demo.initialCoins,
+      lifetime_earned: demo.initialCoins,
+      lifetime_spent: 0,
+      current_streak: 1,
+      last_claim_date: '',
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+  }
+}
 
 function makeTestSupabaseClient(store: MemorySbStore, accessToken?: string) {
   return createClient('https://hqsimobiliare.ro/api/sb', 'sb_publishable_test_key', {
@@ -26,9 +68,10 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
   beforeEach(async () => {
     store = new MemorySbStore()
     await store.ensureInitialized()
+    await seedTestRoleAccounts(store)
   })
 
-  it('exposes GoTrue /auth/v1/settings and authenticates all 4 pre-seeded role accounts', async () => {
+  it('exposes GoTrue /auth/v1/settings and authenticates all 4 role accounts', async () => {
     const settingsRes = await handleD1SupabaseRequest(
       new Request('https://hqsimobiliare.ro/api/sb/auth/v1/settings'),
       store,
@@ -41,7 +84,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
       const anonClient = makeTestSupabaseClient(store)
       const { data, error } = await anonClient.auth.signInWithPassword({
         email: demo.email,
-        password: HQS_DEMO_PASSWORD,
+        password: TEST_ACCOUNT_PASSWORD,
       })
       expect(error).toBeNull()
       expect(data.session?.access_token).toBeTruthy()
@@ -120,7 +163,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const client = makeTestSupabaseClient(store)
     const login = await client.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const firstRefresh = login.data.session!.refresh_token
 
@@ -153,7 +196,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const login = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const authed = makeTestSupabaseClient(store, login.data.session!.access_token)
     const userId = login.data.user!.id
@@ -176,7 +219,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const login = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const authed = makeTestSupabaseClient(store, login.data.session!.access_token)
     const userId = login.data.user!.id
@@ -231,11 +274,11 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const { data: s1 } = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const { data: s2 } = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     expect(s1.session?.access_token).toBeTruthy()
     expect(s2.session?.access_token).toBeTruthy()
@@ -301,11 +344,11 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const { data: login } = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const { data: adminLogin } = await anon.auth.signInWithPassword({
       email: 'admin@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
 
     // Admin suspends client
@@ -327,7 +370,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     // Password login blocked
     const reLogin = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     expect(reLogin.error).not.toBeNull()
 
@@ -361,7 +404,7 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const { data: login } = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
 
     // Attempt to upsert own profile as ADMIN via POST
@@ -560,11 +603,11 @@ describe('D1 Supabase Auth, PostgREST, RPC, and Storage Gateway', () => {
     const anon = makeTestSupabaseClient(store)
     const { data: clientLogin } = await anon.auth.signInWithPassword({
       email: 'client@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const { data: ownerLogin } = await anon.auth.signInWithPassword({
       email: 'proprietar@hqsimobiliare.ro',
-      password: HQS_DEMO_PASSWORD,
+      password: TEST_ACCOUNT_PASSWORD,
     })
     const clientToken = clientLogin.session!.access_token
     const ownerToken = ownerLogin.session!.access_token

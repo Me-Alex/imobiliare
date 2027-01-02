@@ -1,102 +1,196 @@
 import type { Metadata } from 'next'
+import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ArrowLeft, Building2, ExternalLink } from 'lucide-react'
+import { ArrowLeft, Building2, ExternalLink } from 'lucide-react'
 
 export const metadata: Metadata = {
-  title: 'Informare privind protecția datelor — DEMO | HQS Imobiliare',
-  description: 'Informare GDPR demonstrativă folosită exclusiv pentru testarea platformei HQS Imobiliare.',
-  robots: {
-    index: false,
-    follow: false,
-  },
+  title: 'Politica de confidențialitate | HQS Imobiliare',
+  description:
+    'Cum prelucrează HQS IMOBILIARE S.R.L. datele cu caracter personal pe platforma hqsimobiliare.ro, conform GDPR.',
 }
 
-const sections = [
+const link = 'font-medium text-primary underline underline-offset-2'
+
+const sections: { title: string; content: ReactNode }[] = [
   {
-    title: '1. Operatorul și datele de contact',
+    title: '1. Cine suntem (operatorul de date)',
     content: (
       <>
-        Operatorul demonstrativ este <strong>HQS IMOBILIARE SRL</strong>, CUI 52014343,
-        nr. Registrul Comerțului J2025044682007, cu sediul în Str. Sg. Constantin Moise nr. 5D,
-        bl. 2, sc. 2, ap. B5, Sector 6, București, România. Pentru acest test, persoana de contact
-        este „Reprezentant legal HQS — DEMO”, e-mail{' '}
-        <span className="font-medium">demo-juridic@hqsimobiliare.invalid</span> și telefon
-        <span className="font-medium"> +40 700 000 000 (DEMO)</span>. Adresa cu extensia
-        <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-xs">.invalid</code>
-        {' '}nu poate primi mesaje și trebuie înlocuită înainte de lansarea în producție.
+        <p>
+          Operatorul datelor cu caracter personal este <strong>HQS IMOBILIARE S.R.L.</strong>, CUI 52014343,
+          nr. Registrul Comerțului J2025044682007, cu sediul în București, Sector 6, Str. Sg. Constantin Moise
+          nr. 5D (denumită în continuare „HQS Imobiliare”, „noi”).
+        </p>
+        <p className="mt-3">
+          Pentru orice întrebare sau cerere privind datele personale ne poți scrie la{' '}
+          <a href="mailto:contact@hqsimobiliare.ro" className={link}>contact@hqsimobiliare.ro</a>.
+        </p>
       </>
     ),
   },
   {
-    title: '2. Date prelucrate și sursa lor',
+    title: '2. Ce date prelucrăm',
+    content: (
+      <ul className="list-disc space-y-2 pl-6">
+        <li>
+          <strong>Contul tău:</strong> nume, adresă de e-mail, parolă (păstrată doar sub formă criptată), tipul
+          de cont (client, proprietar, agent), telefon și informațiile pe care le adaugi în profil.
+        </li>
+        <li>
+          <strong>Vizionări:</strong> proprietatea aleasă, data și ora programării, starea programării,
+          confirmarea prezenței și observațiile legate de vizionare.
+        </li>
+        <li>
+          <strong>Documente și semnături electronice:</strong> datele completate în documente (de exemplu date
+          de identificare, adresă, date despre proprietate), semnătura aplicată și, pentru fiecare acțiune,
+          data și ora, adresa IP și informațiile despre browser (user-agent), păstrate ca jurnal de audit al
+          semnării.
+        </li>
+        <li>
+          <strong>Favorite, căutări salvate, alerte de preț și monede HQS:</strong> proprietățile și criteriile
+          salvate, alertele create și istoricul monedelor din cont.
+        </li>
+        <li>
+          <strong>Contact și newsletter:</strong> numele, e-mailul, telefonul și mesajul trimise prin
+          formularele de contact, precum și adresa de e-mail folosită pentru abonarea la newsletter.
+        </li>
+        <li>
+          <strong>Date tehnice:</strong> informații necesare funcționării și securității platformei, cum ar fi
+          adresa IP, tipul browserului și jurnalele tehnice, precum și cookie-urile descrise mai jos.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: '3. De ce folosim datele și pe ce temei',
+    content: (
+      <ul className="list-disc space-y-2 pl-6">
+        <li>
+          Pentru crearea și administrarea contului, programarea vizionărilor, pregătirea documentelor și
+          semnarea lor electronică — pentru executarea contractului sau a demersurilor cerute de tine înainte
+          de încheierea unui contract (art. 6 alin. (1) lit. b) GDPR).
+        </li>
+        <li>
+          Pentru a răspunde mesajelor și solicitărilor tale — pe același temei sau pe baza interesului nostru
+          legitim de a răspunde persoanelor interesate (art. 6 alin. (1) lit. f) GDPR).
+        </li>
+        <li>
+          Pentru newsletter și alertele de preț — pe baza consimțământului tău (art. 6 alin. (1) lit. a)
+          GDPR), pe care îl poți retrage oricând.
+        </li>
+        <li>
+          Pentru securitatea platformei, prevenirea abuzurilor și dovedirea semnăturilor — pe baza interesului
+          nostru legitim (art. 6 alin. (1) lit. f) GDPR).
+        </li>
+        <li>
+          Pentru îndeplinirea obligațiilor legale, de exemplu cele fiscale sau contabile (art. 6 alin. (1)
+          lit. c) GDPR).
+        </li>
+      </ul>
+    ),
+  },
+  {
+    title: '4. Cui transmitem datele',
     content: (
       <>
-        Putem prelucra date de identificare și contact, informații despre cererea imobiliară,
-        datele programării și vizionării, semnătura aplicată documentelor, comunicările cu agenția
-        și date tehnice de securitate. Datele sunt furnizate direct de persoana vizată ori sunt
-        generate în timpul folosirii platformei și al colaborării cu agenția.
+        <p>
+          Datele pot fi văzute de personalul și agenții HQS Imobiliare care se ocupă de cererea ta și, în
+          măsura necesară tranzacției, de celelalte părți implicate (de exemplu proprietarul sau clientul).
+          Le putem transmite și notarilor, avocaților, contabililor sau autorităților, când legea sau
+          tranzacția o cere.
+        </p>
+        <p className="mt-3">
+          Platforma este găzduită și datele sunt stocate folosind serviciile <strong>Cloudflare</strong>{' '}
+          (inclusiv baza de date Cloudflare D1), care acționează ca persoană împuternicită. Cloudflare poate
+          prelucra date și în afara Spațiului Economic European, inclusiv în Statele Unite. În aceste cazuri,
+          transferul se face pe baza clauzelor contractuale standard aprobate de Comisia Europeană (SCC) și a
+          garanțiilor prevăzute de GDPR.
+        </p>
+        <p className="mt-3">Nu vindem datele tale și nu le folosim pentru publicitate.</p>
       </>
     ),
   },
   {
-    title: '3. Scopuri și temeiuri juridice',
+    title: '5. Cât timp păstrăm datele',
+    content: (
+      <ul className="list-disc space-y-2 pl-6">
+        <li>Datele contului: cât timp contul este activ. La cererea ta de ștergere, le ștergem sau le anonimizăm, cu excepția datelor pe care legea ne obligă să le păstrăm.</li>
+        <li>Vizionările și mesajele de contact: pe durata gestionării cererii și apoi cel mult 3 ani.</li>
+        <li>Documentele semnate și jurnalul lor de audit: pe durata colaborării și apoi pe perioada termenelor legale de păstrare și de prescripție aplicabile.</li>
+        <li>Newsletter și alerte de preț: până când te dezabonezi sau îți retragi consimțământul.</li>
+        <li>Sesiunile de autentificare: până la expirarea lor sau până când te deconectezi.</li>
+      </ul>
+    ),
+  },
+  {
+    title: '6. Cookie-uri',
+    content: (
+      <p>
+        Folosim cookie-uri și stocare locală necesare funcționării site-ului, de exemplu pentru autentificare,
+        securitate și memorarea preferințelor tale (inclusiv alegerea privind cookie-urile). Cookie-urile
+        opționale sunt folosite doar cu acordul tău. Îți poți schimba oricând alegerea din „Preferințe cookies”
+        din subsolul paginii sau din setările browserului.
+      </p>
+    ),
+  },
+  {
+    title: '7. Drepturile tale',
     content: (
       <>
-        Datele sunt folosite pentru preluarea solicitărilor, programarea și dovedirea vizionărilor,
-        pregătirea și executarea demersurilor precontractuale sau contractuale, îndeplinirea
-        obligațiilor legale, prevenirea fraudelor și apărarea drepturilor. Temeiurile pot fi
-        art. 6 alin. (1) lit. b), c) și f) din GDPR, după caz. Comunicările de marketing se fac
-        numai pe baza unui consimțământ separat, care poate fi retras oricând.
+        <p>Conform GDPR, ai dreptul:</p>
+        <ul className="mt-2 list-disc space-y-1 pl-6">
+          <li>de acces la datele tale;</li>
+          <li>de rectificare a datelor inexacte;</li>
+          <li>de ștergere a datelor („dreptul de a fi uitat”);</li>
+          <li>de restricționare a prelucrării;</li>
+          <li>la portabilitatea datelor;</li>
+          <li>de a te opune prelucrării;</li>
+          <li>de a-ți retrage oricând consimțământul, fără a afecta prelucrarea făcută înainte de retragere.</li>
+        </ul>
+        <p className="mt-3">
+          Pentru a-ți exercita drepturile, scrie-ne la{' '}
+          <a href="mailto:contact@hqsimobiliare.ro" className={link}>contact@hqsimobiliare.ro</a>. Îți vom
+          răspunde în cel mult o lună de la primirea cererii. Îți putem cere informații suplimentare pentru a
+          confirma identitatea.
+        </p>
       </>
     ),
   },
   {
-    title: '4. Destinatari și transferuri',
+    title: '8. Securitate și decizii automate',
     content: (
-      <>
-        Datele pot fi comunicate personalului și colaboratorilor autorizați, proprietarilor ori
-        clienților implicați în tranzacție, furnizorilor IT și de semnătură, notarilor, avocaților,
-        contabililor și autorităților, numai în măsura necesară. Pentru furnizorii aflați în afara
-        Spațiului Economic European se vor folosi garanțiile cerute de GDPR; configurația finală
-        trebuie verificată înainte de producție.
-      </>
+      <p>
+        Folosim măsuri tehnice și organizatorice pentru protejarea datelor, precum conexiuni criptate,
+        parole stocate criptat și acces limitat pe roluri. Nu luăm decizii bazate exclusiv pe prelucrare
+        automată care să producă efecte juridice asupra ta.
+      </p>
     ),
   },
   {
-    title: '5. Durata păstrării',
+    title: '9. Plângeri',
     content: (
-      <>
-        Datele sunt păstrate pe durata necesară gestionării solicitării și colaborării, apoi conform
-        termenelor legale și termenelor de prescripție aplicabile. Datele de test trebuie șterse sau
-        anonimizate la finalul verificării. Termenele exacte vor fi stabilite în politica finală a
-        agenției și în registrul activităților de prelucrare.
-      </>
+      <p>
+        Dacă consideri că datele tale nu sunt prelucrate corect, te rugăm să ne contactezi mai întâi. Ai și
+        dreptul de a depune o plângere la Autoritatea Națională de Supraveghere a Prelucrării Datelor cu
+        Caracter Personal (ANSPDCP),{' '}
+        <a href="https://www.dataprotection.ro/" target="_blank" rel="noreferrer" className={link}>
+          www.dataprotection.ro
+        </a>.
+      </p>
     ),
   },
   {
-    title: '6. Drepturile persoanei vizate',
+    title: '10. Modificări ale politicii',
     content: (
-      <>
-        În condițiile GDPR, persoana vizată poate solicita accesul, rectificarea, ștergerea,
-        restricționarea prelucrării, portabilitatea și se poate opune prelucrării. Consimțământul
-        poate fi retras fără a afecta legalitatea prelucrării anterioare. Cererile reale vor putea
-        fi trimise numai după înlocuirea adresei demonstrative cu datele oficiale de contact.
-      </>
-    ),
-  },
-  {
-    title: '7. Reclamații și decizii automate',
-    content: (
-      <>
-        Persoana vizată poate depune o plângere la Autoritatea Națională de Supraveghere a
-        Prelucrării Datelor cu Caracter Personal. Platforma nu utilizează, în acest flux
-        demonstrativ, decizii exclusiv automate care produc efecte juridice asupra persoanei.
-      </>
+      <p>
+        Putem actualiza această politică. Versiunea în vigoare este cea publicată pe această pagină, cu data
+        ultimei actualizări afișată mai jos.
+      </p>
     ),
   },
 ]
 
-export default function PrivacyNoticePage() {
+export default function PrivacyPolicyPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="border-b bg-muted/30">
@@ -113,28 +207,13 @@ export default function PrivacyNoticePage() {
       </div>
 
       <article className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-        <div className="mb-8 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-amber-950 dark:text-amber-100">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-            <div>
-              <p className="font-bold uppercase tracking-wide">DEMO — NU PENTRU PRODUCȚIE</p>
-              <p className="mt-1 text-sm leading-6">
-                Această informare există exclusiv pentru verificarea tehnică a programărilor și
-                documentelor. Conține date de contact fictive, nu reprezintă consultanță juridică
-                și nu trebuie prezentată clienților reali.
-              </p>
-            </div>
-          </div>
-        </div>
-
         <header className="mb-10">
-          <p className="text-sm font-medium text-primary">Versiunea DEMO-2026-07-15</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-            Informare privind prelucrarea datelor cu caracter personal
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Politica de confidențialitate
           </h1>
           <p className="mt-4 text-muted-foreground">
-            Model demonstrativ construit pe structura informațiilor prevăzute de articolele 13–14
-            din Regulamentul (UE) 2016/679 (GDPR).
+            Această politică explică modul în care HQS IMOBILIARE S.R.L. prelucrează datele cu caracter
+            personal pe hqsimobiliare.ro, în conformitate cu Regulamentul (UE) 2016/679 (GDPR).
           </p>
         </header>
 
@@ -171,11 +250,7 @@ export default function PrivacyNoticePage() {
           </div>
         </div>
 
-        <p className="mt-8 text-sm text-muted-foreground">
-          Ultima actualizare demonstrativă: 15 iulie 2026. Înainte de lansare, documentul trebuie
-          completat cu datele reale ale agenției și validat nominal de avocatul sau consilierul
-          juridic desemnat.
-        </p>
+        <p className="mt-8 text-sm text-muted-foreground">Ultima actualizare: 2 ianuarie 2027.</p>
       </article>
     </main>
   )
