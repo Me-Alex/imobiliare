@@ -50,6 +50,10 @@ interface AuthContextType {
   signUp: (email: string, password: string, fullName?: string, role?: 'CLIENT' | 'OWNER') => Promise<{ error: string | null; needsEmailConfirmation?: boolean }>
   signInWithGoogle: () => Promise<{ error: GoogleAuthError | null }>
   signOut: () => Promise<{ error: string | null }>
+  resetPassword: (email: string) => Promise<{ error: string | null }>
+  updatePassword: (newPassword: string, currentPassword?: string) => Promise<{ error: string | null }>
+  passwordRecoveryMode: boolean
+  clearPasswordRecoveryMode: () => void
   refreshProfile: () => Promise<void>
   updateProfile: (updates: AccountProfileUpdate) => Promise<{ error: string | null }>
   hasRole: (...roles: AccountRole[]) => boolean
@@ -101,6 +105,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(() => {
+    if (typeof window === 'undefined') return false
+    const params = new URLSearchParams(window.location.search)
+    return params.get('auth_callback') === 'recovery' || window.location.hash.includes('type=recovery')
+  })
+  const clearPasswordRecoveryMode = useCallback(() => setPasswordRecoveryMode(false), [])
   const profileRequestRef = useRef(0)
   const activeUserIdRef = useRef<string | null>(null)
 
@@ -130,7 +140,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = observeAuthSession(supabase.auth, applySession, () => {
       if (mounted) setAuthLoading(false)
     })
-
     return () => {
       mounted = false
       profileRequestRef.current += 1
@@ -343,11 +352,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut({ scope: 'local' })
+      setPasswordRecoveryMode(false)
       return { error: error ? 'Deconectarea nu a reușit. Verifică conexiunea și încearcă din nou.' : null }
     } catch {
       return { error: 'Deconectarea nu a reușit. Verifică conexiunea și încearcă din nou.' }
     }
   }, [])
+
+  const resetPassword = useCallback(async (email: string) => {
+    if (!isSupabaseConfigured || typeof window === 'undefined') {
+      return { error: 'Autentificarea nu este configurată corect pentru această versiune a aplicației.' }
+    }
+    try {
+      const redirectTo = `${window.location.origin}/?page=login&auth_callback=recovery`
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo })
+      if (error) {
+        return { error: error.message || authErrorMessage(error) }
+      }
+      return { error: null }
+    } catch {
+      return { error: 'Nu s-a putut trimite cererea de resetare a parolei.' }
+    }
+  }, [])
+
+  const updatePassword = useCallback(async (newPassword: string, currentPassword?: string) => {
+    if (!isSupabaseConfigured) {
+      return { error: 'Autentificarea nu este configurată corect pentru această versiune a aplicației.' }
+    }
+    if (newPassword.length < 6) {
+      return { error: 'Parola trebuie să aibă cel puțin 6 caractere.' }
+    }
+    try {
+      if (currentPassword && session?.access_token && typeof window !== 'undefined') {
+        const res = await fetch(`${window.location.origin}/api/sb/auth/v1/user`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ password: newPassword, current_password: currentPassword }),
+        })
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { msg?: string; message?: string }
+          return { error: errBody.msg || errBody.message || 'Parola nu a putut fi actualizată.' }
+        }
+        setPasswordRecoveryMode(false)
+        return { error: null }
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) {
+        return { error: error.message || authErrorMessage(error) }
+      }
+      setPasswordRecoveryMode(false)
+      return { error: null }
+    } catch {
+      return { error: 'Nu s-a putut actualiza parola. Verifică conexiunea și încearcă din nou.' }
+    }
+  }, [session?.access_token])
 
   const hasRole = useCallback((...roles: AccountRole[]) => {
     return Boolean(!profileError && profile && profile.isActive && roles.includes(profile.role))
@@ -366,6 +427,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signUp,
       signInWithGoogle,
       signOut,
+      resetPassword,
+      updatePassword,
+      passwordRecoveryMode,
+      clearPasswordRecoveryMode,
       refreshProfile,
       updateProfile,
       hasRole,

@@ -1,3 +1,4 @@
+import { signJwtHs256, verifyJwtHs256 } from './crypto'
 import { getDefaultCoinRewards, type SbStore } from './store'
 import type { AuthenticatedActor } from './auth'
 
@@ -777,9 +778,12 @@ export async function handlePostgrestRequest(
     return pgrstJsonResponse(projected, request, totalCount, 200)
   }
 
-  // Write operations require authentication
+  // Write operations require an active authenticated account
   if (!actor) {
     return pgrstError(401, 'Authentication required', '42501')
+  }
+  if (!actor.isActive) {
+    return pgrstError(403, 'Account suspended', '42501')
   }
 
   let rawBody: unknown = null
@@ -825,12 +829,24 @@ export async function handlePostgrestRequest(
       }
 
       const id = String(matchedExisting?.id || item.id || crypto.randomUUID())
+      const safeItem = { ...item }
+      if (table === 'profiles') {
+        if (actor.role !== 'ADMIN' && id !== actor.user.id) {
+          continue
+        }
+        if (actor.role !== 'ADMIN') {
+          delete safeItem.is_active
+          if (safeItem.role !== undefined && !['CLIENT', 'OWNER'].includes(String(safeItem.role))) {
+            delete safeItem.role
+          }
+        }
+      }
       const nextRow: Record<string, unknown> = {
         ...matchedExisting,
-        ...item,
+        ...safeItem,
         id,
-        created_at: String(matchedExisting?.created_at || item.created_at || nowIso),
-        updated_at: String(item.updated_at || nowIso),
+        created_at: String(matchedExisting?.created_at || safeItem.created_at || nowIso),
+        updated_at: String(safeItem.updated_at || nowIso),
       }
 
       if (table === 'appointments' && !nextRow.agent_id) {
@@ -966,6 +982,19 @@ function base64ToBytes(b64: string): Uint8Array {
   return out
 }
 
+const PUBLIC_STORAGE_BUCKETS = new Set([
+  'listing-photos',
+  'property-photos',
+  'virtual-tours',
+  'avatars',
+])
+
+function canAccessPrivateObject(actor: AuthenticatedActor | null, objectPath: string): boolean {
+  if (!actor || !actor.isActive) return false
+  if (actor.role === 'ADMIN' || actor.role === 'AGENT') return true
+  return objectPath.startsWith(`${actor.user.id}/`) || objectPath.includes(`/${actor.user.id}/`)
+}
+
 export async function handleStorageRequest(
   store: SbStore,
   request: Request,
@@ -976,13 +1005,32 @@ export async function handleStorageRequest(
   const method = request.method.toUpperCase()
   const clean = subpath.replace(/^\/+/, '')
 
-  // GET /storage/v1/object/public/<bucket>/<...path> or /storage/v1/object/<bucket>/<...path>
+  // GET /storage/v1/object/public/<bucket>/<...path> or /storage/v1/object/sign/<bucket>/<...path>?token=...
   if (method === 'GET' && clean.startsWith('object/')) {
     const parts = clean.slice('object/'.length).split('/')
     const isPublicOrSigned = parts[0] === 'public' || parts[0] === 'sign' || parts[0] === 'authenticated'
     const bucket = isPublicOrSigned ? parts[1] : parts[0]
     const objectPath = decodeURIComponent((isPublicOrSigned ? parts.slice(2) : parts.slice(1)).join('/'))
     if (!bucket || !objectPath) return pgrstError(400, 'Invalid storage path')
+
+    const isPublicBucket = PUBLIC_STORAGE_BUCKETS.has(bucket)
+    if (!isPublicBucket) {
+      const signedToken = url.searchParams.get('token')
+      let tokenValid = false
+      if (signedToken) {
+        const secret = await store.getJwtSecret()
+        const payload = await verifyJwtHs256(signedToken, secret)
+        tokenValid = Boolean(
+          payload &&
+          payload.purpose === 'storage_sign' &&
+          payload.bucket === bucket &&
+          payload.path === objectPath,
+        )
+      }
+      if (!tokenValid && !canAccessPrivateObject(actor, objectPath)) {
+        return pgrstError(actor ? 403 : 401, actor ? 'Forbidden' : 'Authentication required')
+      }
+    }
 
     const obj = await store.getStorageObject(bucket, objectPath)
     if (!obj) return pgrstError(404, 'Object not found')
@@ -991,23 +1039,46 @@ export async function handleStorageRequest(
       status: 200,
       headers: {
         'Content-Type': obj.content_type || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': isPublicBucket ? 'public, max-age=3600' : 'private, no-store',
       },
     })
   }
 
   // POST /storage/v1/object/sign/<bucket>/<...path>
   if (method === 'POST' && clean.startsWith('object/sign/')) {
+    if (!actor || !actor.isActive) return pgrstError(actor ? 403 : 401, 'Authentication required')
     const rest = clean.slice('object/sign/'.length)
+    const slashIdx = rest.indexOf('/')
+    const bucket = slashIdx === -1 ? rest : rest.slice(0, slashIdx)
+    const objectPath = slashIdx === -1 ? '' : decodeURIComponent(rest.slice(slashIdx + 1))
+    if (!bucket || !objectPath) return pgrstError(400, 'Invalid storage path')
+    if (!PUBLIC_STORAGE_BUCKETS.has(bucket) && !canAccessPrivateObject(actor, objectPath)) {
+      return pgrstError(403, 'Forbidden')
+    }
+    let expiresIn = 120
+    try {
+      const body = (await request.json()) as { expiresIn?: unknown }
+      if (typeof body.expiresIn === 'number' && Number.isFinite(body.expiresIn)) {
+        expiresIn = Math.min(3600, Math.max(15, Math.floor(body.expiresIn)))
+      }
+    } catch {
+      // default 120s
+    }
+    const secret = await store.getJwtSecret()
+    const nowSec = Math.floor(Date.now() / 1000)
+    const token = await signJwtHs256(
+      { purpose: 'storage_sign', bucket, path: objectPath, iat: nowSec, exp: nowSec + expiresIn },
+      secret,
+    )
     return new Response(
-      JSON.stringify({ signedURL: `/object/public/${rest}` }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
+      JSON.stringify({ signedURL: `/object/sign/${rest}?token=${encodeURIComponent(token)}` }),
+      { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } },
     )
   }
 
   // POST or PUT /storage/v1/object/<bucket>/<...path>
   if ((method === 'POST' || method === 'PUT') && clean.startsWith('object/')) {
-    if (!actor) return pgrstError(401, 'Authentication required')
+    if (!actor || !actor.isActive) return pgrstError(actor ? 403 : 401, 'Authentication required')
     const parts = clean.slice('object/'.length).split('/')
     const bucket = parts[0]
     const objectPath = decodeURIComponent(parts.slice(1).join('/'))
@@ -1037,17 +1108,21 @@ export async function handleStorageRequest(
 
   // DELETE /storage/v1/object/<bucket>
   if (method === 'DELETE' && clean.startsWith('object/')) {
-    if (!actor) return pgrstError(401, 'Authentication required')
+    if (!actor || !actor.isActive) return pgrstError(actor ? 403 : 401, 'Authentication required')
     const bucket = clean.slice('object/'.length).split('/')[0] || ''
     try {
       const body = (await request.json()) as { prefixes?: string[] }
       for (const prefix of body.prefixes || []) {
+        if (!canAccessPrivateObject(actor, prefix)) return pgrstError(403, 'Forbidden')
         await store.deleteStorageObject(bucket, prefix)
       }
     } catch {
       const parts = clean.slice('object/'.length).split('/')
       const path = decodeURIComponent(parts.slice(1).join('/'))
-      if (bucket && path) await store.deleteStorageObject(bucket, path)
+      if (bucket && path) {
+        if (!canAccessPrivateObject(actor, path)) return pgrstError(403, 'Forbidden')
+        await store.deleteStorageObject(bucket, path)
+      }
     }
     return new Response(JSON.stringify([]), {
       status: 200,

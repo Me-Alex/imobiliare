@@ -214,7 +214,7 @@ describe('PropertyPage', () => {
     )
     expect(simTab).toBeTruthy()
     await act(async () => {
-      simTab!.click()
+      (simTab as HTMLElement).click()
     })
 
     expect(container.textContent).toContain('Costuri inițiale la mutare și buget contractual')
