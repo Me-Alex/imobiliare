@@ -35,6 +35,12 @@ export interface MarketToolNavigationItem extends NavigationItem {
 export interface AccountNavigationItem extends NavigationItem {
   description: string
   icon: LucideIcon
+  step?: number
+  shortLabel?: string
+}
+
+export interface WorkspaceNavigationItem extends AccountNavigationItem {
+  shortLabel: string
 }
 
 export const PUBLIC_NAVIGATION: readonly NavigationItem[] = [
@@ -184,12 +190,12 @@ const ACCOUNT_ITEMS: Record<string, AccountNavigationItem> = {
 const ACCOUNT_MENU_ORDER: Record<AccountRole, readonly string[]> = {
   CLIENT: [
     'dashboard',
-    'programare-vizionare',
     'vizionarile-mele',
     'deal-room',
     'documente',
-    'monede',
+    'programare-vizionare',
     'profil',
+    'monede',
   ],
   OWNER: [
     'dashboard',
@@ -198,67 +204,69 @@ const ACCOUNT_MENU_ORDER: Record<AccountRole, readonly string[]> = {
     'vizionarile-mele',
     'deal-room',
     'documente',
-    'monede',
     'profil',
+    'monede',
   ],
   AGENT: [
     'dashboard',
+    'disponibilitate-staff',
     'crm',
-    'adauga-proprietate',
     'vizionarile-mele',
     'deal-room',
     'documente',
-    'disponibilitate-staff',
-    'monede',
+    'adauga-proprietate',
     'profil',
+    'monede',
   ],
   ADMIN: [
-    'admin',
     'dashboard',
+    'admin',
     'crm',
+    'documente',
+    'deal-room',
     'admin-property-portfolio',
     'admin-owner-performance',
     'adauga-proprietate',
     'vizionarile-mele',
-    'deal-room',
-    'documente',
     'disponibilitate-staff',
-    'monede',
     'profil',
+    'monede',
   ],
 }
 
-const WORKSPACE_NAV_ORDER: Record<AccountRole, readonly string[]> = {
-  CLIENT: ['dashboard', 'vizionarile-mele', 'deal-room', 'documente', 'monede'],
+const ROLE_STEPS: Record<AccountRole, readonly { key: string; shortLabel: string }[]> = {
+  CLIENT: [
+    { key: 'vizionarile-mele', shortLabel: 'Vizionări' },
+    { key: 'deal-room', shortLabel: 'Oferte' },
+    { key: 'documente', shortLabel: 'Acte' },
+  ],
   OWNER: [
-    'dashboard',
-    'proprietatile-mele',
-    'owner-dashboard',
-    'vizionarile-mele',
-    'deal-room',
-    'documente',
-    'monede',
+    { key: 'proprietatile-mele', shortLabel: 'Anunțuri' },
+    { key: 'owner-dashboard', shortLabel: 'Statistici' },
+    { key: 'vizionarile-mele', shortLabel: 'Vizionări' },
+    { key: 'deal-room', shortLabel: 'Oferte' },
+    { key: 'documente', shortLabel: 'Acte' },
   ],
   AGENT: [
-    'dashboard',
-    'crm',
-    'vizionarile-mele',
-    'deal-room',
-    'documente',
-    'disponibilitate-staff',
-    'monede',
+    { key: 'disponibilitate-staff', shortLabel: 'Program' },
+    { key: 'crm', shortLabel: 'Clienți' },
+    { key: 'vizionarile-mele', shortLabel: 'Vizionări' },
+    { key: 'deal-room', shortLabel: 'Oferte' },
+    { key: 'documente', shortLabel: 'Acte' },
   ],
   ADMIN: [
-    'admin',
-    'crm',
-    'admin-property-portfolio',
-    'admin-owner-performance',
-    'vizionarile-mele',
-    'deal-room',
-    'documente',
-    'disponibilitate-staff',
-    'monede',
+    { key: 'admin', shortLabel: 'Administrare' },
+    { key: 'crm', shortLabel: 'Clienți' },
+    { key: 'documente', shortLabel: 'Acte' },
+    { key: 'deal-room', shortLabel: 'Oferte' },
   ],
+}
+
+const WORKSPACE_HOME: Record<AccountRole, { key: string; shortLabel: string }> = {
+  CLIENT: { key: 'dashboard', shortLabel: 'Parcursul meu' },
+  OWNER: { key: 'dashboard', shortLabel: 'Parcursul meu' },
+  AGENT: { key: 'dashboard', shortLabel: 'Parcursul meu' },
+  ADMIN: { key: 'dashboard', shortLabel: 'Parcursul meu' },
 }
 
 const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
@@ -277,44 +285,80 @@ const ACCOUNT_WORKSPACE_PAGES = new Set<PageKey>([
   'proprietatile-mele',
 ])
 
-function resolveItems(order: readonly string[]): AccountNavigationItem[] {
-  return order.map((key) => ACCOUNT_ITEMS[key]).filter(Boolean)
+function resolveItem(key: string): AccountNavigationItem | undefined {
+  return ACCOUNT_ITEMS[key]
+}
+
+function withRoleSteps(role: AccountRole, item: AccountNavigationItem, key: string): AccountNavigationItem {
+  const stepIndex = ROLE_STEPS[role].findIndex((step) => step.key === key)
+  if (stepIndex === -1) return { ...item, shortLabel: item.shortLabel ?? item.label }
+  return {
+    ...item,
+    step: stepIndex + 1,
+    shortLabel: ROLE_STEPS[role][stepIndex].shortLabel,
+    label: `${stepIndex + 1}. ${ROLE_STEPS[role][stepIndex].shortLabel}`,
+  }
+}
+
+function resolveItems(role: AccountRole, order: readonly string[]): AccountNavigationItem[] {
+  return order
+    .map((key) => {
+      const item = resolveItem(key)
+      return item ? withRoleSteps(role, item, key) : null
+    })
+    .filter((item): item is AccountNavigationItem => Boolean(item))
+}
+
+export function getRoleSteps(role: AccountRole) {
+  return ROLE_STEPS[role].map((step, index) => ({
+    ...step,
+    step: index + 1,
+    item: resolveItem(step.key)!,
+  }))
 }
 
 export function getAccountMenuItems(role: AccountRole): AccountNavigationItem[] {
-  return resolveItems(ACCOUNT_MENU_ORDER[role])
+  return resolveItems(role, ACCOUNT_MENU_ORDER[role])
 }
 
 export function getAccountNavigationGroups(role: AccountRole) {
   const items = getAccountMenuItems(role)
-  const workflow: PageKey[] = [
-    'dashboard',
-    'programare-vizionare',
-    'vizionarile-mele',
-    'deal-room',
-    'documente',
-  ]
+  const stepPages = new Set(ROLE_STEPS[role].map((step) => resolveItem(step.key)?.page))
   const account: PageKey[] = ['profil', 'monede']
   return [
     {
-      label: '1. Parcursul tranzacției',
-      items: items.filter((item) => workflow.includes(item.page)),
+      label: 'Parcursul meu',
+      items: items.filter((item) => item.page === 'dashboard' || stepPages.has(item.page)),
     },
     {
-      label: '2. Proprietăți și administrare',
+      label: 'Instrumente',
       items: items.filter(
-        (item) => !workflow.includes(item.page) && !account.includes(item.page),
+        (item) => item.page !== 'dashboard' && !stepPages.has(item.page) && !account.includes(item.page),
       ),
     },
     {
-      label: '3. Cont și recompense',
+      label: 'Cont',
       items: items.filter((item) => account.includes(item.page)),
     },
   ].filter((group) => group.items.length > 0)
 }
 
-export function getWorkspaceNavigation(role: AccountRole): AccountNavigationItem[] {
-  return resolveItems(WORKSPACE_NAV_ORDER[role])
+export function getWorkspaceNavigation(role: AccountRole): WorkspaceNavigationItem[] {
+  const home = WORKSPACE_HOME[role]
+  const homeItem = resolveItem(home.key)
+  const steps = ROLE_STEPS[role].map((step, index) => {
+    const item = resolveItem(step.key)!
+    return {
+      ...item,
+      step: index + 1,
+      shortLabel: step.shortLabel,
+      label: `${index + 1}. ${step.shortLabel}`,
+    }
+  })
+  return [
+    ...(homeItem ? [{ ...homeItem, shortLabel: home.shortLabel }] : []),
+    ...steps,
+  ]
 }
 
 export function isAccountWorkspacePage(page: PageKey): boolean {

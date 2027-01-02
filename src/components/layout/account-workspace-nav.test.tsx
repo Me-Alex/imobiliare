@@ -22,7 +22,7 @@ describe('AccountWorkspaceNavContent', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders plain-Romanian numbered workflow pills, active state, and role context for CLIENT', async () => {
+  it('renders one numbered CLIENT step bar without Monede or a second menu', async () => {
     const onNavigate = vi.fn()
     await act(async () => {
       root.render(
@@ -38,9 +38,12 @@ describe('AccountWorkspaceNavContent', () => {
     expect(container.textContent).toContain('Parcursul meu')
     expect(container.textContent).toContain('1Vizionări')
     expect(container.textContent).toContain('2Oferte')
-    expect(container.textContent).toContain('3Acte & Semnare')
-    expect(container.textContent).toContain('Monede')
+    expect(container.textContent).toContain('3Acte')
+    expect(container.textContent).not.toContain('Monede')
+    expect(container.textContent).not.toContain('Toate secțiunile')
     expect(container.textContent).toContain('Programează vizionare')
+    const nav = container.querySelector('nav[aria-label="Acces rapid în cont"]')
+    expect(nav?.className).toContain('flex-wrap')
 
     const activeBtn = container.querySelector('button[aria-current="page"]')
     expect(activeBtn?.textContent).toContain('Vizionări')
@@ -55,7 +58,7 @@ describe('AccountWorkspaceNavContent', () => {
     expect(onNavigate).toHaveBeenCalledWith('dashboard')
   })
 
-  it('adapts numbered primary workspace steps for OWNER and ADMIN roles', async () => {
+  it('uses the same numbered steps for OWNER, AGENT, and ADMIN', async () => {
     const onNavigate = vi.fn()
     await act(async () => {
       root.render(
@@ -72,6 +75,34 @@ describe('AccountWorkspaceNavContent', () => {
     expect(container.textContent).toContain('3Vizionări')
     expect(container.textContent).toContain('4Oferte')
     expect(container.textContent).toContain('5Acte')
+    expect(container.textContent).not.toContain('Monede')
     expect(container.textContent).toContain('Publică anunț')
+
+    await act(async () => {
+      root.render(
+        <AccountWorkspaceNavContent
+          role="AGENT"
+          currentPage="dashboard"
+          onNavigate={onNavigate}
+        />,
+      )
+    })
+    expect(container.textContent).toContain('1Program')
+    expect(container.textContent).toContain('2Clienți')
+    expect(container.textContent).toContain('5Acte')
+
+    await act(async () => {
+      root.render(
+        <AccountWorkspaceNavContent
+          role="ADMIN"
+          currentPage="dashboard"
+          onNavigate={onNavigate}
+        />,
+      )
+    })
+    expect(container.textContent).toContain('1Administrare')
+    expect(container.textContent).toContain('2Clienți')
+    expect(container.textContent).toContain('3Acte')
+    expect(container.textContent).toContain('4Oferte')
   })
 })

@@ -40,7 +40,7 @@ export interface AccountProcessStep {
 export type ClientProcessStepStatus = AccountProcessStepStatus
 
 export interface ClientProcessStep extends AccountProcessStep {
-  id: 'discover' | 'viewing' | 'deal' | 'documents' | 'coins'
+  id: 'viewing' | 'deal' | 'documents'
 }
 
 const JOURNEYS: Record<AccountRole, readonly AccountJourneyStep[]> = {
@@ -94,24 +94,13 @@ export function getClientProcessSteps(snapshot: AccountGuidanceSnapshot): readon
     ? 'documents'
     : snapshot.activeDeals > 0
       ? 'deal'
-      : snapshot.activeViewings > 0 || snapshot.favorites > 0
-        ? 'viewing'
-        : 'discover'
+      : 'viewing'
 
   const viewingHasBooking = snapshot.activeViewings > 0
   const steps: Array<Omit<ClientProcessStep, 'status'>> = [
     {
-      id: 'discover',
-      label: 'Caută',
-      description: snapshot.favorites > 0
-        ? `${snapshot.favorites} ${snapshot.favorites === 1 ? 'favorită salvată' : 'favorite salvate'} pentru comparație.`
-        : 'Alege proprietăți și salvează opțiunile bune.',
-      actionLabel: 'Vezi proprietăți',
-      page: 'proprietati',
-    },
-    {
       id: 'viewing',
-      label: 'Programează',
+      label: 'Vizionări',
       description: viewingHasBooking
         ? `${snapshot.activeViewings} ${snapshot.activeViewings === 1 ? 'vizionare activă' : 'vizionări active'} de urmărit.`
         : snapshot.favorites > 0
@@ -122,7 +111,7 @@ export function getClientProcessSteps(snapshot: AccountGuidanceSnapshot): readon
     },
     {
       id: 'deal',
-      label: 'Oferte & Negociere',
+      label: 'Oferte',
       description: snapshot.activeDeals > 0
         ? 'Urmărește oferta de preț, contraoferta și persoana responsabilă.'
         : 'Se activează când vizionarea avansează spre o ofertă de preț.',
@@ -131,19 +120,12 @@ export function getClientProcessSteps(snapshot: AccountGuidanceSnapshot): readon
     },
     {
       id: 'documents',
-      label: 'Acte & Semnare',
+      label: 'Acte',
       description: snapshot.openRequirements > 0
         ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document deschis' : 'documente deschise'} de completat sau semnat.`
         : 'Documentele și semnăturile electronice apar aici când sunt necesare.',
       actionLabel: 'Deschide actele',
       page: 'documente',
-    },
-    {
-      id: 'coins',
-      label: 'HQS Monede',
-      description: 'Verifică monedele câștigate și beneficiile disponibile în cont.',
-      actionLabel: 'Vezi monedele',
-      page: 'monede',
     },
   ]
 
@@ -166,7 +148,7 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
   const steps: readonly Omit<AccountProcessStep, 'status'>[] = [
     {
       id: 'publish',
-      label: 'Publică',
+      label: 'Anunțuri',
       description: snapshot.propertyCount > 0
         ? `${snapshot.propertyCount} ${snapshot.propertyCount === 1 ? 'proprietate publicată' : 'proprietăți publicate'} sau în lucru.`
         : 'Adaugă prima proprietate cu detalii, hartă, fotografii și tur.',
@@ -175,7 +157,7 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'performance',
-      label: 'Măsoară',
+      label: 'Statistici',
       description: snapshot.totalViews > 0
         ? `${snapshot.totalViews} vizualizări agregate; verifică feedbackul și recomandările.`
         : 'Urmărește interesul, calitatea anunțului și ajustările sugerate.',
@@ -193,7 +175,7 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'deal',
-      label: 'Oferte & Negociere',
+      label: 'Oferte',
       description: snapshot.activeDeals > 0
         ? 'Urmărește oferta, contraoferta și următorul responsabil.'
         : 'Negocierea devine activă când o vizionare avansează spre ofertă.',
@@ -202,7 +184,7 @@ function getOwnerProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'documents',
-      label: 'Acte & Semnare',
+      label: 'Acte',
       description: snapshot.openRequirements > 0
         ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document deschis' : 'documente deschise'} în dosarul tranzacției.`
         : 'Documentele și semnăturile apar când tranzacția le cere.',
@@ -230,14 +212,14 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
   const steps: readonly Omit<AccountProcessStep, 'status'>[] = [
     {
       id: 'availability',
-      label: 'Disponibilitate',
+      label: 'Program',
       description: 'Setează intervalele reale ca programările să nu necesite mesaje extra.',
       actionLabel: 'Setează intervale',
       page: 'disponibilitate-staff',
     },
     {
       id: 'crm',
-      label: 'Clienți & Cereri',
+      label: 'Clienți',
       description: snapshot.leadCount > 0
         ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'cerere activă' : 'cereri active'} așteaptă răspuns.`
         : 'Cererile noi și contactele clienților se gestionează aici.',
@@ -246,7 +228,7 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'viewings',
-      label: 'Planifică vizionări',
+      label: 'Vizionări',
       description: snapshot.activeViewings > 0
         ? `${snapshot.activeViewings} ${snapshot.activeViewings === 1 ? 'vizionare alocată' : 'vizionări alocate'} de confirmat sau finalizat.`
         : 'Confirmă participanții, prezența și feedbackul după vizionare.',
@@ -255,7 +237,7 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'deal',
-      label: 'Oferte & Negociere',
+      label: 'Oferte',
       description: snapshot.activeDeals > 0
         ? 'Coordonează oferta, contraoferta și următorul pas responsabil.'
         : 'Spațiul de negociere unește vizionarea, oferta și actele.',
@@ -264,7 +246,7 @@ function getAgentProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'documents',
-      label: 'Acte & Semnare',
+      label: 'Acte',
       description: snapshot.openRequirements > 0
         ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'document' : 'documente'} necesită acțiune.`
         : 'Generează, verifică și urmărește semnăturile când sunt necesare.',
@@ -290,14 +272,14 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
   const steps: readonly Omit<AccountProcessStep, 'status'>[] = [
     {
       id: 'admin',
-      label: 'Prioritizează',
+      label: 'Administrare',
       description: 'Vezi blocajele platformei, utilizatorii și proprietățile care cer decizie.',
       actionLabel: 'Deschide administrarea',
       page: 'admin',
     },
     {
       id: 'crm',
-      label: 'Repartizează cereri',
+      label: 'Clienți',
       description: snapshot.leadCount > 0
         ? `${snapshot.leadCount} ${snapshot.leadCount === 1 ? 'cerere activă' : 'cereri active'} de verificat și distribuit.`
         : 'Alocă solicitările după zonă, disponibilitate și performanță.',
@@ -306,7 +288,7 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'documents',
-      label: 'Verifică acte',
+      label: 'Acte',
       description: snapshot.openRequirements > 0
         ? `${snapshot.openRequirements} ${snapshot.openRequirements === 1 ? 'cerință' : 'cerințe'} pot bloca tranzacții.`
         : 'Urmărește aprobările, versiunile și semnăturile documentelor.',
@@ -315,7 +297,7 @@ function getAdminProcessSteps(snapshot: AccountGuidanceSnapshot): readonly Accou
     },
     {
       id: 'deals',
-      label: 'Oferte active',
+      label: 'Oferte',
       description: snapshot.activeDeals > 0
         ? 'Controlează termenele, responsabilii și istoricul ofertelor.'
         : 'Ofertele și negocierile active vor apărea aici pentru verificare.',
