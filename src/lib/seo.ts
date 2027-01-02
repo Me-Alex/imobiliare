@@ -8,7 +8,7 @@
 import type { Property, Zone } from './types'
 
 export const DEFAULT_SITE_URL =
-  'https://hqs-imobiliare.floreaalexandru2002.workers.dev'
+  'https://hqsimobiliare.ro'
 
 export function siteUrl(env: Record<string, string | undefined> = process.env): string {
   const configured = env.NEXT_PUBLIC_SITE_URL?.trim()

@@ -55,7 +55,7 @@ export async function fetchOsmNearby(
         'Content-Type': 'application/x-www-form-urlencoded',
         Accept: 'application/json',
         // Overpass fair-use: identify the application.
-        'User-Agent': 'HQS-Imobiliare/1.0 (zone surroundings; https://hqs-imobiliare.floreaalexandru2002.workers.dev)',
+        'User-Agent': 'HQS-Imobiliare/1.0 (zone surroundings; https://hqsimobiliare.ro)',
       },
       body: new URLSearchParams({ data: buildOverpassQuery(center, radiusM) }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

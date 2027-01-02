@@ -14,14 +14,14 @@ const zone = { slug: 'dorobanti', name: 'Dorobanți', sector: 'Sector 1', descri
 describe('seo builders', () => {
   it('siteUrl trims trailing slash and falls back', () => {
     expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'https://a.test/' })).toBe('https://a.test')
-    expect(siteUrl({})).toContain('workers.dev')
+    expect(siteUrl({})).toBe('https://hqsimobiliare.ro')
   })
   it('siteUrl rejects malformed values instead of crashing or leaking paths', () => {
-    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'hqs.example.ro' })).toContain('workers.dev')
-    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'not a url' })).toContain('workers.dev')
-    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'ftp://a.test' })).toContain('workers.dev')
+    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'hqs.example.ro' })).toBe('https://hqsimobiliare.ro')
+    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'not a url' })).toBe('https://hqsimobiliare.ro')
+    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'ftp://a.test' })).toBe('https://hqsimobiliare.ro')
     expect(siteUrl({ NEXT_PUBLIC_SITE_URL: 'https://a.test/ro/?x=1' })).toBe('https://a.test')
-    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: '   ' })).toContain('workers.dev')
+    expect(siteUrl({ NEXT_PUBLIC_SITE_URL: '   ' })).toBe('https://hqsimobiliare.ro')
   })
   it('property JSON-LD carries real price, no rating, escaped script', () => {
     const ld = propertyJsonLd(property, base) as { offers: { price: number } }

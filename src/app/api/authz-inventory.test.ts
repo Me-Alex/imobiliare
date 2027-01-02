@@ -23,6 +23,7 @@ type Classification =
   | 'api-key'
   | 'secret-or-admin'
   | 'webhook-secret'
+  | 'd1-auth-gateway'
   | 'public-read'
   | 'public-rate-limited'
   | 'public-readonly-post'
@@ -103,6 +104,8 @@ const CLASSIFICATION: Record<string, Classification> = {
   'properties/freshness/route.ts': 'role:OWNER,AGENT,ADMIN',
   'properties/route.ts': 'public-read',
   'properties/trust/route.ts': 'role:OWNER,AGENT,ADMIN',
+  // Self-hosted D1-backed Auth/REST/Storage gateway: enforces bearer JWT & RLS internally.
+  'sb/[...path]/route.ts': 'd1-auth-gateway',
   'search/suggestions/route.ts': 'public-read',
   'signing/webhook/route.ts': 'webhook-secret',
   'valuation/route.ts': 'public-rate-limited',
@@ -121,6 +124,7 @@ const GUARD_BY_CLASS: Partial<Record<Classification, RegExp>> = {
   'api-key': /requireAgentApiKey\(/,
   'secret-or-admin': /secretMatches\(/,
   'webhook-secret': /verifySigningWebhook\(/,
+  'd1-auth-gateway': /handleD1SupabaseRequest\(/,
 }
 
 function routeFiles(dir: string, prefix = ''): string[] {
@@ -148,6 +152,8 @@ describe('API route authorization inventory', () => {
       expect(source).toMatch(guard)
       if (classification === 'api-key') {
         expect(source).toContain("from '@/lib/agent-api-server'")
+      } else if (classification === 'd1-auth-gateway') {
+        expect(source).toContain("from '@/lib/sb-d1/handler'")
       } else if (classification !== 'webhook-secret') {
         expect(source).toContain("from '@/lib/server-admin-auth'")
       }

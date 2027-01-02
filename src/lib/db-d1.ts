@@ -1,9 +1,7 @@
 /**
  * Cloudflare D1 Database Adapter
- * Provides a Prisma-compatible API for Cloudflare Edge Runtime
+ * Provides a Prisma-compatible API for Cloudflare Edge Runtime across all 15 schema models.
  */
-
-// ── Helpers ────────────────────────────────────────────────────
 
 type D1Result<T = Record<string, unknown>> = {
   results: T[]
@@ -11,7 +9,7 @@ type D1Result<T = Record<string, unknown>> = {
   meta?: { changes?: number; duration?: number }
 }
 
-interface D1PreparedStatement {
+export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement
   all<T = D1Result>(): Promise<T>
   first<T = Record<string, unknown>>(): Promise<T | null>
@@ -22,16 +20,148 @@ export interface D1Database {
   prepare(query: string): D1PreparedStatement
 }
 
-// ── Helpers ────────────────────────────────────────────────────
+interface TableMeta {
+  hasCreatedAt: boolean
+  hasUpdatedAt: boolean
+  booleans: readonly string[]
+}
 
-function deserializeRow<T>(row: Record<string, unknown>): T {
+const TABLE_META: Record<string, TableMeta> = {
+  User: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  Post: { hasCreatedAt: true, hasUpdatedAt: true, booleans: ['published'] },
+  Property: { hasCreatedAt: true, hasUpdatedAt: true, booleans: ['featured'] },
+  PropertyAnalytics: { hasCreatedAt: false, hasUpdatedAt: false, booleans: [] },
+  MarketData: { hasCreatedAt: false, hasUpdatedAt: false, booleans: [] },
+  Zone: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
+  ContactSubmission: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
+  NewsletterSubscription: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
+  PriceAlert: { hasCreatedAt: true, hasUpdatedAt: false, booleans: ['active'] },
+  Vizionare: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  UserProfile: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  StaffMember: { hasCreatedAt: true, hasUpdatedAt: true, booleans: ['isActive'] },
+  Lead: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  LeadActivity: { hasCreatedAt: true, hasUpdatedAt: false, booleans: [] },
+  Offer: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  AlertNotification: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+  NotificationLog: { hasCreatedAt: true, hasUpdatedAt: true, booleans: [] },
+}
+
+type RelationSpec =
+  | { kind: 'many'; table: string; fk: string }
+  | { kind: 'belongsTo'; table: string; localKey: string }
+
+const RELATIONS: Record<string, Record<string, RelationSpec>> = {
+  Property: {
+    analytics: { kind: 'many', table: 'PropertyAnalytics', fk: 'propertyId' },
+    leads: { kind: 'many', table: 'Lead', fk: 'propertyId' },
+    offers: { kind: 'many', table: 'Offer', fk: 'propertyId' },
+  },
+  StaffMember: {
+    leads: { kind: 'many', table: 'Lead', fk: 'assignedToId' },
+    offers: { kind: 'many', table: 'Offer', fk: 'agentId' },
+  },
+  Lead: {
+    property: { kind: 'belongsTo', table: 'Property', localKey: 'propertyId' },
+    assignedTo: { kind: 'belongsTo', table: 'StaffMember', localKey: 'assignedToId' },
+    activities: { kind: 'many', table: 'LeadActivity', fk: 'leadId' },
+    offers: { kind: 'many', table: 'Offer', fk: 'leadId' },
+  },
+  LeadActivity: {
+    lead: { kind: 'belongsTo', table: 'Lead', localKey: 'leadId' },
+  },
+  Offer: {
+    property: { kind: 'belongsTo', table: 'Property', localKey: 'propertyId' },
+    lead: { kind: 'belongsTo', table: 'Lead', localKey: 'leadId' },
+    agent: { kind: 'belongsTo', table: 'StaffMember', localKey: 'agentId' },
+    parentOffer: { kind: 'belongsTo', table: 'Offer', localKey: 'parentOfferId' },
+    counterOffers: { kind: 'many', table: 'Offer', fk: 'parentOfferId' },
+  },
+}
+
+const STRING_ONLY_COLUMNS = new Set([
+  'id',
+  'slug',
+  'email',
+  'buyerEmail',
+  'userEmail',
+  'phone',
+  'buyerPhone',
+  'title',
+  'propertyTitle',
+  'name',
+  'buyerName',
+  'userName',
+  'staffName',
+  'actorName',
+  'fullName',
+  'description',
+  'notes',
+  'body',
+  'message',
+  'conditions',
+  'responseNote',
+  'lostReason',
+  'address',
+  'zone',
+  'propertyZone',
+  'sector',
+  'city',
+  'week',
+  'date',
+  'startTime',
+  'endTime',
+  'to',
+  'dedupeKey',
+  'alertId',
+  'propertyId',
+  'propertySlug',
+  'userId',
+  'leadId',
+  'agentId',
+  'assignedToId',
+  'clientUserId',
+  'buyerUserId',
+  'authorId',
+  'parentOfferId',
+  'cadastralNumber',
+  'energyCertificateNumber',
+])
+
+function toBindParam(value: unknown): unknown {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'boolean') return value ? 1 : 0
+  if (value instanceof Date) return value.toISOString()
+  return value
+}
+
+function normalizeDbError(error: unknown): never {
+  if (error instanceof Error) {
+    const msg = error.message || ''
+    if (/UNIQUE constraint failed/i.test(msg)) {
+      ;(error as Error & { code?: string }).code = 'P2002'
+    } else if (/FOREIGN KEY constraint failed/i.test(msg)) {
+      ;(error as Error & { code?: string }).code = 'P2003'
+    }
+  }
+  throw error
+}
+
+function deserializeRow<T>(row: Record<string, unknown>, tableName?: string): T {
+  const meta = tableName ? TABLE_META[tableName] : undefined
+  const boolSet = new Set(meta?.booleans ?? [])
   const result: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(row)) {
-    // D1 returns numbers as strings sometimes
-    if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)) {
-      result[key] = Number(value)
-    } else if (value === null || value === undefined) {
+    if (value === null || value === undefined) {
       result[key] = null
+    } else if (boolSet.has(key)) {
+      result[key] = value === true || value === 1 || value === '1'
+    } else if (
+      typeof value === 'string' &&
+      !STRING_ONLY_COLUMNS.has(key) &&
+      /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)
+    ) {
+      result[key] = Number(value)
     } else {
       result[key] = value
     }
@@ -39,11 +169,24 @@ function deserializeRow<T>(row: Record<string, unknown>): T {
   return result as T
 }
 
-// ── Query Builder ──────────────────────────────────────────────
+function pickSelectedColumns(
+  row: Record<string, unknown>,
+  select?: Record<string, boolean>,
+): Record<string, unknown> {
+  if (!select) return row
+  const picked: Record<string, unknown> = {}
+  for (const [col, enabled] of Object.entries(select)) {
+    if (enabled && col in row) picked[col] = row[col]
+  }
+  return picked
+}
 
 type WhereClause = Record<string, unknown>
 
-function buildWhereClause(where: WhereClause, params: unknown[]): { sql: string; params: unknown[] } {
+export function buildWhereClause(
+  where: WhereClause,
+  params: unknown[],
+): { sql: string; params: unknown[] } {
   if (!where || Object.keys(where).length === 0) return { sql: '', params }
 
   const conditions: string[] = []
@@ -51,8 +194,39 @@ function buildWhereClause(where: WhereClause, params: unknown[]): { sql: string;
   for (const [key, value] of Object.entries(where)) {
     if (value === undefined) continue
 
+    if (key === 'OR' && Array.isArray(value)) {
+      const sub = (value as WhereClause[])
+        .map((w) => buildWhereClause(w, params).sql)
+        .filter(Boolean)
+      if (sub.length > 0) {
+        conditions.push(`(${sub.join(' OR ')})`)
+      }
+      continue
+    }
+
+    if (key === 'AND' && Array.isArray(value)) {
+      const sub = (value as WhereClause[])
+        .map((w) => buildWhereClause(w, params).sql)
+        .filter(Boolean)
+      if (sub.length > 0) {
+        conditions.push(`(${sub.join(' AND ')})`)
+      }
+      continue
+    }
+
+    if (key === 'NOT' && typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const sub = buildWhereClause(value as WhereClause, params).sql
+      if (sub) conditions.push(`NOT (${sub})`)
+      continue
+    }
+
+    if (value instanceof Date) {
+      params.push(value.toISOString())
+      conditions.push(`${key} = ?${params.length}`)
+      continue
+    }
+
     if (typeof value === 'object' && value !== null) {
-      // Handle Prisma-style operators: { contains, in, gte, lte, gt, lt, equals, not }
       const ops = value as Record<string, unknown>
 
       if ('contains' in ops && ops.contains !== undefined) {
@@ -66,64 +240,84 @@ function buildWhereClause(where: WhereClause, params: unknown[]): { sql: string;
         conditions.push(`${key} LIKE ?${params.length}`)
       } else if ('in' in ops && Array.isArray(ops.in)) {
         const values = ops.in
-        const placeholders = values.map(() => {
-          params.push(undefined)
-          return `?${params.length}`
-        })
-        // Re-assign values
-        values.forEach((v, i) => { params[params.length - values.length + i] = v })
-        conditions.push(`${key} IN (${placeholders.join(', ')})`)
+        if (values.length === 0) {
+          conditions.push('1 = 0')
+        } else {
+          const placeholders = values.map((v) => {
+            params.push(toBindParam(v))
+            return `?${params.length}`
+          })
+          conditions.push(`${key} IN (${placeholders.join(', ')})`)
+        }
       } else if ('notIn' in ops && Array.isArray(ops.notIn)) {
         const values = ops.notIn
-        const placeholders = values.map(() => {
-          params.push(undefined)
-          return `?${params.length}`
-        })
-        values.forEach((v, i) => { params[params.length - values.length + i] = v })
-        conditions.push(`${key} NOT IN (${placeholders.join(', ')})`)
-      } else if ('gte' in ops) {
-        params.push(ops.gte)
-        conditions.push(`${key} >= ?${params.length}`)
-      } else if ('lte' in ops) {
-        params.push(ops.lte)
-        conditions.push(`${key} <= ?${params.length}`)
-      } else if ('gt' in ops) {
-        params.push(ops.gt)
-        conditions.push(`${key} > ?${params.length}`)
-      } else if ('lt' in ops) {
-        params.push(ops.lt)
-        conditions.push(`${key} < ?${params.length}`)
-      } else if ('not' in ops) {
-        if (ops.not === null) {
-          conditions.push(`${key} IS NOT NULL`)
-        } else {
-          params.push(ops.not)
-          conditions.push(`${key} != ?${params.length}`)
-        }
-      } else if ('equals' in ops) {
-        if (ops.equals === null) {
-          conditions.push(`${key} IS NULL`)
-        } else {
-          params.push(ops.equals)
-          conditions.push(`${key} = ?${params.length}`)
+        if (values.length > 0) {
+          const placeholders = values.map((v) => {
+            params.push(toBindParam(v))
+            return `?${params.length}`
+          })
+          conditions.push(`${key} NOT IN (${placeholders.join(', ')})`)
         }
       } else {
-        // Nested AND/OR conditions
-        if ('AND' in ops) {
-          const andClauses = (ops.AND as WhereClause[]).map(w => buildWhereClause(w, params))
-          conditions.push(`(${andClauses.map(c => c.sql).join(' AND ')})`)
-        } else if ('OR' in ops) {
-          const orClauses = (ops.OR as WhereClause[]).map(w => buildWhereClause(w, params))
-          conditions.push(`(${orClauses.map(c => c.sql).join(' OR ')})`)
+        let matchedRangeOrEq = false
+        if ('gte' in ops && ops.gte !== undefined) {
+          params.push(toBindParam(ops.gte))
+          conditions.push(`${key} >= ?${params.length}`)
+          matchedRangeOrEq = true
+        }
+        if ('lte' in ops && ops.lte !== undefined) {
+          params.push(toBindParam(ops.lte))
+          conditions.push(`${key} <= ?${params.length}`)
+          matchedRangeOrEq = true
+        }
+        if ('gt' in ops && ops.gt !== undefined) {
+          params.push(toBindParam(ops.gt))
+          conditions.push(`${key} > ?${params.length}`)
+          matchedRangeOrEq = true
+        }
+        if ('lt' in ops && ops.lt !== undefined) {
+          params.push(toBindParam(ops.lt))
+          conditions.push(`${key} < ?${params.length}`)
+          matchedRangeOrEq = true
+        }
+        if ('not' in ops && ops.not !== undefined) {
+          if (ops.not === null) {
+            conditions.push(`${key} IS NOT NULL`)
+          } else {
+            params.push(toBindParam(ops.not))
+            conditions.push(`${key} != ?${params.length}`)
+          }
+          matchedRangeOrEq = true
+        }
+        if ('equals' in ops && ops.equals !== undefined) {
+          if (ops.equals === null) {
+            conditions.push(`${key} IS NULL`)
+          } else {
+            params.push(toBindParam(ops.equals))
+            conditions.push(`${key} = ?${params.length}`)
+          }
+          matchedRangeOrEq = true
+        }
+
+        if (!matchedRangeOrEq) {
+          if ('AND' in ops && Array.isArray(ops.AND)) {
+            const sub = (ops.AND as WhereClause[])
+              .map((w) => buildWhereClause(w, params).sql)
+              .filter(Boolean)
+            if (sub.length > 0) conditions.push(`(${sub.join(' AND ')})`)
+          } else if ('OR' in ops && Array.isArray(ops.OR)) {
+            const sub = (ops.OR as WhereClause[])
+              .map((w) => buildWhereClause(w, params).sql)
+              .filter(Boolean)
+            if (sub.length > 0) conditions.push(`(${sub.join(' OR ')})`)
+          }
         }
       }
+    } else if (value === null) {
+      conditions.push(`${key} IS NULL`)
     } else {
-      if (value === null) {
-        conditions.push(`${key} IS NULL`)
-      } else {
-        params.push(value)
-        conditions.push(`${key} = ?${params.length}`)
-      }
+      params.push(toBindParam(value))
+      conditions.push(`${key} = ?${params.length}`)
     }
   }
 
@@ -135,14 +329,14 @@ function buildOrderByClause(orderBy: unknown): string {
   if (typeof orderBy === 'string') return `ORDER BY ${orderBy}`
 
   const orders = Array.isArray(orderBy) ? orderBy : [orderBy]
-  const clauses = orders.map((o: Record<string, unknown>) => {
-    const [field, dir] = Object.entries(o)[0] as [string, unknown]
-    return `${field} ${dir === 'desc' ? 'DESC' : 'ASC'}`
-  })
-  return `ORDER BY ${clauses.join(', ')}`
+  const clauses = orders
+    .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+    .map((o) => {
+      const [field, dir] = Object.entries(o)[0] as [string, unknown]
+      return `${field} ${dir === 'desc' ? 'DESC' : 'ASC'}`
+    })
+  return clauses.length > 0 ? `ORDER BY ${clauses.join(', ')}` : ''
 }
-
-// ── Model Adapter ──────────────────────────────────────────────
 
 type QueryOptions = {
   where?: WhereClause
@@ -176,40 +370,125 @@ type GroupByOptions = {
   take?: number
 }
 
-// Need access to tableName in applyIncludes - use a factory wrapper
 function createModelAdapter(tableName: string, d1: D1Database) {
-  const relTableMap: Record<string, string> = {
-    analytics: 'PropertyAnalytics',
+  const tableMeta = TABLE_META[tableName] ?? {
+    hasCreatedAt: true,
+    hasUpdatedAt: false,
+    booleans: [],
+  }
+  const tableRelations = RELATIONS[tableName] ?? {}
+
+  async function insertNestedRelation(
+    parentId: string,
+    relName: string,
+    nestedPayload: unknown,
+  ): Promise<void> {
+    const relSpec = tableRelations[relName]
+    if (!relSpec || relSpec.kind !== 'many') return
+    if (!nestedPayload || typeof nestedPayload !== 'object') return
+
+    const createPayload = (nestedPayload as { create?: unknown }).create
+    if (!createPayload) return
+
+    const items = Array.isArray(createPayload) ? createPayload : [createPayload]
+    const childAdapter = createModelAdapter(relSpec.table, d1)
+
+    for (const item of items) {
+      if (item && typeof item === 'object') {
+        await childAdapter.create({
+          data: {
+            ...(item as Record<string, unknown>),
+            [relSpec.fk]: parentId,
+          },
+        })
+      }
+    }
   }
 
   async function applyIncludes(
     row: Record<string, unknown>,
-    includes: Record<string, unknown>
+    includes: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
     const result = { ...row }
+    const parentId = row.id as string | undefined
+
     for (const [relationName, relOptions] of Object.entries(includes)) {
-      const relTable = relTableMap[relationName] || relationName
-      const fkColumn = `${tableName === 'Property' ? 'propertyId' : 'id'}`
-      const parentId = row.id as string
+      if (!relOptions) continue
+
+      if (relationName === '_count' && parentId) {
+        const countSelect =
+          typeof relOptions === 'object' && relOptions !== null && 'select' in relOptions
+            ? ((relOptions as { select?: Record<string, boolean> }).select ?? {})
+            : {}
+        const counts: Record<string, number> = {}
+        for (const [countRelName, enabled] of Object.entries(countSelect)) {
+          if (!enabled) continue
+          const spec = tableRelations[countRelName]
+          if (spec && spec.kind === 'many') {
+            const cntRow = await d1
+              .prepare(`SELECT COUNT(*) as count FROM ${spec.table} WHERE ${spec.fk} = ?1`)
+              .bind(parentId)
+              .first<{ count: number }>()
+            counts[countRelName] = Number(cntRow?.count || 0)
+          }
+        }
+        result._count = counts
+        continue
+      }
+
+      const spec = tableRelations[relationName]
+      const relOpts = (
+        typeof relOptions === 'object' && relOptions !== null ? relOptions : {}
+      ) as QueryOptions
+
+      if (spec?.kind === 'belongsTo') {
+        const fkVal = row[spec.localKey]
+        if (!fkVal) {
+          result[relationName] = null
+          continue
+        }
+        const targetRow = await d1
+          .prepare(`SELECT * FROM ${spec.table} WHERE id = ?1 LIMIT 1`)
+          .bind(toBindParam(fkVal))
+          .first<Record<string, unknown>>()
+        if (!targetRow) {
+          result[relationName] = null
+        } else {
+          const deserialized = deserializeRow<Record<string, unknown>>(targetRow, spec.table)
+          result[relationName] = pickSelectedColumns(deserialized, relOpts.select)
+        }
+        continue
+      }
+
       if (!parentId) continue
+      const targetTable = spec?.kind === 'many' ? spec.table : relationName
+      const fkColumn = spec?.kind === 'many' ? spec.fk : `${tableName === 'Property' ? 'propertyId' : 'id'}`
 
-      const relOpts = (typeof relOptions === 'object' && relOptions !== null ? relOptions : {}) as QueryOptions
       const params: unknown[] = [parentId]
-      let sql = `SELECT * FROM ${relTable} WHERE ${fkColumn} = ?1`
-
+      let sql = `SELECT * FROM ${targetTable} WHERE ${fkColumn} = ?1`
+      if (relOpts.where) {
+        const sub = buildWhereClause(relOpts.where, params)
+        if (sub.sql) sql += ` AND (${sub.sql})`
+      }
       if (relOpts.orderBy) sql += ' ' + buildOrderByClause(relOpts.orderBy)
       if (relOpts.take) sql += ` LIMIT ${relOpts.take}`
 
       const relResult = await d1.prepare(sql).bind(...params).all<D1Result>()
-      result[relationName] = (relResult.results || []).map(r => deserializeRow(r))
+      result[relationName] = (relResult.results || []).map((r) => {
+        const deserialized = deserializeRow<Record<string, unknown>>(r, targetTable)
+        return pickSelectedColumns(deserialized, relOpts.select)
+      })
     }
+
     return result
   }
 
   return {
-    async findMany<T extends Record<string, unknown> = Record<string, unknown>>(options: QueryOptions = {}): Promise<T[]> {
+    async findMany<T extends Record<string, unknown> = Record<string, unknown>>(
+      options: QueryOptions = {},
+    ): Promise<T[]> {
       const params: unknown[] = []
-      let sql = `SELECT `
+      let sql = 'SELECT '
 
       if (options.select) {
         const cols = Object.entries(options.select)
@@ -235,35 +514,48 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       if (options.skip) sql += ` OFFSET ${options.skip}`
 
       const result = await d1.prepare(sql).bind(...params).all<D1Result<T>>()
-      let rows = (result.results || []).map(r => deserializeRow<T>(r))
+      let rows = (result.results || []).map((r) => deserializeRow<T>(r, tableName))
 
       if (options.include) {
-        rows = await Promise.all(
-          rows.map(async (row) => applyIncludes(row as Record<string, unknown>, options.include!))
-        ) as T[]
+        rows = (await Promise.all(
+          rows.map((row) => applyIncludes(row as Record<string, unknown>, options.include!)),
+        )) as T[]
       }
 
       return rows
     },
 
-    async findFirst<T extends Record<string, unknown> = Record<string, unknown>>(options: QueryOptions = {}): Promise<T | null> {
+    async findFirst<T extends Record<string, unknown> = Record<string, unknown>>(
+      options: QueryOptions = {},
+    ): Promise<T | null> {
       const results = await this.findMany<T>({ ...options, take: 1 })
       return results[0] || null
     },
 
-    async findUnique<T extends Record<string, unknown> = Record<string, unknown>>(options: { where: WhereClause; include?: Record<string, unknown> }): Promise<T | null> {
+    async findUnique<T extends Record<string, unknown> = Record<string, unknown>>(options: {
+      where: WhereClause
+      select?: Record<string, boolean>
+      include?: Record<string, unknown>
+    }): Promise<T | null> {
       const params: unknown[] = []
-      let sql = `SELECT * FROM ${tableName} WHERE `
+      let selectCols = '*'
+      if (options.select) {
+        const cols = Object.entries(options.select)
+          .filter(([, v]) => v)
+          .map(([k]) => k)
+        if (cols.length > 0) selectCols = cols.join(', ')
+      }
 
+      let sql = `SELECT ${selectCols} FROM ${tableName} WHERE `
       const conditions: string[] = []
       for (const [key, value] of Object.entries(options.where)) {
-        params.push(value)
+        params.push(toBindParam(value))
         conditions.push(`${key} = ?${params.length}`)
       }
       sql += conditions.join(' AND ') + ' LIMIT 1'
 
       const result = await d1.prepare(sql).bind(...params).all<D1Result<T>>()
-      const rows = (result.results || []).map(r => deserializeRow<T>(r))
+      const rows = (result.results || []).map((r) => deserializeRow<T>(r, tableName))
       let row = rows[0] || null
 
       if (row && options.include) {
@@ -273,61 +565,123 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       return row
     },
 
-    async create<T extends Record<string, unknown> = Record<string, unknown>>(options: { data: Record<string, unknown> }): Promise<T> {
-      const keys = Object.keys(options.data)
-      const values = Object.values(options.data)
-      const id = crypto.randomUUID()
-      const createdAt = new Date().toISOString()
+    async create<T extends Record<string, unknown> = Record<string, unknown>>(options: {
+      data: Record<string, unknown>
+      include?: Record<string, unknown>
+      select?: Record<string, boolean>
+    }): Promise<T> {
+      const scalarEntries: Array<[string, unknown]> = []
+      const nestedEntries: Array<[string, unknown]> = []
 
-      // Add id and createdAt if not provided
+      for (const [key, value] of Object.entries(options.data)) {
+        if (key in tableRelations && typeof value === 'object' && value !== null && !(value instanceof Date)) {
+          nestedEntries.push([key, value])
+        } else if (value !== undefined) {
+          scalarEntries.push([key, value])
+        }
+      }
+
+      const keys = scalarEntries.map(([k]) => k)
+      const values = scalarEntries.map(([, v]) => toBindParam(v))
+      const id = (options.data.id as string | undefined) || crypto.randomUUID()
+      const nowIso = new Date().toISOString()
+
       if (!keys.includes('id')) {
         keys.push('id')
         values.push(id)
       }
-      if (!keys.includes('createdAt')) {
+      if (tableMeta.hasCreatedAt && !keys.includes('createdAt')) {
         keys.push('createdAt')
-        values.push(createdAt)
+        values.push(nowIso)
       }
-      if (!keys.includes('updatedAt')) {
+      if (tableMeta.hasUpdatedAt && !keys.includes('updatedAt')) {
         keys.push('updatedAt')
-        values.push(createdAt)
+        values.push(nowIso)
       }
 
       const placeholders = keys.map((_, i) => `?${i + 1}`)
-      const sql = `INSERT INTO ${tableName} (${keys.join(', ')}) VALUES (${placeholders.join(', ')})`
+      const sql = `INSERT INTO ${tableName} (${keys.map((k) => `"${k}"`).join(', ')}) VALUES (${placeholders.join(', ')})`
 
-      await d1.prepare(sql).bind(...values).run()
+      try {
+        await d1.prepare(sql).bind(...values).run()
+      } catch (error) {
+        normalizeDbError(error)
+      }
 
-      return { id, createdAt, ...options.data } as unknown as T
+      for (const [relName, payload] of nestedEntries) {
+        await insertNestedRelation(id, relName, payload)
+      }
+
+      const created = await this.findUnique<T>({
+        where: { id },
+        select: options.select,
+        include: options.include,
+      })
+
+      if (created) return created
+
+      const fallbackObj: Record<string, unknown> = { id }
+      keys.forEach((k, idx) => {
+        fallbackObj[k] = values[idx]
+      })
+      return deserializeRow<T>(fallbackObj, tableName)
     },
 
-    async update<T extends Record<string, unknown> = Record<string, unknown>>(options: { where: WhereClause; data: Record<string, unknown> }): Promise<T | null> {
-      const setKeys = Object.keys(options.data)
-      // D1 binds primitives only; Dates (e.g. readAt) go as ISO text,
-      // matching how create() callers store timestamps.
-      const setValues = Object.values(options.data).map((value) =>
-        value instanceof Date ? value.toISOString() : value,
-      )
+    async update<T extends Record<string, unknown> = Record<string, unknown>>(options: {
+      where: WhereClause
+      data: Record<string, unknown>
+      include?: Record<string, unknown>
+      select?: Record<string, boolean>
+    }): Promise<T | null> {
+      const setKeys: string[] = []
+      const setValues: unknown[] = []
+      const nestedEntries: Array<[string, unknown]> = []
 
-      // Add updatedAt
-      const updatedAt = new Date().toISOString()
-      setKeys.push('updatedAt')
-      setValues.push(updatedAt)
-
-      const params: unknown[] = [...setValues]
-      let sql = `UPDATE ${tableName} SET `
-      sql += setKeys.map((k, i) => `${k} = ?${i + 1}`).join(', ')
-
-      const conditions: string[] = []
-      for (const [key, value] of Object.entries(options.where)) {
-        params.push(value)
-        conditions.push(`${key} = ?${params.length}`)
+      for (const [key, value] of Object.entries(options.data)) {
+        if (key in tableRelations && typeof value === 'object' && value !== null && !(value instanceof Date)) {
+          nestedEntries.push([key, value])
+        } else if (value !== undefined) {
+          setKeys.push(key)
+          setValues.push(toBindParam(value))
+        }
       }
-      sql += ` WHERE ${conditions.join(' AND ')}`
 
-      await d1.prepare(sql).bind(...params).run()
+      if (tableMeta.hasUpdatedAt && !setKeys.includes('updatedAt')) {
+        setKeys.push('updatedAt')
+        setValues.push(new Date().toISOString())
+      }
 
-      return this.findUnique<T>(options)
+      if (setKeys.length > 0) {
+        const params: unknown[] = [...setValues]
+        let sql = `UPDATE ${tableName} SET `
+        sql += setKeys.map((k, i) => `"${k}" = ?${i + 1}`).join(', ')
+
+        const conditions: string[] = []
+        for (const [key, value] of Object.entries(options.where)) {
+          params.push(toBindParam(value))
+          conditions.push(`${key} = ?${params.length}`)
+        }
+        sql += ` WHERE ${conditions.join(' AND ')}`
+
+        try {
+          await d1.prepare(sql).bind(...params).run()
+        } catch (error) {
+          normalizeDbError(error)
+        }
+      }
+
+      const targetId = typeof options.where.id === 'string' ? options.where.id : undefined
+      if (targetId && nestedEntries.length > 0) {
+        for (const [relName, payload] of nestedEntries) {
+          await insertNestedRelation(targetId, relName, payload)
+        }
+      }
+
+      return this.findUnique<T>({
+        where: options.where,
+        select: options.select,
+        include: options.include,
+      })
     },
 
     async delete(options: { where: WhereClause }): Promise<void> {
@@ -336,30 +690,32 @@ function createModelAdapter(tableName: string, d1: D1Database) {
 
       const conditions: string[] = []
       for (const [key, value] of Object.entries(options.where)) {
-        params.push(value)
+        params.push(toBindParam(value))
         conditions.push(`${key} = ?${params.length}`)
       }
       sql += conditions.join(' AND ')
 
+      if (tableName === 'Lead' && typeof options.where.id === 'string') {
+        await d1.prepare('DELETE FROM LeadActivity WHERE leadId = ?1').bind(options.where.id).run()
+      }
+
       await d1.prepare(sql).bind(...params).run()
     },
 
-    // Phase 37: mark-all-read needs one unbounded update with a real
-    // affected count (Prisma updateMany shape), not a capped loop.
     async updateMany(options: {
       where?: WhereClause
       data: Record<string, unknown>
     }): Promise<{ count: number }> {
       const setKeys = Object.keys(options.data)
-      const setValues = Object.values(options.data).map((value) =>
-        value instanceof Date ? value.toISOString() : value,
-      )
-      setKeys.push('updatedAt')
-      setValues.push(new Date().toISOString())
+      const setValues = Object.values(options.data).map(toBindParam)
+      if (TABLE_META[tableName]?.hasUpdatedAt && !setKeys.includes('updatedAt')) {
+        setKeys.push('updatedAt')
+        setValues.push(new Date().toISOString())
+      }
 
       const params: unknown[] = [...setValues]
       let sql = `UPDATE ${tableName} SET `
-      sql += setKeys.map((k, i) => `${k} = ?${i + 1}`).join(', ')
+      sql += setKeys.map((k, i) => `"${k}" = ?${i + 1}`).join(', ')
 
       if (options.where) {
         const { sql: whereSql } = buildWhereClause(options.where, params)
@@ -372,6 +728,17 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       return { count: result?.meta?.changes ?? 0 }
     },
 
+    async deleteMany(options: { where?: WhereClause } = {}): Promise<{ count: number }> {
+      const params: unknown[] = []
+      let sql = `DELETE FROM ${tableName}`
+      if (options.where) {
+        const { sql: whereSql } = buildWhereClause(options.where, params)
+        if (whereSql) sql += ` WHERE ${whereSql}`
+      }
+      await d1.prepare(sql).bind(...params).run()
+      return { count: 0 }
+    },
+
     async count(options: { where?: WhereClause } = {}): Promise<number> {
       const params: unknown[] = []
       let sql = `SELECT COUNT(*) as count FROM ${tableName}`
@@ -382,7 +749,7 @@ function createModelAdapter(tableName: string, d1: D1Database) {
       }
 
       const result = await d1.prepare(sql).bind(...params).first<{ count: number }>()
-      return result?.count || 0
+      return Number(result?.count || 0)
     },
 
     async aggregate(options: AggregateOptions): Promise<Record<string, unknown>> {
@@ -428,13 +795,12 @@ function createModelAdapter(tableName: string, d1: D1Database) {
 
       const result = await d1.prepare(sql).bind(...params).first<Record<string, unknown>>()
 
-      // Transform to Prisma-compatible format
       const output: Record<string, unknown> = {}
       if (options._avg) {
         output._avg = {}
         for (const field of Object.keys(options._avg)) {
           const val = result?.[`_avg_${field}`]
-          ;(output._avg as Record<string, unknown>)[field] = val !== null ? Number(val) : null
+          ;(output._avg as Record<string, unknown>)[field] = val != null ? Number(val) : null
         }
       }
       if (options._count) {
@@ -451,21 +817,21 @@ function createModelAdapter(tableName: string, d1: D1Database) {
         output._min = {}
         for (const field of Object.keys(options._min)) {
           const val = result?.[`_min_${field}`]
-          ;(output._min as Record<string, unknown>)[field] = val !== null ? Number(val) : null
+          ;(output._min as Record<string, unknown>)[field] = val != null ? Number(val) : null
         }
       }
       if (options._max) {
         output._max = {}
         for (const field of Object.keys(options._max)) {
           const val = result?.[`_max_${field}`]
-          ;(output._max as Record<string, unknown>)[field] = val !== null ? Number(val) : null
+          ;(output._max as Record<string, unknown>)[field] = val != null ? Number(val) : null
         }
       }
       if (options._sum) {
         output._sum = {}
         for (const field of Object.keys(options._sum)) {
           const val = result?.[`_sum_${field}`]
-          ;(output._sum as Record<string, unknown>)[field] = val !== null ? Number(val) : null
+          ;(output._sum as Record<string, unknown>)[field] = val != null ? Number(val) : null
         }
       }
 
@@ -528,47 +894,42 @@ function createModelAdapter(tableName: string, d1: D1Database) {
 
       const result = await d1.prepare(sql).bind(...params).all<D1Result>()
 
-      return (result.results || []).map(row => {
-        const output: Record<string, unknown> = {}
-        for (const [key, value] of Object.entries(row)) {
-          output[key] = typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)
-            ? Number(value)
-            : value
-        }
-        return output
-      })
+      return (result.results || []).map((row) => deserializeRow<Record<string, unknown>>(row, tableName))
     },
   }
 }
-
-// ── Main D1 Client ─────────────────────────────────────────────
 
 export function createD1Client(d1: D1Database) {
   return {
     property: createModelAdapter('Property', d1),
-    contactSubmission: createModelAdapter('ContactSubmission', d1),
+    propertyAnalytics: createModelAdapter('PropertyAnalytics', d1),
     marketData: createModelAdapter('MarketData', d1),
+    zone: createModelAdapter('Zone', d1),
+    contactSubmission: createModelAdapter('ContactSubmission', d1),
     newsletterSubscription: createModelAdapter('NewsletterSubscription', d1),
     priceAlert: createModelAdapter('PriceAlert', d1),
-    alertNotification: createModelAdapter('AlertNotification', d1),
-    notificationLog: createModelAdapter('NotificationLog', d1),
     vizionare: createModelAdapter('Vizionare', d1),
-    zone: createModelAdapter('Zone', d1),
     user: createModelAdapter('User', d1),
     userProfile: createModelAdapter('UserProfile', d1),
-    propertyAnalytics: createModelAdapter('PropertyAnalytics', d1),
-    // Raw query access
-    $queryRaw: async <T extends Record<string, unknown> = Record<string, unknown>>(sql: string, ...params: unknown[]): Promise<T[]> => {
-      const result = await d1.prepare(sql).bind(...params).all<D1Result<T>>()
-      return (result.results || []).map(r => deserializeRow<T>(r))
+    post: createModelAdapter('Post', d1),
+    staffMember: createModelAdapter('StaffMember', d1),
+    lead: createModelAdapter('Lead', d1),
+    leadActivity: createModelAdapter('LeadActivity', d1),
+    offer: createModelAdapter('Offer', d1),
+    alertNotification: createModelAdapter('AlertNotification', d1),
+    notificationLog: createModelAdapter('NotificationLog', d1),
+    $queryRaw: async <T extends Record<string, unknown> = Record<string, unknown>>(
+      sql: string,
+      ...params: unknown[]
+    ): Promise<T[]> => {
+      const result = await d1.prepare(sql).bind(...params.map(toBindParam)).all<D1Result<T>>()
+      return (result.results || []).map((r) => deserializeRow<T>(r))
     },
     $executeRaw: async (sql: string, ...params: unknown[]): Promise<void> => {
-      await d1.prepare(sql).bind(...params).run()
+      await d1.prepare(sql).bind(...params.map(toBindParam)).run()
     },
   }
 }
-
-// ── D1 Schema SQL ──────────────────────────────────────────────
 
 export const D1_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS User (
@@ -674,6 +1035,7 @@ CREATE TABLE IF NOT EXISTS NewsletterSubscription (
 CREATE TABLE IF NOT EXISTS PriceAlert (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
+  userId TEXT,
   zone TEXT,
   propertyType TEXT,
   minPrice REAL,
@@ -715,20 +1077,72 @@ CREATE TABLE IF NOT EXISTS UserProfile (
   updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS AlertNotification (
+CREATE TABLE IF NOT EXISTS StaffMember (
   id TEXT PRIMARY KEY,
+  userId TEXT UNIQUE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT,
+  role TEXT NOT NULL DEFAULT 'AGENT',
+  isActive INTEGER NOT NULL DEFAULT 1,
+  avatarUrl TEXT,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS Lead (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL DEFAULT 'website',
+  status TEXT NOT NULL DEFAULT 'NEW',
+  priority TEXT NOT NULL DEFAULT 'NORMAL',
+  name TEXT NOT NULL,
   email TEXT NOT NULL,
-  userId TEXT,
-  alertId TEXT NOT NULL,
+  phone TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  budgetMin REAL,
+  budgetMax REAL,
+  preferredZones TEXT NOT NULL DEFAULT '[]',
+  preferredTypes TEXT NOT NULL DEFAULT '[]',
+  transaction TEXT,
+  propertyId TEXT,
+  assignedToId TEXT,
+  clientUserId TEXT,
+  lostReason TEXT,
+  nextFollowUpAt TEXT,
+  lastContactedAt TEXT,
+  createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+  updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS LeadActivity (
+  id TEXT PRIMARY KEY,
+  leadId TEXT NOT NULL,
+  actorId TEXT,
+  actorName TEXT,
+  type TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  metadata TEXT NOT NULL DEFAULT '{}',
+  createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS Offer (
+  id TEXT PRIMARY KEY,
   propertyId TEXT NOT NULL,
-  propertySlug TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  title TEXT NOT NULL,
-  message TEXT NOT NULL,
-  dedupeKey TEXT NOT NULL UNIQUE,
-  emailStatus TEXT NOT NULL DEFAULT 'PENDING',
-  emailError TEXT,
-  readAt TEXT,
+  leadId TEXT,
+  buyerUserId TEXT,
+  buyerName TEXT NOT NULL,
+  buyerEmail TEXT NOT NULL,
+  buyerPhone TEXT,
+  agentId TEXT,
+  status TEXT NOT NULL DEFAULT 'SUBMITTED',
+  amount REAL NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  message TEXT NOT NULL DEFAULT '',
+  conditions TEXT NOT NULL DEFAULT '',
+  validUntil TEXT,
+  parentOfferId TEXT,
+  respondedAt TEXT,
+  responseNote TEXT,
   createdAt TEXT NOT NULL DEFAULT (datetime('now')),
   updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -744,12 +1158,9 @@ CREATE TABLE IF NOT EXISTS NotificationLog (
   error TEXT,
   metadata TEXT NOT NULL DEFAULT '{}',
   createdAt TEXT NOT NULL DEFAULT (datetime('now')),
-  updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
   sentAt TEXT
 );
 
-CREATE INDEX IF NOT EXISTS idx_alertNotification_email ON AlertNotification(email, createdAt);
-CREATE INDEX IF NOT EXISTS idx_alertNotification_alert ON AlertNotification(alertId);
 CREATE INDEX IF NOT EXISTS idx_property_zone ON Property(zone);
 CREATE INDEX IF NOT EXISTS idx_property_type ON Property(type);
 CREATE INDEX IF NOT EXISTS idx_property_transaction ON Property(transaction);
@@ -761,4 +1172,9 @@ CREATE INDEX IF NOT EXISTS idx_vizionare_userId ON Vizionare(userId);
 CREATE INDEX IF NOT EXISTS idx_vizionare_status ON Vizionare(status);
 CREATE INDEX IF NOT EXISTS idx_priceAlert_email ON PriceAlert(email);
 CREATE INDEX IF NOT EXISTS idx_newsletter_email ON NewsletterSubscription(email);
+CREATE INDEX IF NOT EXISTS idx_lead_status ON Lead(status);
+CREATE INDEX IF NOT EXISTS idx_lead_assignedToId ON Lead(assignedToId);
+CREATE INDEX IF NOT EXISTS idx_leadActivity_leadId ON LeadActivity(leadId);
+CREATE INDEX IF NOT EXISTS idx_offer_propertyId ON Offer(propertyId);
+CREATE INDEX IF NOT EXISTS idx_offer_leadId ON Offer(leadId);
 `

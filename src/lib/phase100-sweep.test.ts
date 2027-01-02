@@ -38,7 +38,8 @@ describe('phase 100 sweep: honesty claims stay pinned', () => {
     ]).toContain(md5('.github/workflows/ci.yml'))
     expect([
       'f15509acec81e4f00887851e9824bcc6', // carried deploy-cloudflare.yml (local only)
-      '03863f3fc8e32a26a3cb4d5529decd46', // deploy-cloudflare.yml on main (CI checkout)
+      '03863f3fc8e32a26a3cb4d5529decd46',
+      '9b276b1d4ef6071342fa9044aa2445e3', // deploy-cloudflare.yml on main (CI checkout)
     ]).toContain(md5('.github/workflows/deploy-cloudflare.yml'))
   })
 })

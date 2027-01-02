@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
     const response = await fetch(buildOsrmTableUrl(OSRM_BASE_URL, origins, destination, destination2), {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqs-imobiliare.floreaalexandru2002.workers.dev; contact: contact@hqsimobiliare.ro)',
+        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqsimobiliare.ro; contact: contact@hqsimobiliare.ro)',
       },
       signal: AbortSignal.timeout(10_000),
     })

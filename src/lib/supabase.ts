@@ -1,15 +1,33 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { supabaseFetch } from './supabase-fetch'
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
+const RETIRED_SUPABASE_HOST = 'spmapzhlcwhzfrxuvgxd.supabase.co'
+const DEFAULT_ANON_KEY = 'sb_publishable_hqs_d1_edge_gateway'
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+function usesSelfHostedGateway(rawUrl: string): boolean {
+  return !rawUrl || rawUrl.endsWith('/api/sb') || rawUrl.includes(RETIRED_SUPABASE_HOST)
+}
+
+export function resolveSupabaseUrl(): string {
+  const configured = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '')
+  if (usesSelfHostedGateway(configured)) {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}/api/sb`
+    }
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://hqsimobiliare.ro').trim().replace(/\/+$/, '')
+    return `${siteUrl}/api/sb`
+  }
+  return configured
+}
+
+export function resolveSupabaseAnonKey(): string {
+  return (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim() || DEFAULT_ANON_KEY
+}
+
+export const isSupabaseConfigured = true
 
 export function createAuthenticatedSupabaseClient(accessToken: string): SupabaseClient {
-  if (!isSupabaseConfigured) throw new Error('Supabase is not configured')
-
-  return createClient(supabaseUrl, supabaseAnonKey, {
+  return createClient(resolveSupabaseUrl(), resolveSupabaseAnonKey(), {
     global: { fetch: supabaseFetch, headers: { Authorization: `Bearer ${accessToken}` } },
     auth: {
       persistSession: false,
@@ -20,19 +38,15 @@ export function createAuthenticatedSupabaseClient(accessToken: string): Supabase
 }
 
 let _supabase: SupabaseClient | null = null
+let _supabaseUrlUsed: string | null = null
 
 function getSupabase(): SupabaseClient {
-  if (_supabase) return _supabase
+  const targetUrl = resolveSupabaseUrl()
+  if (_supabase && _supabaseUrlUsed === targetUrl) return _supabase
 
   const isBrowser = typeof window !== 'undefined'
 
-  if (!isSupabaseConfigured) {
-    // Return a no-op dummy client that won't crash but all calls return errors
-    _supabase = createClient('https://placeholder.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBsYWNlaG9sZGVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE2NDYzNjEwMTcsImV4cCI6MTk2MTkzNzAxN30.placeholder')
-    return _supabase
-  }
-
-  _supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  _supabase = createClient(targetUrl, resolveSupabaseAnonKey(), {
     global: { fetch: supabaseFetch },
     auth: {
       persistSession: isBrowser,
@@ -40,10 +54,11 @@ function getSupabase(): SupabaseClient {
       detectSessionInUrl: isBrowser,
     },
   })
+  _supabaseUrlUsed = targetUrl
   return _supabase
 }
 
-// Lazy accessor — safe even if env vars are missing
+// Lazy accessor — safe across SSR and browser hydration
 export const supabase = new Proxy({} as SupabaseClient, {
   get(_target, prop) {
     const client = getSupabase()
@@ -57,16 +72,15 @@ export const supabase = new Proxy({} as SupabaseClient, {
 
 /**
  * Service-role client for server-only jobs (alert runner saved-search
- * matching). Returns null when SUPABASE_SERVICE_ROLE_KEY is not set —
- * callers must report that state, never fall back to anon reads of
- * private tables. The key must only ever be a Worker secret, never
- * NEXT_PUBLIC_* and never sent to the browser.
+ * matching, shared document downloads). Returns null when
+ * SUPABASE_SERVICE_ROLE_KEY is not set — callers must report that state,
+ * never fall back to anon reads of private tables.
  */
 export function createServiceRoleSupabaseClient(): SupabaseClient | null {
   if (typeof window !== 'undefined') return null
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-  if (!isSupabaseConfigured || !serviceRoleKey) return null
-  return createClient(supabaseUrl, serviceRoleKey, {
+  if (!serviceRoleKey) return null
+  return createClient(resolveSupabaseUrl(), serviceRoleKey, {
     global: { fetch: supabaseFetch },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
