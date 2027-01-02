@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type SetStateAction } from 'react'
 import { useTheme } from 'next-themes'
-import { ArrowRight, Bell, Check, Download, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
+import { Bell, Check, Download, Loader2, Monitor, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,7 +16,6 @@ import { PageState } from '@/components/ui/page-state'
 import { useAuth, type AccountProfile } from '@/contexts/auth-context'
 import { useAppStore } from '@/store/use-app-store'
 import { ACCOUNT_ROLE_DEFINITIONS } from '@/lib/account-roles'
-import { getAccountMenuItems } from '@/lib/navigation-config'
 import { cn } from '@/lib/utils'
 import { changedProfileFields, normalizeProfileDraft, rebaseProfileDraft, type ProfileDraft } from '@/lib/profile-draft'
 
@@ -79,7 +78,6 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const roleDefinition = ACCOUNT_ROLE_DEFINITIONS[profile.role]
   const professional = profile.role === 'OWNER' || profile.role === 'AGENT'
-  const navigation = getAccountMenuItems(profile.role).filter(item => item.page !== 'profil')
   const nextRole = profile.role === 'CLIENT' ? 'OWNER' : 'CLIENT'
   const nextRoleLabel = ACCOUNT_ROLE_DEFINITIONS[nextRole].label
 
@@ -295,12 +293,6 @@ function ProfileSettings({ profile, active }: { profile: AccountProfile; active:
           </form>
         </div>
 
-        <details className="min-w-0 border-t" aria-labelledby="profile-navigation-title">
-          <summary id="profile-navigation-title" className="min-h-12 cursor-pointer scroll-mt-36 py-4 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">Paginile contului</summary>
-          <nav aria-label="Navigare din profil" className="mt-4 divide-y">{navigation.map(item => <button key={item.page} type="button" onClick={() => navigateTo(item.page)} className="flex min-h-16 w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-            <item.icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.description}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          </button>)}</nav>
-        </details>
         <div className="flex justify-end"><Button type="button" variant="ghost" className="min-h-11" onClick={() => navigateTo('profil')}>Înapoi sus</Button></div>
       </div>
 

@@ -75,9 +75,11 @@ describe('DashboardPage visual flow hub & admin-only platform map', () => {
     expect(container.textContent).toContain('Spațiu Client')
     expect(container.textContent).toContain('Pasul recomandat acum')
     expect(container.textContent).toContain('Transformă o favorită într-o vizionare')
-    expect(container.textContent).toContain('Oferte & Negociere')
-    expect(container.textContent).toContain('Acte & Semnare')
-    expect(container.textContent).toContain('120 monede')
+    expect(container.textContent).toContain('Vizionări')
+    expect(container.textContent).toContain('Oferte')
+    expect(container.textContent).toContain('Acte')
+    expect(container.textContent).not.toContain('HQS Monede')
+    expect(container.textContent).not.toContain('Toate instrumentele contului tău')
 
     // Platform map button MUST NOT be visible to CLIENT
     expect(container.textContent).not.toContain('Harta completă a platformei')

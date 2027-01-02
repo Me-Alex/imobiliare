@@ -48,9 +48,8 @@ async function openProfile(page: Page, role = 'CLIENT') {
 }
 
 async function openProfileNavigation(page: Page) {
-  const summary = page.locator('#profile-navigation-title')
-  if (!await summary.evaluate(element => (element.parentElement as HTMLDetailsElement).open)) await summary.click()
-  return page.getByRole('navigation', { name: 'Navigare din profil', exact: true })
+  await page.getByRole('button', { name: 'Meniu utilizator', exact: true }).click()
+  return page.getByRole('menu')
 }
 
 async function logout(page: Page) {
@@ -65,25 +64,23 @@ for (const role of Object.keys(destinations)) {
     test.setTimeout(180_000)
     const mock = await openProfile(page, role)
     const navigation = await openProfileNavigation(page)
-    await expect(navigation.getByRole('button')).toHaveCount(destinations[role].length)
-    for (const [index, destination] of destinations[role].entries()) {
-      await navigation.getByRole('button').nth(index).click()
+    await expect(navigation.locator('[data-page]')).toHaveCount(destinations[role].length + 1)
+    for (const destination of destinations[role]) {
+      await openProfileNavigation(page)
+      await page.getByRole('menu').locator(`[data-page="${destination}"]`).click()
       await expect(page).toHaveURL(new RegExp(`page=${destination}(?:&|$)`))
       await expect(page.locator('[data-profile-workspace]')).toBeHidden()
       await page.goBack()
       await expect(page.getByRole('heading', { name: 'Profilul meu', exact: true })).toBeVisible()
     }
     if (role === 'CLIENT' && process.env.PROFILE_CAPTURE) {
-      await page.locator('#profile-navigation-title').click()
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: width === 320 ? 568 : 900 })
         await page.evaluate(() => window.scrollTo(0, 0))
         await page.screenshot({ path: `tool-results/profile-${width}.png`, fullPage: true, animations: 'disabled' })
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       }
-      await openProfileNavigation(page)
-      await expect(page.locator('#profile-navigation-title')).toBeFocused()
-      await expect(page.locator('#profile-navigation-title')).toBeInViewport()
+      await expect(page.getByRole('button', { name: 'Meniu utilizator', exact: true })).toBeVisible()
     }
     expect(mock.writes).toEqual([])
     await logout(page)
@@ -112,8 +109,8 @@ test('profile tabs, unsaved changes, theme, and account actions are understandab
   await expect(page.locator('html')).not.toHaveClass(/dark/)
   await page.getByRole('tab', { name: 'Date personale', exact: true }).click()
   await expect(name).toHaveValue(`${original} test`)
-  const navigation = await openProfileNavigation(page)
-  await navigation.getByRole('button').first().click()
+  await openProfileNavigation(page)
+  await page.getByRole('menu').locator('[data-page="dashboard"]').click()
   await expect(page).toHaveURL(/page=dashboard/)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.goBack()
@@ -137,14 +134,14 @@ test('profile edits survive menus, history, failure and navigation during a pend
   const marker = 'Ciorna pentru verificare'
   const save = page.getByRole('button', { name: 'Salvează modificările', exact: true })
   await bio.fill(`  ${marker}  `)
-  await page.getByRole('navigation', { name: 'Acces rapid în cont' }).getByRole('button', { name: 'Dosare', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Acces rapid în cont' }).getByRole('button', { name: 'Parcursul meu', exact: true }).click()
   await expect(page).toHaveURL(/page=dashboard/)
   await expect(page.locator('[data-profile-workspace]')).toHaveAttribute('inert', '')
   await expect(bio).toBeHidden()
   await page.goBack()
   await expect(bio).toHaveValue(`  ${marker}  `)
-  await page.getByRole('button', { name: 'Deschide meniul contului', exact: true }).click()
-  await page.locator('button[data-page="documente"]').click()
+  await page.getByRole('button', { name: 'Meniu utilizator', exact: true }).click()
+  await page.getByRole('menu').locator('[data-page="documente"]').click()
   await expect(page).toHaveURL(/page=documente/)
   await page.goBack()
   await expect(bio).toHaveValue(`  ${marker}  `)
@@ -174,7 +171,7 @@ test('profile edits survive menus, history, failure and navigation during a pend
   await save.click()
   await expect(save).toBeDisabled()
   await expect.poll(() => mock.writes.length).toBe(2)
-  await page.getByRole('navigation', { name: 'Acces rapid în cont' }).getByRole('button', { name: 'Dosare', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Acces rapid în cont' }).getByRole('button', { name: 'Parcursul meu', exact: true }).click()
   await page.goBack()
   await expect(save).toBeDisabled()
   release()
@@ -199,7 +196,8 @@ test('mocked account type changes update navigation and can be reversed', async 
   await page.getByRole('button', { name: 'Confirmă contul Proprietar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tip de cont: Proprietar', exact: true })).toBeVisible()
   const navigation = await openProfileNavigation(page)
-  await expect(navigation.getByRole('button', { name: /Proprietățile mele/ })).toBeVisible()
+  await expect(navigation.locator('[data-page="proprietatile-mele"]')).toBeVisible()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Schimbă în Client', exact: true }).click()
   await page.getByRole('button', { name: 'Confirmă contul Client', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Tip de cont: Client', exact: true })).toBeVisible()

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
-  CheckCircle2,
   FolderKanban,
   GitBranch,
   Search,
@@ -25,7 +24,6 @@ import {
 } from '@/lib/account-guidance'
 import { getAccountCases, groupAccountCases, type AccountCase } from '@/lib/account-cases'
 import { openDealRoomForViewing, selectDealRoom } from '@/lib/document-navigation'
-import { getAccountMenuItems } from '@/lib/navigation-config'
 import { fetchDealRooms, type DealRoom } from '@/lib/transaction-workspace'
 import { cn } from '@/lib/utils'
 import { listViewings } from '@/lib/viewing-documents'
@@ -45,7 +43,6 @@ export function DashboardPage() {
   const { user, profile, loading: authLoading } = useAuth()
   const navigateTo = useAppStore((state) => state.navigateTo)
   const favoritesCount = useAppStore((state) => state.favorites.length)
-  const coinBalance = useAppStore((state) => state.balance)
 
   const [viewings, setViewings] = useState<Vizionare[]>([])
   const [rooms, setRooms] = useState<DealRoom[]>([])
@@ -144,7 +141,6 @@ export function DashboardPage() {
   const roleDef = ACCOUNT_ROLE_DEFINITIONS[profile.role]
   const processSteps = getAccountProcessSteps(profile.role, snapshot)
   const guidance = getAccountGuidance(profile.role, snapshot)
-  const toolCards = getAccountMenuItems(profile.role).filter((item) => item.page !== 'dashboard')
 
   const cases = getAccountCases(viewings, rooms, profile.role, user.id)
   const matches = (item: AccountCase) =>
@@ -170,22 +166,6 @@ export function DashboardPage() {
         : profile.role === 'AGENT'
           ? { page: 'crm' as PageKey, label: 'Clienți & Solicitări' }
           : { page: 'admin' as PageKey, label: 'Panou administrare' }
-
-  const getBadgeForTool = (page: PageKey): string | null => {
-    if (page === 'vizionarile-mele' && snapshot.activeViewings > 0) {
-      return `${snapshot.activeViewings} active`
-    }
-    if (page === 'deal-room' && snapshot.activeDeals > 0) {
-      return `${snapshot.activeDeals} în lucru`
-    }
-    if (page === 'documente' && snapshot.openRequirements > 0) {
-      return `${snapshot.openRequirements} de rezolvat`
-    }
-    if (page === 'monede' && coinBalance > 0) {
-      return `${coinBalance} monede`
-    }
-    return null
-  }
 
   const renderCase = (item: AccountCase, showTitle = true) => (
     <button
@@ -243,7 +223,7 @@ export function DashboardPage() {
               Parcursul meu pe HQS Imobiliare
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {roleDef.description} Urmează pașii de mai jos în ordine sau intră direct în secțiunea dorită.
+              {roleDef.description} Urmează pașii de mai jos în ordine. Restul secțiunilor sunt în meniul contului.
             </p>
           </div>
 
@@ -498,54 +478,6 @@ export function DashboardPage() {
               )}
             </>
           )}
-        </section>
-
-        {/* 4. All Role Tools Explained Clearly */}
-        <section aria-label="Toate secțiunile contului tău" className="space-y-3">
-          <div>
-            <h2 className="text-lg font-bold tracking-tight">
-              Toate instrumentele contului tău
-            </h2>
-            <p className="text-xs text-muted-foreground sm:text-sm">
-              Fiecare buton explicat pe înțelesul tuturor — intră direct unde ai nevoie
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {toolCards.map((tool) => {
-              const ToolIcon = tool.icon
-              const countBadge = getBadgeForTool(tool.page)
-              return (
-                <button
-                  key={tool.page}
-                  type="button"
-                  onClick={() => navigateTo(tool.page)}
-                  className="group flex items-start gap-3.5 rounded-2xl border border-border/75 bg-card p-4 text-left shadow-2xs transition-all hover:border-primary/40 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                    <ToolIcon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-foreground group-hover:text-primary">
-                        {tool.label}
-                      </span>
-                      {countBadge ? (
-                        <Badge variant="secondary" className="shrink-0 text-[11px]">
-                          {countBadge}
-                        </Badge>
-                      ) : (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40 group-hover:text-primary" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="mt-1 block text-xs leading-snug text-muted-foreground">
-                      {tool.description}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
         </section>
       </PageContainer>
     </PageShell>

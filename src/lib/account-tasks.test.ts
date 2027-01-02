@@ -23,10 +23,10 @@ it('does not duplicate a visit as a transaction task before negotiation', () => 
   expect(getAccountTasks([visit()], [room], 'AGENT', 'agent')).toHaveLength(1)
 })
 for (const role of ['CLIENT', 'OWNER', 'AGENT', 'ADMIN'] as AccountRole[]) {
-  it(`keeps ${role} navigation to five primary destinations without losing tools`, () => {
+  it(`keeps ${role} navigation grouped without losing tools`, () => {
     const groups = getAccountNavigationGroups(role)
-    expect(groups[0].items.length).toBeLessThanOrEqual(5)
     expect(groups.flatMap(group => group.items.map(item => item.page)).sort()).toEqual(getAccountMenuItems(role).map(item => item.page).sort())
+    expect(getAccountMenuItems(role).some(item => item.page === 'monede')).toBe(true)
   })
 }
 

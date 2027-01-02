@@ -9,7 +9,6 @@ import {
   Bookmark,
   Building2,
   ChevronDown,
-  CircleDollarSign,
   GitBranch,
   Heart,
   LogIn,
@@ -118,7 +117,7 @@ export function SiteHeader({
   }, [])
 
   const { setTheme, resolvedTheme } = useTheme()
-  const { favorites, currentPage, navigateTo, balance: coinBalance } = useAppStore()
+  const { favorites, currentPage, navigateTo } = useAppStore()
   const { user, profile, signOut } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [platformMapOpen, setPlatformMapOpen] = useState(false)
@@ -352,19 +351,6 @@ export function SiteHeader({
               </Button>
             )}
 
-            {/* HQS Monede Balance Pill */}
-            {user && coinBalance > 0 && (
-              <button
-                type="button"
-                onClick={() => navigateTo('monede')}
-                aria-label={`HQS Monede: ${coinBalance}`}
-                className="hidden sm:inline-flex h-8.5 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/[0.07] px-2.5 text-xs font-semibold tabular-nums text-primary transition-colors hover:bg-primary/15"
-              >
-                <CircleDollarSign className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{coinBalance}</span>
-              </button>
-            )}
-
             {/* Favorites */}
             <Button
               variant="ghost"
@@ -499,7 +485,8 @@ export function SiteHeader({
                     const Icon = item.icon
                     return (
                       <DropdownMenuItem
-                        key={item.page}
+                        key={`${item.page}-${item.label}`}
+                        data-page={item.page}
                         onClick={() => navigateTo(item.page)}
                         className={cn(
                           'gap-2.5 rounded-xl py-2',
@@ -769,8 +756,9 @@ export function SiteHeader({
                       const Icon = item.icon
                       return (
                         <button
-                          key={item.page}
+                          key={`${item.page}-${item.label}`}
                           type="button"
+                          data-page={item.page}
                           className={cn(
                             'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-foreground',
                             currentPage === item.page
