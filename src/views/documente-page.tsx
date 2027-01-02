@@ -622,19 +622,27 @@ export function DocumentePage() {
       <PageContainer width="default" className="py-8">
         <PageHero
           variant="simple"
-          title="Documente"
-          description={choosingDossier || !selectedViewing ? 'Alege dosarul în care vrei să lucrezi.' : undefined}
+          title="Dosarul meu"
+          description="Toți pașii tranzacției într-un singur loc: completezi direct în document și semnezi electronic."
           showBackButton
-          onBack={() => choosingDossier || !selectedViewing ? returnToWorkflow(navigateTo, 'dashboard') : chooseDossier(null)}
-          backLabel={choosingDossier || !selectedViewing ? 'Înapoi la cont' : 'Toate dosarele'}
+          onBack={() => returnToWorkflow(navigateTo, 'dashboard')}
+          backLabel="Înapoi la cont"
         />
 
         <InteractiveDocumentStudio
           accessToken={session?.access_token ?? null}
           profile={profile}
+          viewings={viewings}
           selectedViewing={selectedViewing}
+          onSelectViewing={(id) => chooseDossier(id)}
+          onScheduleViewing={() => navigateTo('proprietati')}
         />
 
+        <details className="mt-8 rounded-2xl border bg-card/60 p-4">
+          <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+            Arhivă fișiere încărcate și documente anterioare ({documents.length})
+          </summary>
+          <div className="mt-4">
         {loading ? (
           <PageState
             tone="loading"
@@ -1015,6 +1023,8 @@ export function DocumentePage() {
             </>}
           </>
         )}
+          </div>
+        </details>
       </PageContainer>
 
       {user && profile && selectedViewing && !selectedWorkspaceClosed && (profile.role === 'CLIENT' || profile.role === 'OWNER') && (
