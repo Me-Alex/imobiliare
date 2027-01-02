@@ -311,7 +311,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      ensureAuthReturnTarget('dashboard')
+      try {
+        const settingsRes = await fetch(`${window.location.origin}/api/sb/auth/v1/settings`, {
+          headers: { Accept: 'application/json' },
+        })
+        if (settingsRes.ok) {
+          const settings = (await settingsRes.json()) as { external?: { google?: boolean } }
+          if (settings.external && settings.external.google === false) {
+            return {
+              error: {
+                code: 'provider_not_enabled',
+                isProviderNotEnabled: true,
+                message: 'Autentificarea Google nu este încă activată. Continuă cu adresa de e-mail și parola.',
+              },
+            }
+          }
+        }
+      } catch {
+        // Fall through to standard OAuth flow when running against an external provider or test mock
+      }
+
+            ensureAuthReturnTarget('dashboard')
       const callbackUrl = getAuthCallbackUrl('google', window.location.origin)
 
       const { data, error } = await supabase.auth.signInWithOAuth({

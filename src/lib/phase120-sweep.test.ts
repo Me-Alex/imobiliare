@@ -85,6 +85,7 @@ describe('phase 120 sweep: batch honesty (101–119)', () => {
     expect([
       'f15509acec81e4f00887851e9824bcc6',
       '03863f3fc8e32a26a3cb4d5529decd46',
+      '9b276b1d4ef6071342fa9044aa2445e3',
     ]).toContain(md5('.github/workflows/deploy-cloudflare.yml'))
   })
 

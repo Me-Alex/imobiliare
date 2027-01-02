@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       headers: {
         Accept: 'application/json',
         'Accept-Language': 'ro,en;q=0.8',
-        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqs-imobiliare.floreaalexandru2002.workers.dev; contact: contact@hqsimobiliare.ro)',
+        'User-Agent': 'HQS-Imobiliare/1.0 (+https://hqsimobiliare.ro; contact: contact@hqsimobiliare.ro)',
       },
       signal: AbortSignal.timeout(8_000),
     })

@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
       // Connect targets used by the running app: Supabase REST/Realtime,
       // Cloudflare Worker endpoints, the geocoder (Nominatim) and tile
       // servers for Leaflet. Add new origins explicitly; avoid wildcards.
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://hqs-imobiliare.floreaalexandru2002.workers.dev",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://nominatim.openstreetmap.org https://*.tile.openstreetmap.org https://hqsimobiliare.ro",
       "frame-ancestors 'none'",
       "form-action 'self'",
       "base-uri 'self'",
